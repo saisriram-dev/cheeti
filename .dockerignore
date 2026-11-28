@@ -1,0 +1,12 @@
+.env
+env.off
+*.off
+.git
+.github
+__pycache__
+*.pyc
+.venv
+venv
+*.db
+.pytest_cache
+cheeti_private

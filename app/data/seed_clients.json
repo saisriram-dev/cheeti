@@ -1,0 +1,14 @@
+[
+  {"id": "C01", "name": "Priya (sample)", "deal": "rent", "bhk": [2], "localities": ["Kondapur", "Gachibowli"], "budget": 30000, "parking": "car", "tenant": "family", "move_in": "2026-12-15", "furnishing": null},
+  {"id": "C02", "name": "Rahul (sample)", "deal": "rent", "bhk": [2, 3], "localities": ["Kondapur", "Madhapur"], "budget": 32000, "parking": null, "tenant": "family", "move_in": "2026-12-20", "furnishing": "semi"},
+  {"id": "C03", "name": "Anjali (sample)", "deal": "rent", "bhk": [2], "localities": ["Hitech City"], "budget": 29000, "parking": null, "tenant": "family", "move_in": "2026-12-31", "furnishing": null},
+  {"id": "C04", "name": "Vikram (sample)", "deal": "rent", "bhk": [1], "localities": ["Madhapur"], "budget": 18000, "parking": "bike", "tenant": "bachelor", "move_in": "2026-12-05", "furnishing": null},
+  {"id": "C05", "name": "Sneha (sample)", "deal": "rent", "bhk": [3], "localities": ["Gachibowli", "Nanakramguda"], "budget": 50000, "parking": "car", "tenant": "bachelor", "move_in": "2026-12-01", "furnishing": "full"},
+  {"id": "C06", "name": "Kiran (sample)", "deal": "sale", "bhk": [3], "localities": ["Kukatpally"], "budget": 13000000, "parking": "car", "tenant": "any", "move_in": null, "furnishing": null},
+  {"id": "C07", "name": "Arjun (sample)", "deal": "rent", "bhk": [2], "localities": ["Kukatpally"], "budget": 22000, "parking": null, "tenant": "family", "move_in": "2026-12-10", "furnishing": null},
+  {"id": "C08", "name": "Meena (sample)", "deal": "rent", "bhk": [2], "localities": ["Kondapur"], "budget": 25000, "parking": null, "tenant": "family", "move_in": "2026-12-15", "furnishing": null},
+  {"id": "C09", "name": "Farhan (sample)", "deal": "rent", "bhk": [2], "localities": ["Kondapur"], "budget": 30000, "parking": null, "tenant": "bachelor", "move_in": "2026-12-15", "furnishing": null},
+  {"id": "C10", "name": "Lakshmi (sample)", "deal": "sale", "bhk": [2], "localities": ["Miyapur"], "budget": 7000000, "parking": "car", "tenant": "any", "move_in": null, "furnishing": null},
+  {"id": "C11", "name": "Ravi (sample)", "deal": "rent", "bhk": [3], "localities": ["Gachibowli"], "budget": 42000, "parking": "car", "tenant": "any", "move_in": "2026-12-10", "furnishing": null},
+  {"id": "C12", "name": "Divya (sample)", "deal": "rent", "bhk": [1], "localities": ["Madhapur", "Hitech City"], "budget": 16000, "parking": null, "tenant": "bachelor", "move_in": "2026-12-01", "furnishing": null}
+]

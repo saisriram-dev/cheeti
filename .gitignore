@@ -1,0 +1,14 @@
+.env
+env.off
+*.off
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.db
+.DS_Store
+.pytest_cache/
+cheeti_private/
+cheeti_prompts/
+cheeti_starter_kit/
+*.docx
