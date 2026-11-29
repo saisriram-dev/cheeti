@@ -131,6 +131,11 @@ const state = {
   updateRetry: null,        // Retry for the update card
   brief: null,              // last /api/brief
   update: null,             // last /api/command answer shown in the update card
+  listings: [],             // last /api/listings (for share cards from "My listings")
+  inbox: null,              // last INBOX RESULT (group chat import)
+  inboxEpoch: 0,            // bumps when the inbox is closed; late responses are ignored
+  inboxBusy: false,
+  inboxRetry: null,         // Retry for the inbox card
 };
 
 // ------------------------------------------------------------------ small helpers
@@ -544,6 +549,7 @@ function chitHTML(r, opts) {
         <div class="mt-4 flex flex-wrap gap-2">
           <button type="button" class="btn-outline" data-action="hear" aria-label="Hear the read-back">${icon("speaker", "w-4 h-4")} <span>Hear it</span></button>
           ${isListing ? `<button type="button" id="say-fix" class="btn-outline" data-action="say-fix" aria-pressed="false" aria-label="Say a fix">${icon("mic", "w-4 h-4")} <span>Say a fix</span></button>` : ""}
+          ${isListing && r.id ? `<button type="button" class="btn-outline" data-action="share-card" data-id="${esc(r.id)}" aria-label="Make a share card image of this listing">🖼️ <span>Share card</span></button>` : ""}
           <button type="button" class="btn-outline sm:ml-auto" data-action="new-listing">＋ ${newLabel}</button>
         </div>
         ${fixBox}
@@ -1138,6 +1144,7 @@ function accept(response, { fresh = true, prev = null, savedToast = null, keepBa
   }
   state.result = response.data;
   syncBatch(state.result);
+  syncInbox(state.result);
   if (fresh) state.matchesHidden = false;
   const changed = prev ? changedFields(prev, response.data.listing) : null;
   renderResult(response.data, { fresh, changed });
@@ -1928,6 +1935,8 @@ function listingRow(L) {
           ${freshnessChips(L)}
         </div>
       </div>
+      <button type="button" class="tap w-11 h-11 flex-none rounded-full hover:bg-slate-100 flex items-center justify-center"
+              data-action="share-card" data-id="${esc(L.id)}" aria-label="Share card image for ${esc(L.id)}" title="Share card">🖼️</button>
     </li>`;
 }
 
@@ -2066,7 +2075,9 @@ async function sayAloud(te, en, action, label) {
   if ("speechSynthesis" in window && window.speechSynthesis.speaking) { window.speechSynthesis.cancel(); return; }
   if (state.hearing) return;
   state.hearing = true;
-  const setLabel = (text) => { const span = $(`[data-action="${action}"] span`); if (span) span.textContent = text; };
+  const setLabel = (text) => {
+    document.querySelectorAll(`[data-action="${action}"] span`).forEach((span) => { span.textContent = text; });
+  };
   setLabel("Loading…");
   try {
     for (const [text, language] of [[te, "te"], [en, "en"]].filter(([t]) => t && t.trim())) {
@@ -2133,6 +2144,7 @@ function clientRow(c) {
 async function loadLists() {
   const [listings, clients] = await Promise.all([api("/api/listings"), api("/api/clients")]);
   if (listings.ok) {
+    state.listings = listings.data;
     $("#listings-count").textContent = `(${listings.data.length})`;
     $("#listings-list").innerHTML = listings.data.map(listingRow).join("") || '<li class="py-3 text-sm text-slate-500">No listings yet.</li>';
   } else {
@@ -2143,6 +2155,459 @@ async function loadLists() {
     $("#clients-list").innerHTML = clients.data.map(clientRow).join("");
   }
   loadBrief();
+}
+
+// ------------------------------------------------------------------ group inbox (M10)
+
+const INBOX_TIMEOUT_MS = 90000;    // a .zip with voice notes can take a while
+const MAX_CHAT_BYTES = 20 * 1024 * 1024;
+const CHAT_NAME = /\.(txt|zip)$/i;
+
+function plural(n, word) {
+  const v = Number(n) || 0;
+  return `${v} ${word}${v === 1 ? "" : "s"}`;
+}
+
+const CLOSE_ICON = '<svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+
+function inboxEmpty() {
+  return `
+    <div class="rounded-2xl border-2 border-dashed border-ink/40 p-6 text-center">
+      ${CHIT_DRAWING.replace("w-40 h-28", "w-24 h-16")}
+      <p class="mt-2 text-sm font-medium">Listings from the group chat show up here, one card per flat.</p>
+      <button type="button" class="btn-outline mt-3" data-action="inbox-sample">Try a group chat (sample)</button>
+    </div>`;
+}
+
+function inboxSkeleton() {
+  const card = `<div class="rounded-2xl border-2 border-ink/20 p-4"><div class="sk h-6 w-2/3"></div>
+    <div class="sk h-4 w-1/2 mt-2"></div><div class="sk h-12 w-full mt-3"></div></div>`;
+  return `
+    <div aria-busy="true" aria-label="Reading the group chat">
+      <div class="flex flex-wrap gap-1.5"><span class="sk h-6 w-24"></span><span class="sk h-6 w-20"></span><span class="sk h-6 w-28"></span></div>
+      <div class="mt-4 grid gap-3 sm:grid-cols-2">${card}${card}${card}${card}</div>
+    </div>`;
+}
+
+function inboxError(message) {
+  return `
+    <div class="rounded-2xl border-2 border-ink bg-paper p-4" role="alert">
+      <p class="font-display text-2xl leading-none uppercase">That chat didn't land</p>
+      <p class="mt-1 text-sm text-slate-600">${esc(message)}</p>
+      <div class="mt-3 flex flex-wrap gap-2">
+        <button type="button" class="btn-solid" data-action="inbox-retry">${icon("retry", "w-4 h-4")} Retry</button>
+        <button type="button" class="btn-outline" data-action="inbox-sample">Try a group chat (sample)</button>
+      </div>
+    </div>`;
+}
+
+/** "13 messages · 7 listings · 2 reposts merged · 1 client requirement · 1 voice note skipped". */
+function inboxSummary(s, t) {
+  const chip = (text, cls = "border-ink bg-paper text-ink") => `<span class="${CHIP} ${cls}">${esc(text)}</span>`;
+  return [
+    chip(plural(s.messages, "message")),
+    chip(plural(s.listings_found, "listing"), "border-ink bg-saffron text-ink"),
+    s.duplicates_merged ? chip(`${plural(s.duplicates_merged, "repost")} merged`) : "",
+    chip(plural(s.requirements, "client requirement")),
+    s.voice_notes_skipped ? chip(`${plural(s.voice_notes_skipped, "voice note")} skipped`, "border-slate-300 bg-slate-100 text-slate-600") : "",
+    t && t.total !== undefined ? chip(`Total ${ms(t.total)}`, "border-slate-200 text-slate-500") : "",
+  ].join("");
+}
+
+/** "Seen 3× · 2 brokers" (saffron when the flat was posted more than once). */
+function seenBadge(item) {
+  const seen = Number(item.seen_count) || 1;
+  const cls = seen > 1 ? "border-ink bg-saffron text-ink" : "border-slate-200 text-slate-500";
+  return `<span class="${CHIP} ${cls}">Seen ${seen}× · ${esc(plural(item.broker_count || 1, "broker"))}</span>`;
+}
+
+function inboxTopMatch(item) {
+  const top = (item.matches || [])[0];
+  if (!top) return '<p class="mt-3 text-xs text-slate-500">No saved client fits yet (score 50+).</p>';
+  const sample = /\(sample\)/i.test(top.name) ? '<span class="text-xs font-normal text-slate-500"> (sample)</span>' : "";
+  const first = display("name", top.name);
+  return `
+    <div class="mt-3 flex items-center gap-2 rounded-xl border border-slate-200 bg-white/70 p-2">
+      <span class="avatar w-10 h-10 rounded-full flex items-center justify-center text-[11px] font-bold flex-none" style="background:${colourFor(top.name)}" aria-hidden="true">${esc(initials(top.name))}</span>
+      <div class="min-w-0 flex-1">
+        <p class="text-sm font-semibold truncate">${esc(first)}${sample}</p>
+        <p class="text-xs text-slate-500">Top match · score ${esc(top.score)}</p>
+      </div>
+      <a href="${esc(top.whatsapp_url)}" target="_blank" rel="noopener" class="btn-outline !px-3 !min-h-[44px] flex-none text-sm"
+         data-toast="Opening WhatsApp" aria-label="Send to ${esc(first)} on WhatsApp">${icon("chat", "w-5 h-5")} WhatsApp</a>
+    </div>`;
+}
+
+function inboxListingHTML(item) {
+  const h = headline(item);
+  const checks = (item.fields || []).filter((f) => f.status === "yellow" || f.status === "red").length;
+  return `
+    <li class="rounded-2xl border-2 border-ink bg-paper p-4 flex flex-col min-w-0">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <span class="text-xs font-semibold text-slate-500">${esc(item.id || "")}</span>
+        ${seenBadge(item)}
+        ${checks ? `<span class="${CHIP} border-amber-300 bg-amber-100 text-amber-800">${checks} to check</span>` : ""}
+      </div>
+      <div class="mt-2 flex items-start justify-between gap-2">
+        <div class="min-w-0">
+          <p class="eyebrow">${esc(h.pill)}</p>
+          <h4 class="font-display text-[1.5rem] leading-[1.05] uppercase break-words">${esc(h.title)}</h4>
+        </div>
+        <p class="font-num text-xl leading-none flex-none text-right">${esc(h.big)}${h.small ? `<span class="block font-sans text-xs text-slate-500 mt-0.5">${esc(h.small)}</span>` : ""}</p>
+      </div>
+      ${inboxTopMatch(item)}
+      <div class="mt-auto pt-3 grid grid-cols-2 gap-2">
+        <button type="button" class="btn-ink !px-3 text-sm" data-action="inbox-open" data-id="${esc(item.id)}" aria-label="Open ${esc(h.title)}">Open</button>
+        <button type="button" class="btn-outline !px-3 text-sm" data-action="share-card" data-id="${esc(item.id)}" aria-label="Share card image for ${esc(h.title)}">🖼️ Share card</button>
+      </div>
+    </li>`;
+}
+
+function inboxRequirementHTML(r, i) {
+  const h = headline(r);
+  const matches = r.matches || [];
+  const rows = matches.map((m) => `
+    <li class="flex items-center gap-2 py-2">
+      <span class="text-xs font-semibold text-slate-500 w-10 flex-none">${esc(m.listing_id)}</span>
+      <div class="min-w-0 flex-1">
+        <p class="text-sm font-semibold truncate">${esc(m.title)}</p>
+        <p class="text-xs text-slate-600">Score ${esc(m.score)}</p>
+      </div>
+      <a href="${esc(m.whatsapp_url)}" target="_blank" rel="noopener" class="btn-outline !px-3 !min-h-[44px] flex-none"
+         data-toast="Opening WhatsApp" aria-label="Send ${esc(m.title)} on WhatsApp">${icon("chat", "w-5 h-5")}</a>
+    </li>`).join("");
+  return `
+    <li class="rounded-2xl border-2 border-ink bg-saffron/30 p-4 min-w-0">
+      <p class="eyebrow">${esc(h.pill)}</p>
+      <h4 class="font-display text-[1.5rem] leading-[1.05] uppercase break-words">${esc(h.title)}</h4>
+      <p class="font-num text-xl leading-none mt-1">${esc(h.big)} <span class="font-sans text-xs text-slate-600">${esc(h.small)}</span></p>
+      ${rows ? `<p class="eyebrow mt-3">${esc(plural(matches.length, "flat"))} fit</p><ul class="divide-y divide-ink/10">${rows}</ul>`
+        : '<p class="mt-3 text-sm">No listing fits yet (score 50+).</p>'}
+      <button type="button" class="btn-outline w-full mt-3 text-sm" data-action="inbox-ask" data-index="${i}">Open in Ask your inventory</button>
+    </li>`;
+}
+
+function inboxHTML(d) {
+  const notes = (d.notes || []).map((n) => `<li>${esc(n)}</li>`).join("");
+  const listings = (d.listings || []).map(inboxListingHTML).join("");
+  const reqs = (d.requirements || []).map(inboxRequirementHTML).join("");
+  return `
+    <div class="flex items-start justify-between gap-2">
+      <div class="flex flex-wrap gap-1.5" aria-label="Import summary">${inboxSummary(d.summary || {}, d.timings_ms)}</div>
+      <button type="button" class="tap -mr-2 -mt-2 rounded-full text-slate-500 hover:bg-slate-100 hover:text-ink flex items-center justify-center flex-none"
+              data-action="inbox-close" aria-label="Close the group inbox">${CLOSE_ICON}</button>
+    </div>
+    ${notes ? `<ul class="mt-2 space-y-0.5 text-xs text-slate-600 list-disc pl-4">${notes}</ul>` : ""}
+    ${listings ? `<p class="eyebrow mt-5">${esc(plural(d.listings.length, "unique listing"))} · saved to My listings</p>
+      <ul class="mt-2 grid gap-3 sm:grid-cols-2">${listings}</ul>` : ""}
+    ${reqs ? `<p class="eyebrow mt-5">Client requirements</p><ul class="mt-2 grid gap-3 sm:grid-cols-2">${reqs}</ul>` : ""}`;
+}
+
+/** Run one import into the inbox card: skeleton -> cards, or an error with Retry. */
+async function inboxRequest(request, retry) {
+  if (state.inboxBusy) { toast("Still reading the last chat…"); return; }
+  state.inboxRetry = retry;
+  state.inboxBusy = true;
+  const epoch = state.inboxEpoch;
+  const slot = $("#inbox-results");
+  slot.innerHTML = inboxSkeleton();
+  try {
+    const res = await request();
+    if (epoch !== state.inboxEpoch) return;
+    if (!res.ok) { slot.innerHTML = inboxError(res.error); return; }
+    state.inbox = res.data;
+    slot.innerHTML = inboxHTML(res.data);
+    loadLists();
+  } finally {
+    state.inboxBusy = false;
+  }
+}
+
+function runInboxSample() {
+  $("#group-inbox").scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
+  return inboxRequest(() => api("/api/samples/group/run", { method: "POST", timeout: INBOX_TIMEOUT_MS }), runInboxSample);
+}
+
+function importChat(file) {
+  if (!file) return;
+  if (!CHAT_NAME.test(file.name || "")) { toast("Pick the WhatsApp export: a .txt or .zip file"); return; }
+  if (!file.size || file.size > MAX_CHAT_BYTES) { toast("That file is empty or too big (max 20 MB)"); return; }
+  inboxRequest(() => {
+    const form = new FormData();
+    form.append("file", file, file.name);
+    return api("/api/import/whatsapp", { method: "POST", form, timeout: INBOX_TIMEOUT_MS });
+  }, () => importChat(file));
+}
+
+function closeInbox() {
+  state.inboxEpoch += 1;
+  state.inbox = null;
+  state.inboxRetry = null;
+  $("#inbox-results").innerHTML = inboxEmpty();
+}
+
+/** Open = the full listing card (chit + matches), the same as a spoken listing. */
+function openInboxListing(id) {
+  const item = state.inbox && (state.inbox.listings || []).find((x) => x.id === id);
+  if (!item) return;
+  state.epoch += 1;            // a request still in flight must not replace this card
+  state.via = "group message";
+  state.lastAction = null;
+  setMode("listing");
+  accept({ ok: true, data: item });
+  $("#result-card").scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
+}
+
+function openInboxRequirement(index) {
+  const r = state.inbox && (state.inbox.requirements || [])[index];
+  if (!r) return;
+  state.askEpoch += 1;
+  state.askRetry = null;
+  $("#ask-input").value = r.transcript_en || "";
+  acceptAsk({ ok: true, data: r });
+  scrollToAsk();
+}
+
+/** A fix to an opened inbox listing shows on its inbox card too. */
+function syncInbox(result) {
+  if (!state.inbox || !result || result.kind !== "listing") return;
+  const list = state.inbox.listings || [];
+  const i = list.findIndex((x) => x.id === result.id);
+  if (i < 0) return;
+  list[i] = { ...result, seen_count: list[i].seen_count, broker_count: list[i].broker_count };
+  $("#inbox-results").innerHTML = inboxHTML(state.inbox);
+}
+
+// ------------------------------------------------------------------ share card image (M10)
+
+// A 1080×1080 PNG drawn on <canvas>. Only listing facts: never the owner name or a phone number.
+const CARD_PX = 1080;
+const CARD_FIELDS = ["area_sqft", "floor", "furnishing", "parking", "tenant", "facing", "available_from", "deposit"];
+const CARD_INK = "#1C1410";
+const CARD_CREAM = "#FFF3E3";
+const CARD_PAPER = "#FFF9F1";
+const CARD_TOMATO = "#FF4D2E";
+const CARD_SAFFRON = "#FFB627";
+const CARD_DISPLAY = '"Anton", Impact, "Arial Narrow Bold", sans-serif';
+const CARD_SANS = '"Space Grotesk", "Segoe UI", Roboto, Arial, sans-serif';
+const LOGO_PATHS = [
+  ["M6 4h15l7 7v11a3 3 0 0 1-3 3H14l-6 5v-5H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z", CARD_TOMATO],
+  ["M21 4v5a2 2 0 0 0 2 2h5z", CARD_SAFFRON],
+];
+
+/** The listing behind a share-card button: open chit, group inbox, or My listings. */
+function findListing(id) {
+  const r = state.result;
+  if (r && r.kind === "listing" && r.id === id) return { ...r.listing, id };
+  const fromInbox = state.inbox && (state.inbox.listings || []).find((x) => x.id === id);
+  if (fromInbox) return { ...fromInbox.listing, id };
+  return state.listings.find((L) => L.id === id) || null;
+}
+
+/** Up to 5 short chips: "1,200 sq ft", "3rd floor", "Semi-furnished", ... */
+function cardChips(L) {
+  return CARD_FIELDS.map((f) => {
+    if (f === "available_from" && L.available_from) return `From ${shortDate(L.available_from)}`;
+    if (f === "deposit" && L.deposit) return `Deposit ₹${money(L.deposit)}`;
+    return display(f, L[f]);
+  }).filter(Boolean).slice(0, 5);
+}
+
+function cardText(L) {
+  const sale = L.deal === "sale";
+  const amount = sale ? L.price : L.rent;
+  const type = (L.property_type || "flat") === "flat" ? "Flat" : choiceLabel("property_type", L.property_type);
+  return {
+    deal: sale ? "FOR SALE" : "FOR RENT",
+    what: L.bhk ? `${L.bhk}BHK` : type,
+    place: L.locality || "Hyderabad",
+    amount: amount ? `₹${sale ? money(amount) : inr(amount)}` : (sale ? "Price on request" : "Rent on request"),
+    per: !sale && amount ? "/month" : "",
+  };
+}
+
+/** Largest font size (down to `min`) at which the text fits the width. */
+function fitFont(ctx, text, maxWidth, size, family, min = 48) {
+  let s = size;
+  ctx.font = `${s}px ${family}`;
+  while (s > min && ctx.measureText(text).width > maxWidth) {
+    s -= 4;
+    ctx.font = `${s}px ${family}`;
+  }
+  return s;
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function drawLogo(ctx, x, y, scale) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  ctx.lineWidth = 2;
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = CARD_INK;
+  for (const [d, fill] of LOGO_PATHS) {
+    const p = new Path2D(d);
+    ctx.fillStyle = fill;
+    ctx.fill(p);
+    ctx.stroke(p);
+  }
+  ctx.lineWidth = 2.4;
+  ctx.lineCap = "round";
+  ctx.stroke(new Path2D("M9 13h9M9 17h11"));
+  ctx.restore();
+}
+
+function drawChips(ctx, chips, left, top, maxRight) {
+  const h = 62;
+  let x = left;
+  let y = top;
+  ctx.font = `700 32px ${CARD_SANS}`;
+  ctx.textBaseline = "middle";
+  for (const text of chips) {
+    const w = ctx.measureText(text).width + 52;
+    if (x + w > maxRight) {
+      x = left;
+      y += h + 14;
+      if (y > top + h + 14) break;   // two rows at most
+    }
+    roundRect(ctx, x, y, w, h, h / 2);
+    ctx.fillStyle = CARD_CREAM;
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = CARD_INK;
+    ctx.stroke();
+    ctx.fillStyle = CARD_INK;
+    ctx.fillText(text, x + 26, y + h / 2 + 2);
+    x += w + 14;
+  }
+  ctx.textBaseline = "alphabetic";
+}
+
+/** Draw the card on a new canvas. */
+async function drawShareCard(L) {
+  try {
+    await Promise.all([document.fonts.load(`200px ${CARD_DISPLAY}`), document.fonts.load(`700 32px ${CARD_SANS}`)]);
+  } catch (_) { /* fallback fonts are fine */ }
+  const canvas = document.createElement("canvas");
+  canvas.width = CARD_PX;
+  canvas.height = CARD_PX;
+  const ctx = canvas.getContext("2d");
+  const t = cardText(L);
+  const left = 120;
+  const width = 840;
+
+  ctx.fillStyle = CARD_CREAM;
+  ctx.fillRect(0, 0, CARD_PX, CARD_PX);
+  roundRect(ctx, 78, 78, 944, 944, 44);          // offset shadow
+  ctx.fillStyle = CARD_INK;
+  ctx.fill();
+  roundRect(ctx, 60, 60, 944, 944, 44);          // the card
+  ctx.fillStyle = CARD_PAPER;
+  ctx.fill();
+  ctx.save();
+  ctx.clip();
+  ctx.fillStyle = CARD_INK;                       // bottom strip
+  ctx.fillRect(60, 900, 944, 110);
+  ctx.restore();
+  roundRect(ctx, 60, 60, 944, 944, 44);
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = CARD_INK;
+  ctx.stroke();
+
+  // Deal pill + logo
+  ctx.font = `700 34px ${CARD_SANS}`;
+  const pillW = ctx.measureText(t.deal).width + 56;
+  roundRect(ctx, left, 120, pillW, 64, 32);
+  ctx.fillStyle = CARD_INK;
+  ctx.fill();
+  ctx.fillStyle = CARD_CREAM;
+  ctx.textBaseline = "middle";
+  ctx.fillText(t.deal, left + 28, 154);
+  ctx.textBaseline = "alphabetic";
+  drawLogo(ctx, 856, 108, 3.4);
+
+  // BHK, locality, rent / price
+  fitFont(ctx, t.what.toUpperCase(), width, 230, CARD_DISPLAY);
+  ctx.fillStyle = CARD_INK;
+  ctx.fillText(t.what.toUpperCase(), left, 430);
+  fitFont(ctx, t.place.toUpperCase(), width, 150, CARD_DISPLAY);
+  ctx.fillStyle = CARD_TOMATO;
+  ctx.fillText(t.place.toUpperCase(), left, 580);
+  ctx.font = `700 40px ${CARD_SANS}`;
+  const perW = t.per ? ctx.measureText(t.per).width + 16 : 0;
+  fitFont(ctx, t.amount, width - perW, 130, CARD_DISPLAY);
+  ctx.fillStyle = CARD_INK;
+  ctx.fillText(t.amount, left, 730);
+  if (t.per) {
+    const amountW = ctx.measureText(t.amount).width;
+    ctx.font = `700 40px ${CARD_SANS}`;
+    ctx.fillStyle = "#55483F";
+    ctx.fillText(t.per, left + amountW + 16, 730);
+  }
+
+  drawChips(ctx, cardChips(L), left, 762, left + width);
+
+  // Footer
+  ctx.font = `700 36px ${CARD_SANS}`;
+  ctx.fillStyle = CARD_CREAM;
+  ctx.fillText("Listed by voice on Cheeti", left, 968);
+  ctx.font = `56px ${CARD_DISPLAY}`;
+  ctx.fillStyle = CARD_SAFFRON;
+  ctx.textAlign = "right";
+  ctx.fillText("CHEETI", left + width, 974);
+  ctx.textAlign = "left";
+  return canvas;
+}
+
+function downloadBlob(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+/** 🖼️ Share card: phones share the PNG (when the browser can), everything else downloads it. */
+async function shareCard(id) {
+  const L = findListing(id);
+  if (!L) { toast("Open the listing first"); return; }
+  let blob = null;
+  try {
+    const canvas = await drawShareCard(L);
+    blob = await new Promise((done) => canvas.toBlob(done, "image/png"));
+  } catch (err) {
+    console.warn("[cheeti] share card failed:", err);
+  }
+  if (!blob) { toast("Couldn't draw the share card. Try again."); return; }
+  const name = `cheeti-${String(L.id || "listing").toLowerCase()}.png`;
+  const t = cardText(L);
+  const phone = window.matchMedia("(pointer: coarse)").matches;
+  if (phone && navigator.canShare && typeof File === "function") {
+    const file = new File([blob], name, { type: "image/png" });
+    if (navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: `${t.what} ${t.deal.toLowerCase()} · ${t.place}` });
+        return;
+      } catch (err) {
+        if (err && err.name === "AbortError") return;   // the broker closed the share sheet
+        console.warn("[cheeti] share sheet failed, downloading instead:", err);
+      }
+    }
+  }
+  downloadBlob(blob, name);
+  toast("Share card saved");
 }
 
 // ------------------------------------------------------------------ boot
@@ -2232,6 +2697,18 @@ function onClick(event) {
     if (state.updateRetry) state.updateRetry(); else closeUpdate();
   } else if (action === "update-close") {
     closeUpdate();
+  } else if (action === "inbox-sample") {
+    runInboxSample();
+  } else if (action === "inbox-retry") {
+    if (state.inboxRetry) state.inboxRetry(); else closeInbox();
+  } else if (action === "inbox-close") {
+    closeInbox();
+  } else if (action === "inbox-open") {
+    openInboxListing(el.dataset.id);
+  } else if (action === "inbox-ask") {
+    openInboxRequirement(Number(el.dataset.index));
+  } else if (action === "share-card") {
+    shareCard(el.dataset.id);
   } else if (action === "fix-text-retry") {
     const form = $("#fix-text-form");
     if (form) form.requestSubmit();
@@ -2269,6 +2746,10 @@ function onChange(event) {
     uploadNotes(el.files);
     el.value = "";   // the same files can be picked again
   }
+  if (el.id === "inbox-input") {
+    importChat(el.files && el.files[0]);
+    el.value = "";
+  }
 }
 
 function onKey(event) {
@@ -2285,6 +2766,7 @@ function boot() {
   $("#result-card").innerHTML = emptyChit();
   $("#matches-card").innerHTML = emptyMatches();
   $("#ask-results").innerHTML = askEmpty();
+  $("#inbox-results").innerHTML = inboxEmpty();
   document.addEventListener("click", onClick);
   document.addEventListener("submit", onSubmit);
   document.addEventListener("change", onChange);

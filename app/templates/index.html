@@ -6,6 +6,9 @@
   <title>Cheeti — speak a property, get it listed and matched</title>
   <meta name="description" content="Voice-first inventory for India's property brokers. Speak a flat in Telugu-English or English: it is listed, matched and shared.">
   <meta name="theme-color" content="#1C1410">
+  <link rel="manifest" href="/static/manifest.json">
+  <link rel="apple-touch-icon" href="/static/icon.svg">
+  <meta name="apple-mobile-web-app-title" content="Cheeti">
   <link rel="icon" type="image/svg+xml"
         href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M6 4h15l7 7v11a3 3 0 0 1-3 3H14l-6 5v-5H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z' fill='%23FF4D2E' stroke='%231C1410' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M21 4v5a2 2 0 0 0 2 2h5z' fill='%23FFB627' stroke='%231C1410' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M9 13h9M9 17h11' stroke='%231C1410' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
   <script>
@@ -256,6 +259,27 @@
           </details>
         </section>
       </div>
+
+      <!-- Group inbox: a WhatsApp broker-group export -> one card per unique listing -->
+      <section id="group-inbox" class="card p-5 sm:p-7 mt-6 lg:mt-7 scroll-mt-20" aria-labelledby="inbox-title" data-reveal>
+        <div class="grid gap-6 lg:grid-cols-3 items-start">
+          <div class="min-w-0">
+            <h2 id="inbox-title" class="font-display text-[2rem] leading-none uppercase">Group inbox</h2>
+            <p class="text-sm text-slate-600 mt-2 font-medium">Drop your broker-group chat. Every listing becomes a card, reposts of the same flat are merged and client requirements are matched.</p>
+            <p class="mt-3 text-xs text-slate-600"><b>How:</b> WhatsApp → group → ⋮ → More → Export chat</p>
+            <div class="mt-4 grid gap-2">
+              <label for="inbox-input" class="btn-solid w-full cursor-pointer">
+                <svg viewBox="0 0 24 24" class="w-4 h-4 flex-none" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 13v6h14v-6"/></svg>
+                Upload WhatsApp chat export (.txt or .zip)
+              </label>
+              <input id="inbox-input" type="file" class="sr-only" accept=".txt,.zip,text/plain,application/zip">
+              <button type="button" class="btn-outline w-full" data-action="inbox-sample">Try a group chat (sample)</button>
+            </div>
+            <p class="mt-2 text-xs text-slate-500">Sender names are only counted, never shown. Phone numbers are masked.</p>
+          </div>
+          <div id="inbox-results" class="lg:col-span-2 min-w-0" aria-live="polite"></div>
+        </div>
+      </section>
     </section>
 
     <!-- 02 — How it works -->
@@ -313,13 +337,13 @@
           <h3 class="tile-title">Matches</h3>
           <p class="mt-1 text-[15px] text-slate-600">Scored against your saved clients, with the reasons spelled out.</p>
         </li>
-        <li id="group-inbox" class="tile card tilt p-5 sm:p-7" data-reveal style="--rd:160ms">
+        <li class="tile card tilt p-5 sm:p-7" data-reveal style="--rd:160ms">
           <div class="art" aria-hidden="true">
             <span class="art-chat">{% for k in range(3) %}<b style="--k:{{ k }}"></b>{% endfor %}</span>
           </div>
           <p class="step" aria-hidden="true">05</p>
           <h3 class="tile-title">WhatsApp + Group inbox</h3>
-          <p class="mt-1 text-[15px] text-slate-600">One tap to send a client or post to your broker group — never a phone number. Next: drop a group export and every listing becomes a chit.</p>
+          <p class="mt-1 text-[15px] text-slate-600">One tap to send a client or post to your broker group — never a phone number. Drop a group export and every listing becomes a chit.</p>
         </li>
       </ol>
     </section>
@@ -353,7 +377,7 @@
 
   <!-- Footer -->
   <footer class="footer">
-    <div class="max-w-7xl mx-auto px-5 sm:px-6 pt-16 sm:pt-24 pb-32 lg:pb-14">
+    <div class="max-w-7xl mx-auto px-5 sm:px-6 pt-16 sm:pt-24 pb-32 sm:pb-14">
       <p class="mega-foot" data-reveal>Let's<br>list <span class="text-tomato">it.</span></p>
       <div class="mt-10 flex flex-col md:flex-row gap-5 md:items-center md:justify-between">
         <a href="#app" class="btn-solid btn-lg self-start">
@@ -372,21 +396,22 @@
     </div>
   </footer>
 
-  <!-- Phone: sticky bottom mic bar (appears once the hero is scrolled past) -->
-  <nav id="bottom-bar" class="bottom-bar away lg:hidden fixed bottom-0 inset-x-0 z-30" aria-label="Quick voice">
+  <!-- Phone (under 640px): sticky bottom bar with the mic + Today's brief (appears once the hero is scrolled past) -->
+  <nav id="bottom-bar" class="bottom-bar away sm:hidden fixed bottom-0 inset-x-0 z-30" aria-label="Quick voice">
     <div class="max-w-7xl mx-auto px-4 pt-2.5 flex items-center gap-3">
       <button id="bar-mic" type="button" data-action="mic" aria-pressed="false" aria-label="Start speaking a property"
               class="mic-btn w-14 h-14 rounded-full flex items-center justify-center flex-none">
         <svg id="bar-mic-icon" viewBox="0 0 24 24" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
       </button>
-      <div class="min-w-0">
-        <p id="bar-title" class="font-display text-xl leading-tight uppercase">Speak a property</p>
+      <div class="min-w-0 flex-1">
+        <p id="bar-title" class="font-display text-xl leading-tight uppercase truncate">Speak a property</p>
         <p id="bar-sub" class="text-xs text-slate-600 truncate">Tap the mic, speak, tap again</p>
       </div>
+      <button type="button" class="btn-outline !px-3 !min-h-[44px] flex-none text-sm" data-action="brief" aria-label="Hear today's brief">🔊 <span>Today's brief</span></button>
     </div>
   </nav>
 
-  <div id="toasts" class="fixed inset-x-0 bottom-24 lg:bottom-6 z-40 flex flex-col items-center gap-2 px-4 pointer-events-none" aria-live="polite"></div>
+  <div id="toasts" class="fixed inset-x-0 bottom-24 sm:bottom-6 z-40 flex flex-col items-center gap-2 px-4 pointer-events-none" aria-live="polite"></div>
 
   <script src="/static/app.js"></script>
 </body>
