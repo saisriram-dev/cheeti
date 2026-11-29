@@ -58,6 +58,22 @@ const LISTING_KEYS = ["deal", "property_type", "bhk", "locality", "area_sqft", "
   "owner_name", "notes"];
 const AVATAR_COLOURS = ["#FF4D2E", "#FFB627", "#FF8A00", "#FFF3E3"];   // warm palette; initials are ink
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const STALE_DAYS = 14;
+// Texts for the Listing / Client / Update toggle.
+const MODE_TEXT = {
+  listing: {
+    title: "Speak a property", aria: "Start speaking a property", submit: "Make the chit",
+    placeholder: "Kondapur lo 2BHK, rent 28 thousand, deposit 2 months, car parking, family only",
+  },
+  requirement: {
+    title: "Speak a client's need", aria: "Start speaking a client requirement", submit: "Find matches",
+    placeholder: "Client Priya, 2BHK in Kondapur or Gachibowli, budget 30k, car parking",
+  },
+  update: {
+    title: "Say an update", aria: "Start speaking an inventory update", submit: "Update my listings",
+    placeholder: "Kondapur 2BHK rented out · L02 rent reduced to 29 thousand · L06 available again",
+  },
+};
 
 const SVG = {
   pin: '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
@@ -94,7 +110,7 @@ const FIELD_ICON = {
 
 const state = {
   health: null,
-  mode: "listing",          // "listing" | "requirement"
+  mode: "listing",          // "listing" | "requirement" | "update"
   result: null,             // last RESULT
   via: "voice note",        // how the current chit was made
   editing: null,            // field being edited inline
@@ -111,6 +127,10 @@ const state = {
   askEpoch: 0,              // bumps when the Ask card is cleared; late responses are ignored
   askRetry: null,           // Retry for the Ask card
   autoplay: false,          // play the sample's recording once its card is drawn
+  lastCommand: "",          // last inventory update text (an option button resends it with an id)
+  updateRetry: null,        // Retry for the update card
+  brief: null,              // last /api/brief
+  update: null,             // last /api/command answer shown in the update card
 };
 
 // ------------------------------------------------------------------ small helpers
@@ -488,7 +508,8 @@ function chitHTML(r, opts) {
              placeholder="Type a fix, e.g. rent 27 thousand">
       <button type="submit" class="btn-outline">Fix</button>
     </form>` : "";
-  const idTag = r.id ? `<span class="text-xs text-slate-500 font-medium">${esc(r.id)}</span>` : "";
+  const idTag = (r.id ? `<span class="text-xs text-slate-500 font-medium">${esc(r.id)}</span>` : "")
+    + (isListing ? freshnessChips(r.listing) : "");
   const newLabel = isListing ? "New listing" : "New search";
   return `
     <article class="chit glow" aria-label="${esc(h.title)}">
@@ -517,7 +538,7 @@ function chitHTML(r, opts) {
       ${timingHTML(r.timings_ms || {})}
       <div class="mt-5 pt-4 border-t border-dashed border-slate-200">
         <div class="flex items-center justify-between gap-3">
-          <span class="stamp">✓ ${greens} field${greens === 1 ? "" : "s"} from 1 ${esc(state.via)}</span>
+          <span class="stamp">✓ ${greens} field${greens === 1 ? "" : "s"} filled from 1 ${esc(state.via)}</span>
           <span class="text-xs text-slate-500">${ms((r.timings_ms || {}).total)}</span>
         </div>
         <div class="mt-4 flex flex-wrap gap-2">
@@ -1176,6 +1197,7 @@ function runSample(id) {
 }
 
 function runText(text, kind, via = "typed note") {
+  if (kind === "update") return runCommand(text);
   if (kind === "requirement") {
     return askRequest(() => api("/api/text", { method: "POST", body: { text, kind } }),
       () => runText(text, kind, via));
@@ -1236,16 +1258,14 @@ function clearResults({ scroll = true } = {}) {
 }
 
 function setMode(mode) {
-  state.mode = mode;
-  document.querySelectorAll('[data-action="mode"]').forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
-  const client = mode === "requirement";
-  $("#mic-title").textContent = client ? "Speak a client's need" : "Speak a property";
-  $("#bar-title").textContent = client ? "Speak a client's need" : "Speak a property";
-  $("#text-submit").textContent = client ? "Find matches" : "Make the chit";
-  $("#text-input").placeholder = client
-    ? "Client Priya, 2BHK in Kondapur or Gachibowli, budget 30k, car parking"
-    : "Kondapur lo 2BHK, rent 28 thousand, deposit 2 months, car parking, family only";
-  ["#mic", "#bar-mic"].forEach((sel) => $(sel).setAttribute("aria-label", client ? "Start speaking a client requirement" : "Start speaking a property"));
+  state.mode = MODE_TEXT[mode] ? mode : "listing";
+  const text = MODE_TEXT[state.mode];
+  document.querySelectorAll('[data-action="mode"]').forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === state.mode)));
+  $("#mic-title").textContent = text.title;
+  $("#bar-title").textContent = text.title;
+  $("#text-submit").textContent = text.submit;
+  $("#text-input").placeholder = text.placeholder;
+  ["#mic", "#bar-mic"].forEach((sel) => $(sel).setAttribute("aria-label", text.aria));
 }
 
 // ------------------------------------------------------------------ hear it (Sarvam, then device voice)
@@ -1341,10 +1361,16 @@ async function hear(r = state.result, action = "hear") {
 /** The device's own voice (speechSynthesis) — demo mode and the last fallback. */
 function deviceVoice(r = state.result) {
   if (!r || !r.readback) return;
+  deviceSay(r.readback.en || r.readback.te);
+}
+
+/** Speak any text with the device voice (tapping again stops it). */
+function deviceSay(text) {
+  if (!text) return;
   if (!("speechSynthesis" in window)) return toast("Voice playback isn't available in this browser");
   const synth = window.speechSynthesis;
   if (synth.speaking) { synth.cancel(); return; }
-  const utter = new SpeechSynthesisUtterance(r.readback.en || r.readback.te);
+  const utter = new SpeechSynthesisUtterance(text);
   utter.lang = "en-IN";
   const voice = synth.getVoices().find((v) => v.lang === "en-IN") || synth.getVoices().find((v) => /^en/.test(v.lang));
   if (voice) utter.voice = voice;
@@ -1499,6 +1525,10 @@ function voiceFailed(target, message) {
     showChitAlert(message, "say-fix");
     return;
   }
+  if ((target === "main" || target === "upload") && state.mode === "update") {
+    showUpdateError(message, () => listen("main"));
+    return;
+  }
   if (target === "ask" || (target === "main" && state.mode === "requirement")) {
     state.askRetry = () => listen(target);
     $("#ask-results").innerHTML = askError(message);
@@ -1526,7 +1556,7 @@ function setListening(target, on) {
     ["#mic", "#bar-mic"].forEach((sel) => {
       const b = $(sel);
       b.setAttribute("aria-pressed", String(on));
-      b.setAttribute("aria-label", on ? "Stop and make the chit" : (state.mode === "requirement" ? "Start speaking a client requirement" : "Start speaking a property"));
+      b.setAttribute("aria-label", on ? "Stop and send" : MODE_TEXT[state.mode].aria);
     });
     $("#mic-icon").innerHTML = on ? SVG.stop : SVG.mic;
     $("#bar-mic-icon").innerHTML = on ? SVG.stop : SVG.mic;
@@ -1567,7 +1597,7 @@ function startClock() {
 function stopClock() {
   clearInterval(clock.timer);
   $("#mic-timer").textContent = "00:00";
-  $("#bar-title").textContent = state.mode === "requirement" ? "Speak a client's need" : "Speak a property";
+  $("#bar-title").textContent = MODE_TEXT[state.mode].title;
 }
 
 function buildWave() {
@@ -1721,6 +1751,7 @@ function finishRecording(r, errorMessage = null, { silent = false } = {}) {
   }
   const name = `voice-note.${extFor(type)}`;
   if (r.target === "fix") { amendByVoice(blob, name); return; }
+  if (r.target === "main" && state.mode === "update") { commandByVoice(blob, name); return; }
   const note = { blob, name, audioUrl: URL.createObjectURL(blob) };
   sendNotes([note], r.target === "ask" ? "requirement" : state.mode, r.target);
 }
@@ -1805,6 +1836,11 @@ function uploadNotes(fileList) {
   const skipped = files.length - usable.length;
   if (!usable.length) { toast("Pick audio files (m4a, mp3, wav, ogg, webm) under 25 MB"); return; }
   if (skipped) toast(`Skipped ${skipped} file${skipped === 1 ? "" : "s"} (not audio, too big, or over ${MAX_NOTES})`);
+  if (state.mode === "update") {
+    if (usable.length > 1) toast("Update mode uses the first voice note — one update at a time");
+    commandByVoice(usable[0], usable[0].name);
+    return;
+  }
   const notes = usable.map((f) => ({ blob: f, name: f.name, file: true, audioUrl: URL.createObjectURL(f) }));
   sendNotes(notes, state.mode, "upload");
 }
@@ -1843,6 +1879,38 @@ function stopLevels() {
   levels.ctx = null;
 }
 
+// ------------------------------------------------------------------ freshness (M9)
+
+/** Whole days from an ISO date (YYYY-MM-DD) to today on this device, or null. */
+function daysSince(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ""));
+  if (!m) return null;
+  const now = new Date();
+  const then = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return Math.max(0, Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - then) / 864e5));
+}
+
+function listedText(days) {
+  if (days === null) return "";
+  if (days === 0) return "Listed today";
+  return days === 1 ? "Listed yesterday" : `Listed ${days} days ago`;
+}
+
+const CHIP = "text-[11px] font-bold rounded-full px-2 py-0.5 border whitespace-nowrap";
+
+/** "Listed 3 days ago" + amber "16 days old — still free?" or grey "Rented" / "Sold". */
+function freshnessChips(L) {
+  if (!L) return "";
+  const days = daysSince(L.listed_on);
+  if (L.status === "closed") {
+    return `<span class="${CHIP} border-slate-300 bg-slate-100 text-slate-600">${L.deal === "sale" ? "Sold" : "Rented"}</span>`;
+  }
+  const listed = days === null ? "" : `<span class="${CHIP} border-slate-200 text-slate-500">${esc(listedText(days))}</span>`;
+  const stale = days !== null && days > STALE_DAYS
+    ? `<span class="${CHIP} border-amber-300 bg-amber-100 text-amber-800">${days} days old — still free?</span>` : "";
+  return `${listed}${stale}`;
+}
+
 // ------------------------------------------------------------------ side lists
 
 function listingRow(L) {
@@ -1851,14 +1919,198 @@ function listingRow(L) {
   const price = amount ? (sale ? `₹${money(amount)}` : `₹${inr(amount)}/mo`) : "";
   const closed = L.status === "closed";
   return `
-    <li class="py-2.5 flex items-center gap-3">
+    <li class="py-2.5 flex items-center gap-3${closed ? " opacity-70" : ""}">
       <span class="text-xs font-semibold text-slate-500 w-10 flex-none">${esc(L.id)}</span>
       <div class="min-w-0 flex-1">
         <p class="text-sm font-semibold truncate">${esc(L.bhk ? `${L.bhk}BHK` : "Flat")} · ${esc(L.locality || "Area?")} <span class="font-normal text-slate-500">${esc(price)}</span></p>
-        <p class="text-xs text-slate-500">${sale ? "For sale" : "For rent"} · listed ${esc(shortDate(L.listed_on) || "")}</p>
+        <div class="mt-1 flex flex-wrap items-center gap-1.5">
+          <span class="text-xs text-slate-500">${sale ? "For sale" : "For rent"}</span>
+          ${freshnessChips(L)}
+        </div>
       </div>
-      <span class="text-[11px] font-bold rounded-full px-2 py-0.5 border-2 ${closed ? "border-slate-300 text-slate-500" : "border-ink bg-saffron text-ink"}">${closed ? "closed" : "active"}</span>
     </li>`;
+}
+
+// ------------------------------------------------------------------ inventory updates (M9)
+
+function listingTitle(L) {
+  if (!L) return "";
+  const sale = L.deal === "sale";
+  const amount = sale ? L.price : L.rent;
+  const price = amount ? (sale ? ` ₹${money(amount)}` : ` ₹${inr(amount)}`) : "";
+  return `${L.locality || "Area?"}${L.bhk ? ` ${L.bhk}BHK` : ""}${price}`;
+}
+
+function showUpdateCard(html) {
+  const card = $("#update-card");
+  card.innerHTML = html;
+  card.hidden = false;
+  if (window.matchMedia("(max-width: 1023px)").matches) card.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function updateShell(inner) {
+  return `
+    <article class="card p-5 sm:p-7">
+      <div class="flex items-center justify-between gap-2">
+        <p class="eyebrow">Inventory update</p>
+        <button type="button" class="tap -mr-2 rounded-full text-slate-500 hover:bg-slate-100 hover:text-ink flex items-center justify-center"
+                data-action="update-close" aria-label="Close the update">
+          <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      ${inner}
+    </article>`;
+}
+
+function updateSkeleton() {
+  return updateShell(`<div class="mt-3 space-y-2" aria-busy="true" aria-label="Updating your listings">
+    <span class="sk block h-8 w-2/3"></span><span class="sk block h-4 w-full"></span><span class="sk block h-4 w-4/5"></span></div>`);
+}
+
+function showUpdateError(message, retry) {
+  state.updateRetry = retry;
+  showUpdateCard(updateShell(`
+    <div class="mt-3" role="alert">
+      <p class="text-sm font-semibold">${esc(friendly(message))}</p>
+      <div class="mt-3 flex flex-wrap gap-2">
+        <button type="button" class="btn-outline" data-action="update-retry">${icon("retry", "w-4 h-4")} Retry</button>
+        <button type="button" class="btn-outline" data-action="update-close">Try a sample instead</button>
+      </div>
+    </div>`));
+}
+
+const UPDATE_HEAD = {
+  closed: (L) => `✓ Marked ${L && L.deal === "sale" ? "sold" : "rented"}`,
+  reopened: () => "✓ Available again",
+  amended: (L, out) => (out.changes.length ? "✓ Updated" : "Nothing changed"),
+  ask: () => "Which listing?",
+  not_found: () => "Couldn't find it",
+};
+
+function changeRow(c) {
+  const show = (v) => (v === null || v === undefined ? "not said" : display(c.field, v));
+  return `<li class="text-sm"><span class="text-slate-500">${esc(c.label)}:</span>
+    <s class="text-slate-400">${esc(show(c.old))}</s> → <b>${esc(show(c.new))}</b></li>`;
+}
+
+function updateHTML(out) {
+  const L = out.listing;
+  const head = (UPDATE_HEAD[out.action] || UPDATE_HEAD.not_found)(L, out);
+  const which = L ? `<p class="mt-1 text-sm"><span class="text-slate-500 font-semibold">${esc(L.id)}</span> ${esc(listingTitle(L))} ${freshnessChips(L)}</p>` : "";
+  const changes = out.changes.length ? `<ul class="mt-3 space-y-1">${out.changes.map(changeRow).join("")}</ul>` : "";
+  const options = out.options.length ? `<div class="mt-3 flex flex-wrap gap-2">${out.options.map((o) => `
+      <button type="button" class="btn-outline" data-action="update-pick" data-id="${esc(o.id)}">
+        <b>${esc(o.id)}</b> <span class="font-normal">${esc(o.title)}</span></button>`).join("")}</div>` : "";
+  const say = out.say || {};
+  return updateShell(`
+    <h2 class="font-display text-[1.8rem] leading-none mt-2">${esc(head)}</h2>
+    ${which}
+    ${changes}
+    <p class="mt-3 text-sm text-slate-700">${esc(say.en || "")}</p>
+    ${say.te ? `<p class="mt-1 text-sm italic text-slate-500">“${esc(say.te)}”</p>` : ""}
+    ${options}
+    <div class="mt-4 flex flex-wrap gap-2">
+      <button type="button" class="btn-outline" data-action="update-hear" aria-label="Hear what changed">${icon("speaker", "w-4 h-4")} <span>Hear it</span></button>
+    </div>`);
+}
+
+/** Typed or spoken update -> /api/command. `alt` is tried if the first text finds nothing. */
+function runCommand(text, alt = null) {
+  state.updateRetry = () => runCommand(text, alt);
+  return guarded(async () => {
+    state.lastCommand = text;
+    showUpdateCard(updateSkeleton());
+    let res = await api("/api/command", { method: "POST", body: { text } });
+    if (res.ok && res.data.action === "not_found" && alt && alt !== text) {
+      const second = await api("/api/command", { method: "POST", body: { text: alt } });
+      if (second.ok && second.data.action !== "not_found") { res = second; state.lastCommand = alt; }
+    }
+    if (!res.ok) { showUpdateError(res.error, () => runCommand(text, alt)); return; }
+    state.update = res.data;
+    showUpdateCard(updateHTML(res.data));
+    if (["closed", "reopened", "amended"].includes(res.data.action)) loadLists();
+  });
+}
+
+/** Spoken update (live): recording -> /api/stt -> /api/command (English words, then romanized). */
+async function commandByVoice(blob, name) {
+  let heard = null;
+  await guarded(async () => {
+    showUpdateCard(updateSkeleton());
+    $("#mic-live").textContent = "Sarvam is listening…";
+    const form = new FormData();
+    form.append("file", blob, name);
+    const res = await api("/api/stt", { method: "POST", form, timeout: VOICE_UPLOAD_MS });
+    $("#mic-live").textContent = "";
+    if (!res.ok) { showUpdateError(res.error, () => commandByVoice(blob, name)); return; }
+    const en = String((res.data && res.data.transcript_en) || "").trim();
+    if (!en) { showUpdateError(VOICE_ERRORS.empty, () => listen("main")); return; }
+    $("#text-input").value = en;
+    heard = { en, original: String(res.data.transcript_original || "").trim() };
+  });
+  if (heard) runCommand(heard.en, heard.original);
+}
+
+function closeUpdate() {
+  const card = $("#update-card");
+  card.hidden = true;
+  card.innerHTML = "";
+  state.update = null;
+}
+
+/** Play Sarvam voice (Telugu, then English) in live mode; the device voice (English) otherwise. */
+async function sayAloud(te, en, action, label) {
+  pauseAudio();
+  if (!live()) { deviceSay(en || te); return; }
+  if (player) { stopPlayer(); return; }
+  if ("speechSynthesis" in window && window.speechSynthesis.speaking) { window.speechSynthesis.cancel(); return; }
+  if (state.hearing) return;
+  state.hearing = true;
+  const setLabel = (text) => { const span = $(`[data-action="${action}"] span`); if (span) span.textContent = text; };
+  setLabel("Loading…");
+  try {
+    for (const [text, language] of [[te, "te"], [en, "en"]].filter(([t]) => t && t.trim())) {
+      const url = await ttsUrl(text, language);
+      if (!url) continue;
+      const played = await playUrl(url);
+      if (played === true) return;
+      if (played === "blocked") { toast(`Tap ${label} again to play`); return; }
+    }
+    toast("Sarvam voice isn't available — using the device voice");
+    deviceSay(en || te);
+  } finally {
+    state.hearing = false;
+    setLabel(label);
+  }
+}
+
+// ------------------------------------------------------------------ today's brief (M9)
+
+function briefChips(s) {
+  const chip = (text, cls) => `<span class="${CHIP} ${cls}">${esc(text)}</span>`;
+  return [
+    chip(`${s.active} active`, "border-ink bg-saffron text-ink"),
+    chip(`${s.new_today} new today`, "border-slate-200 text-slate-600"),
+    s.stale ? chip(`${s.stale} stale — still free?`, "border-amber-300 bg-amber-100 text-amber-800") : "",
+    s.closed ? chip(`${s.closed} closed`, "border-slate-300 bg-slate-100 text-slate-600") : "",
+  ].join("");
+}
+
+async function loadBrief() {
+  const res = await api("/api/brief");
+  if (!res.ok) return null;
+  state.brief = res.data;
+  $("#brief-stats").innerHTML = briefChips(res.data.stats);
+  return res.data;
+}
+
+async function playBrief() {
+  const b = (await loadBrief()) || state.brief;
+  if (!b) { toast("Couldn't make today's brief. Try again."); return; }
+  const box = $("#brief-text");
+  box.textContent = live() ? b.text_te : b.text_en;
+  box.hidden = false;
+  sayAloud(b.text_te, b.text_en, "brief", "Today's brief");
 }
 
 function clientRow(c) {
@@ -1890,6 +2142,7 @@ async function loadLists() {
     $("#clients-count").textContent = `(${clients.data.length})`;
     $("#clients-list").innerHTML = clients.data.map(clientRow).join("");
   }
+  loadBrief();
 }
 
 // ------------------------------------------------------------------ boot
@@ -1968,6 +2221,17 @@ function onClick(event) {
     heroSample();
   } else if (action === "open-note") {
     openNote(Number(el.dataset.index));
+  } else if (action === "brief") {
+    playBrief();
+  } else if (action === "update-pick") {
+    runCommand(`${el.dataset.id} ${state.lastCommand}`);
+  } else if (action === "update-hear") {
+    const say = (state.update && state.update.say) || {};
+    sayAloud(say.te, say.en, "update-hear", "Hear it");
+  } else if (action === "update-retry") {
+    if (state.updateRetry) state.updateRetry(); else closeUpdate();
+  } else if (action === "update-close") {
+    closeUpdate();
   } else if (action === "fix-text-retry") {
     const form = $("#fix-text-form");
     if (form) form.requestSubmit();

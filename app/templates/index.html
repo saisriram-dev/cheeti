@@ -166,9 +166,16 @@
             </p>
           </div>
 
-          <div class="seg mt-6 grid grid-cols-2 gap-1 p-1" role="group" aria-label="What are you speaking?">
+          <div class="seg mt-6 grid grid-cols-3 gap-1 p-1" role="group" aria-label="What are you speaking?">
             <button type="button" class="tap text-sm font-bold uppercase tracking-wider" data-action="mode" data-mode="listing" aria-pressed="true">Listing</button>
             <button type="button" class="tap text-sm font-bold uppercase tracking-wider" data-action="mode" data-mode="requirement" aria-pressed="false">Client</button>
+            <button type="button" class="tap text-sm font-bold uppercase tracking-wider" data-action="mode" data-mode="update" aria-pressed="false">Update</button>
+          </div>
+
+          <div class="mt-4">
+            <button id="brief-btn" type="button" class="btn-outline w-full" data-action="brief" aria-label="Hear today's brief">🔊 <span>Today's brief</span></button>
+            <div id="brief-stats" class="mt-2 flex flex-wrap justify-center gap-1.5" aria-live="polite"></div>
+            <p id="brief-text" class="mt-2 text-xs text-slate-600 text-center" hidden></p>
           </div>
 
           <div class="mt-6">
@@ -198,6 +205,7 @@
 
         <!-- The chit (several voice notes: a strip of cards above it) -->
         <div class="min-w-0" data-reveal style="--rd:80ms">
+          <section id="update-card" class="mb-6" aria-label="Inventory update" aria-live="polite" hidden></section>
           <section id="notes-strip" aria-label="Voice notes" hidden></section>
           <section id="result-card" aria-label="Listing card" aria-live="polite"></section>
         </div>
