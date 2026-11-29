@@ -1,0 +1,54 @@
+{
+  "numbers": {
+    "oka": 1, "okka": 1, "okati": 1, "okate": 1, "okkati": 1,
+    "rendu": 2, "rend": 2,
+    "moodu": 3, "mudu": 3, "mooodu": 3,
+    "naalugu": 4, "nalugu": 4, "naalgu": 4,
+    "aidu": 5, "aydu": 5, "ayidu": 5,
+    "aaru": 6,
+    "edu": 7, "yedu": 7, "eedu": 7,
+    "enimidi": 8, "enimidhi": 8, "yenimidi": 8, "enimdi": 8, "yenimidhi": 8,
+    "tommidi": 9, "thommidi": 9, "tommidhi": 9, "thommidhi": 9,
+    "padi": 10, "padhi": 10,
+    "padakondu": 11, "padhakondu": 11,
+    "pannendu": 12, "pannedu": 12,
+    "padamoodu": 13, "padhamoodu": 13, "padamudu": 13,
+    "padnaalugu": 14, "padnalugu": 14, "padhnalugu": 14, "padhnaalugu": 14,
+    "padihenu": 15, "padhihenu": 15, "padhinaidu": 15,
+    "padahaaru": 16, "padaharu": 16, "padhahaaru": 16,
+    "padihedu": 17, "padhihedu": 17,
+    "paddenimidi": 18, "padhenimidi": 18, "paddenimidhi": 18,
+    "pandommidi": 19, "pandhommidi": 19, "pandommidhi": 19,
+    "iravai": 20, "iravay": 20, "iravayi": 20, "iruvai": 20, "iravaiyi": 20,
+    "muppai": 30, "muppayi": 30, "muppay": 30, "mupphai": 30,
+    "nalabhai": 40, "nalabai": 40, "nalabhay": 40, "nalubhai": 40, "nalabhayi": 40,
+    "yabhai": 50, "yabai": 50, "yabhay": 50, "ebhai": 50, "yabhayi": 50,
+    "aravai": 60, "aravay": 60, "aravayi": 60,
+    "debbai": 70, "debbay": 70, "debbayi": 70,
+    "enabhai": 80, "enabai": 80, "yenabhai": 80, "enabhay": 80,
+    "tombhai": 90, "thombhai": 90, "tombai": 90, "tombhay": 90
+  },
+  "fractions": {
+    "ara": 0.5
+  },
+  "multipliers": {
+    "vanda": 100, "vandalu": 100, "vandala": 100,
+    "veyyi": 1000, "velu": 1000, "vela": 1000, "veelu": 1000,
+    "laksha": 100000, "lakshalu": 100000, "lakshala": 100000, "laksh": 100000,
+    "koti": 10000000, "kotlu": 10000000, "kotla": 10000000
+  },
+  "ordinals": {
+    "modati": 1, "modhati": 1, "modhti": 1,
+    "rendo": 2, "rendova": 2,
+    "moodo": 3, "mudo": 3, "moodova": 3,
+    "naalugo": 4, "nalugo": 4, "naalugova": 4,
+    "aido": 5, "aidova": 5
+  },
+  "directions": {
+    "toorpu": "east", "turpu": "east", "thoorpu": "east",
+    "padamara": "west", "padamati": "west", "padmara": "west",
+    "uttaram": "north", "uttara": "north", "utharam": "north",
+    "dakshinam": "south", "dakshina": "south", "dhakshinam": "south"
+  },
+  "month_words": ["nelalu", "nela", "nelala", "nelalaku"]
+}
