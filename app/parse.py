@@ -35,6 +35,10 @@ SENTENCE_END = {".", ";", "!", "?"}
 LIST_SEPARATORS = {"or", "leda", "and", ",", "/"}
 IMMEDIATE = {"immediately", "immediate", "readytomove", "ventane", "vente"}
 MIN_AMOUNT = 500  # smaller numbers near "rent" are stray words, not money
+# Short units that count only right after a number ("92L", "1.2 crs"); the long forms
+# (lakh, lakhs, lac, lacs, laksha, lakshalu, crore, crores, cr, koti, kotlu) are in lang/*.json.
+SHORT_UNITS = {"l": 100_000, "crs": 10_000_000}
+LAKH = 100_000
 
 # Words that are never part of a locality name (used to keep fuzzy matching honest).
 NOT_PLACE = set("""
@@ -188,6 +192,8 @@ def _classify(word: str) -> tuple[str, float] | None:
         return "k", float(word[:-1]) * 1000
     if re.fullmatch(r"\d+(?:\.\d+)?", word):
         return "digit", float(word)
+    if word in SHORT_UNITS:
+        return "unit", float(SHORT_UNITS[word])
     if word in vocab["multipliers"]:
         return "mult", float(vocab["multipliers"][word])
     if word in vocab["numbers"]:
@@ -212,7 +218,7 @@ def _smaller_mult_ahead(words: list[str], j: int, last_mult: float) -> bool:
         c = _classify(words[j])
         if c is None or c[0] == "k":
             return False
-        if c[0] == "mult":
+        if c[0] in ("mult", "unit"):
             return c[1] < last_mult
         j += 1
     return False
@@ -233,6 +239,10 @@ def _read_number(words: list[str], i: int) -> tuple[float | None, int]:
                 continue
             break
         kind, val = c
+        if kind == "unit":
+            if not has:   # a lone "l" is a letter, not a lakh
+                break
+            kind = "mult"
         if kind == "k":
             if has:
                 break
@@ -400,6 +410,30 @@ def _amount(toks: list[Tok], keys: set[str], field: str) -> int | None:
     if j is None or toks[j].value < MIN_AMOUNT:
         return None
     return int(_claim(toks[j], field))
+
+
+def _big_amount(toks: list[Tok], field: str) -> int | None:
+    """First unused amount said with lakh/crore ("92L", "92 lakhs", "1.2 Cr", "koti")."""
+    for tok in toks:
+        if tok.is_num and not tok.used and tok.value >= LAKH and len(tok.src.split()) > 1:
+            last = _classify(tok.src.split()[-1]) or _classify(tok.src.split()[-2])
+            if last and last[0] in ("mult", "unit") and last[1] >= LAKH:
+                return int(_claim(tok, field))
+    return None
+
+
+def _sale_price(toks: list[Tok], price: int | None, rent: int | None) -> int | None:
+    """For a sale, the amount is the price, never rent: rent's number moves to price,
+    or a lakh/crore amount without a keyword ("3BHK for sale, 92L") becomes the price."""
+    if price is None and rent is not None:
+        for tok in toks:
+            if tok.field == "rent":
+                tok.field = "price"
+        return rent
+    for tok in toks:
+        if tok.field == "rent":
+            tok.field = None
+    return price if price is not None else _big_amount(toks, "price")
 
 
 def _deposit(toks: list[Tok], rent: int | None) -> int | None:
@@ -600,6 +634,8 @@ def _parse_listing(text: str, today: date | str | None) -> tuple[dict, set[str],
     deposit = _deposit(toks, rent)
     places = _find_localities(toks)
     sale = re.search(SALE_RE, joined) is not None
+    if sale:
+        price, rent = _sale_price(toks, price, rent), None
     ptype = _property_type(joined)
 
     data = {
@@ -686,7 +722,14 @@ def _word_pattern(word: str) -> str:
 
 def _locate(src: str, text: str, start: int) -> re.Match | None:
     """Find the original words for a token's `src` at or after `start`."""
-    pattern = r"[\s,.\-]+".join(_word_pattern(w) for w in src.split())
+    words = src.split()
+    pattern = _word_pattern(words[0]) if words else ""
+    for prev, word in zip(words, words[1:]):
+        if word in SHORT_UNITS or (prev[0].isdigit() and word.isalpha()):
+            # "92L", "1.2Cr": the unit may be glued to the number
+            pattern += rf"[\s,.\-]*{re.escape(word)}\b"
+        else:
+            pattern += r"[\s,.\-]+" + _word_pattern(word)
     return re.compile(pattern, re.IGNORECASE).search(text, start) if pattern else None
 
 

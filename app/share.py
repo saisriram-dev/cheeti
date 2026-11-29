@@ -41,6 +41,15 @@ def money(amount: int | float) -> str:
     return inr(amount)
 
 
+def price_text(amount: int | float) -> str:
+    """Sale price in words brokers say: 9200000 -> '₹92 lakh', 12000000 -> '₹1.2 Cr'."""
+    if amount >= 10_000_000:
+        return f"₹{amount / 10_000_000:.2f}".rstrip("0").rstrip(".") + " Cr"
+    if amount >= 100_000:
+        return f"₹{amount / 100_000:.2f}".rstrip("0").rstrip(".") + " lakh"
+    return f"₹{inr(amount)}"
+
+
 def short_date(iso: str | None) -> str | None:
     """'2026-12-10' -> '10 Dec'."""
     if not iso:
@@ -86,7 +95,7 @@ def _bhk(listing: dict) -> str:
 
 def _price_part(listing: dict) -> str | None:
     if listing.get("deal") == "sale":
-        return f"₹{money(listing['price'])}" if listing.get("price") else None
+        return f"Price {price_text(listing['price'])}" if listing.get("price") else None
     return f"₹{inr(listing['rent'])}/month" if listing.get("rent") else None
 
 
@@ -125,7 +134,7 @@ def _telugu_line(listing: dict) -> str:
     where = f"{listing['locality']} lo " if listing.get("locality") else ""
     if listing.get("deal") == "sale":
         head = f"{where}{_bhk(listing)} ammakaniki undi"
-        tail = f" — price ₹{money(listing['price'])}" if listing.get("price") else ""
+        tail = f" — price {price_text(listing['price'])}" if listing.get("price") else ""
     else:
         head = f"{where}{_bhk(listing)} adde ki undi"
         tail = f" — rent ₹{inr(listing['rent'])}" if listing.get("rent") else ""
@@ -143,7 +152,7 @@ def group_post(listing: dict) -> str:
     """Broker-group post: no owner name, no phone."""
     sale = listing.get("deal") == "sale"
     if sale:
-        price = f"Sale ₹{money(listing['price'])}" if listing.get("price") else None
+        price = f"Sale {price_text(listing['price'])}" if listing.get("price") else None
     else:
         price = f"₹{inr(listing['rent'])}" if listing.get("rent") else None
         if price and listing.get("maintenance"):
@@ -213,32 +222,82 @@ ASK_TE = {"bhk": "Enni BHK?", "locality": "Ye area?", "rent": "Rent enta?",
 ASK_EN = {"bhk": "How many BHK?", "locality": "Which area?", "rent": "What's the rent?",
           "price": "What's the price?", "deal": "Rent or sale?"}
 ASK_ORDER = ["bhk", "locality", "rent", "price", "deal"]
+READBACK_MAX = 350
+SPOKEN_FURNISHING = {"full": "fully furnished", "semi": "semi furnished", "unfurnished": "unfurnished"}
+SPOKEN_PARKING = {"car": "car parking", "bike": "bike parking", "none": "no parking"}
+TENANT_EN = {"family": "family only", "bachelor": "bachelors only", "any": "family or bachelors"}
+TENANT_TE = {"family": "family ki matrame", "bachelor": "bachelors ki matrame",
+             "any": "family or bachelors ok"}
+
+
+def _said(fields: list[dict]) -> set[str]:
+    """Fields the broker actually said (green, or disputed yellow with a value).
+    A yellow deal only holds the default "rent", so it counts as not said."""
+    return {f["name"] for f in fields
+            if f["value"] not in (None, [])
+            and (f["status"] == "green" or (f["status"] == "yellow" and f["name"] != "deal"))}
+
+
+def _heads(listing: dict, said: set[str]) -> tuple[str, str]:
+    """Deal + BHK + property type + locality, in Telugu-English and English."""
+    sale = listing.get("deal") == "sale"
+    bhk = f"{listing['bhk']}BHK" if "bhk" in said else ""
+    ptype = listing.get("property_type") if "property_type" in said else ""
+    what = " ".join(p for p in (bhk, ptype) if p) or "flat"
+    place = listing.get("locality") if "locality" in said else None
+    deal_said = "deal" in said
+    te_deal = (" ammakaniki" if sale else " adde ki") if deal_said else ""
+    en_deal = (" for sale" if sale else " for rent") if deal_said else ""
+    te = f"{place} lo {what}{te_deal}" if place else f"{what}{te_deal}"
+    en = f"{what}{en_deal} in {place}" if place else f"{what}{en_deal}"
+    return te[0].upper() + te[1:], en[0].upper() + en[1:]
+
+
+def _details(listing: dict, said: set[str], telugu: bool) -> list[str]:
+    """Every said field after the head, in read-back order."""
+    sale = listing.get("deal") == "sale"
+    when = short_date(listing.get("available_from"))
+    parts = [
+        f"price {price_text(listing['price'])}" if sale and "price" in said else None,
+        f"rent {inr(listing['rent'])}" if not sale and "rent" in said else None,
+        f"deposit {inr(listing['deposit'])}" if "deposit" in said else None,
+        f"maintenance {inr(listing['maintenance'])}" if "maintenance" in said else None,
+        f"{inr(listing['area_sqft'])} square feet" if "area_sqft" in said else None,
+        floor_text(listing.get("floor")) if "floor" in said else None,
+        SPOKEN_FURNISHING.get(listing.get("furnishing") or "") if "furnishing" in said else None,
+        f"{listing['facing']} facing" if "facing" in said else None,
+        SPOKEN_PARKING.get(listing.get("parking") or "") if "parking" in said else None,
+        (TENANT_TE if telugu else TENANT_EN).get(listing.get("tenant") or "") if "tenant" in said else None,
+        (f"{when} nunchi ready" if telugu else f"available from {when}") if when and "available_from" in said else None,
+    ]
+    return [p for p in parts if p]
+
+
+def _fit(head: str, details: list[str], ending: str) -> str:
+    """'head, detail, detail. ending' — drops the last details until it fits ~350 chars."""
+    details = list(details)
+    while True:
+        text = ", ".join([head, *details]) + f". {ending}"
+        if len(text) <= READBACK_MAX or not details:
+            return text
+        details.pop()
 
 
 def listing_readback(listing: dict, fields: list[dict], checks: list[dict] | None = None) -> dict:
-    """Short spoken summary {te, en}; ends with a question if a MUST field is open."""
-    bhk = f"{listing['bhk']}BHK" if listing.get("bhk") else None
-    place = listing.get("locality")
-    te_head = f"{place} lo {bhk}" if place and bhk else (bhk or (f"{place} lo flat" if place else "Flat"))
-    en_head = f"{bhk} in {place}" if place and bhk else (bhk or (f"Flat in {place}" if place else "Flat"))
-    amounts = []
-    if listing.get("deal") == "sale" and listing.get("price"):
-        amounts.append(f"price {money(listing['price'])}")
-    elif listing.get("rent"):
-        amounts.append(f"rent {inr(listing['rent'])}")
-    if listing.get("deposit") and listing.get("deal") != "sale":
-        amounts.append(f"deposit {inr(listing['deposit'])}")
-    te_body = ", ".join([te_head, *amounts])
-    en_body = ", ".join([en_head, *amounts])
-
+    """Spoken summary {te, en} of every said field; ends with a question if one is open."""
+    said = _said(fields)
+    te_head, en_head = _heads(listing, said)
     open_fields = {f["name"] for f in fields if f["status"] in ("yellow", "red") and f["value"] is None}
     ask = next((name for name in ASK_ORDER if name in open_fields), None)
     if checks:
         en_q, _, te_q = checks[0]["question"].partition(" / ")
-        return {"te": f"{te_body}. {te_q or en_q}", "en": f"{en_body}. {en_q}"}
-    if ask:
-        return {"te": f"{te_body}. {ASK_TE[ask]}", "en": f"{en_body}. {ASK_EN[ask]}"}
-    return {"te": f"{te_body}. Correct-aa?", "en": f"{en_body}. Is that right?"}
+        te_end, en_end = te_q or en_q, en_q
+    elif ask:
+        te_end, en_end = ASK_TE[ask], ASK_EN[ask]
+    else:
+        te_end, en_end = "Correct-aa?", "Is that right?"
+    return {"te": _fit(te_head, _details(listing, said, True), te_end),
+            "en": _fit(en_head, _details(listing, said, False), en_end)}
 
 
 def requirement_readback(req: dict, matches: list[dict]) -> dict:

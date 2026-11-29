@@ -40,6 +40,7 @@
     :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 10px; }
     .card { background: #fff; border-radius: 1rem; box-shadow: 0 1px 2px rgba(30,27,75,.06), 0 8px 24px -12px rgba(30,27,75,.18); }
     .tap { min-height: 44px; min-width: 44px; }
+    .upload:focus-within label { outline: 2px solid var(--brand); outline-offset: 2px; }
 
     /* Mic */
     .mic-glow { background: radial-gradient(closest-side, rgba(55,48,163,.20), rgba(55,48,163,0)); }
@@ -145,10 +146,10 @@
       </a>
       <p class="hidden md:block text-sm text-slate-500 flex-1 pl-2">speak a property, get it listed and matched</p>
       <span id="mode-badge" role="status"
-            title="{% if health.demo_mode %}Demo mode · browser voice + saved samples. Add a Sarvam key in .env for Telugu voice.{% else %}Live · Sarvam voice{% endif %}"
+            title="{% if health.demo_mode %}Demo mode · browser voice + saved samples. Add a Sarvam key in .env for Telugu voice.{% else %}Live · Sarvam voice — tap the mic, speak, tap again to send{% endif %}"
             class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white/80 px-3 py-1.5 text-xs font-medium text-ink shadow-sm">
         <span class="w-1.5 h-1.5 rounded-full {% if health.demo_mode %}bg-slate-400{% else %}bg-brand{% endif %}" aria-hidden="true"></span>
-        <span id="mode-badge-text">{% if health.demo_mode %}Demo · browser voice{% else %}Live · Sarvam Telugu voice{% endif %}</span>
+        <span id="mode-badge-text">{% if health.demo_mode %}Demo · browser voice{% else %}Live · Sarvam voice{% endif %}</span>
       </span>
     </div>
   </header>
@@ -177,7 +178,7 @@
           </div>
           <p id="mic-live" class="relative mt-2 text-sm text-slate-600 min-h-[1.25rem] max-w-xs" aria-live="polite"></p>
           <p id="voice-hint" class="relative mt-1 text-xs text-slate-500 max-w-xs">
-            {% if health.demo_mode %}Demo mode · browser voice + saved samples. Add a Sarvam key in .env for Telugu voice.{% else %}Live · Sarvam voice{% endif %}
+            {% if health.demo_mode %}Demo mode · browser voice + saved samples. Add a Sarvam key in .env for Telugu voice.{% else %}Live · Sarvam voice — tap the mic, speak, tap again to send{% endif %}
           </p>
         </div>
 
@@ -193,6 +194,16 @@
           </div>
         </div>
 
+        <div id="upload-wrap" class="upload mt-5"{% if health.demo_mode %} hidden{% endif %}>
+          <label for="notes-input" class="btn-outline w-full cursor-pointer">
+            <svg viewBox="0 0 24 24" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 13v6h14v-6"/></svg>
+            Upload voice notes
+          </label>
+          <input id="notes-input" type="file" multiple class="sr-only"
+                 accept="audio/*,.m4a,.mp4,.aac,.webm,.ogg,.opus,.mp3,.wav">
+          <p class="mt-1 text-xs text-slate-500 text-center">One or more recordings · one chit each</p>
+        </div>
+
         <form id="text-form" class="mt-5">
           <label for="text-input" class="text-xs font-semibold uppercase tracking-wider text-slate-500">Or type what the broker said</label>
           <textarea id="text-input" rows="3" class="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-[15px] focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30"
@@ -201,8 +212,11 @@
         </form>
       </section>
 
-      <!-- 2. The chit -->
-      <section id="result-card" aria-label="Listing card" aria-live="polite"></section>
+      <!-- 2. The chit (several voice notes: a strip of cards above it) -->
+      <div class="min-w-0">
+        <section id="notes-strip" aria-label="Voice notes" hidden></section>
+        <section id="result-card" aria-label="Listing card" aria-live="polite"></section>
+      </div>
 
       <!-- 3. Matches -->
       <section id="matches-card" class="card p-5" aria-label="Matches"></section>

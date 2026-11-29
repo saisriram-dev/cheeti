@@ -46,8 +46,14 @@ def test_s1_result_shape() -> None:
     assert top["client_id"] == "C01" and top["score"] == 90
     assert "✓ Within budget ₹30,000" in top["reasons"]
     assert top["whatsapp_url"].startswith("https://wa.me/?text=")
-    assert result["readback"]["te"] == "Kondapur lo 2BHK, rent 28,000, deposit 56,000. Correct-aa?"
-    assert result["readback"]["en"] == "2BHK in Kondapur, rent 28,000, deposit 56,000. Is that right?"
+    assert result["readback"]["te"] == (
+        "Kondapur lo 2BHK adde ki, rent 28,000, deposit 56,000, maintenance 3,000, "
+        "1,200 square feet, 3rd floor, semi furnished, east facing, car parking, "
+        "family ki matrame, 10 Dec nunchi ready. Correct-aa?")
+    assert result["readback"]["en"] == (
+        "2BHK for rent in Kondapur, rent 28,000, deposit 56,000, maintenance 3,000, "
+        "1,200 square feet, 3rd floor, semi furnished, east facing, car parking, "
+        "family only, available from 10 Dec. Is that right?")
     assert set(result["timings_ms"]) == {"stt", "parse", "match", "total"}
 
 

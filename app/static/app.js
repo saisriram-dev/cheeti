@@ -5,9 +5,9 @@
 // ------------------------------------------------------------------ constants
 
 const DEMO_BADGE = "Demo · browser voice";
-const LIVE_BADGE = "Live · Sarvam Telugu voice";
+const LIVE_BADGE = "Live · Sarvam voice";
 const DEMO_HINT = "Demo mode · browser voice + saved samples. Add a Sarvam key in .env for Telugu voice.";
-const LIVE_HINT = "Live · Sarvam voice";
+const LIVE_HINT = "Live · Sarvam voice — tap the mic, speak, tap again to send";
 const NO_VOICE = "Voice needs Chrome or Edge — type below or try a sample";
 const MAX_LISTEN_MS = 20000;       // safety: recording always stops after 20 s
 const SILENCE_MS = 2000;           // stop after 2 s of silence once something was said
@@ -23,6 +23,18 @@ const VOICE_ERRORS = {
   "audio-capture": "No microphone found. Plug one in, try a sample, or type below",
   "language-not-supported": "Browser voice needs Chrome + internet. Try Chrome, a sample, or type below",
   start: "Couldn't start the mic. Try a sample, or type below",
+};
+// Live mode (Sarvam): recordings go to the server instead of browser speech recognition.
+const LIVE_MAX_MS = 60000;         // safety: a live recording always stops (and sends) after 60 s
+const MIN_NOTE_MS = 600;           // shorter than this counts as "didn't hear anything"
+const VOICE_UPLOAD_MS = 30000;     // request timeout for /api/stt and one voice note ...
+const PER_NOTE_MS = 15000;         // ... plus this much per extra note
+const MAX_NOTES = 10;
+const MAX_NOTE_BYTES = 25 * 1024 * 1024;
+const AUDIO_NAME = /\.(m4a|mp4|aac|webm|ogg|oga|opus|mp3|wav|flac|amr)$/i;
+const LIVE_ERRORS = {
+  busy: "Your microphone is busy in another app. Close it, or try a sample",
+  unsupported: "This browser can't record audio. Try Chrome, a sample, or type below",
 };
 // Errors that end the session at once (no restart).
 const FATAL_VOICE_ERRORS = ["not-allowed", "service-not-allowed", "network", "audio-capture",
@@ -92,6 +104,9 @@ const state = {
   busy: false,
   epoch: 0,                 // bumps when results are closed; late responses are ignored
   matchesHidden: false,
+  batch: null,              // several uploaded voice notes: one RESULT (or {error}) each
+  batchIndex: 0,
+  hearing: false,           // Sarvam read-back is loading
 };
 
 // ------------------------------------------------------------------ small helpers
@@ -175,13 +190,16 @@ function friendly(message) {
   return "Something went wrong. Try a sample.";
 }
 
-/** fetch JSON with a 20 s timeout; never throws. Returns {ok, data, error}. */
-async function api(path, { method = "GET", body } = {}) {
+/** fetch JSON with a timeout (20 s default); never throws. Returns {ok, data, error}.
+ *  `form` sends FormData (uploads) instead of a JSON body. */
+async function api(path, { method = "GET", body, form, timeout = REQUEST_TIMEOUT_MS } = {}) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeout);
   try {
     const opts = { method, headers: {}, signal: controller.signal };
-    if (body !== undefined) {
+    if (form) {
+      opts.body = form;
+    } else if (body !== undefined) {
       opts.headers["Content-Type"] = "application/json";
       opts.body = JSON.stringify(body);
     }
@@ -419,6 +437,7 @@ function transcriptHTML(r) {
 
 function timingHTML(t) {
   const chips = [["Speech", t.stt], ["Read", t.parse], ["Match", t.match], ["Total", t.total]];
+  if (t.convert !== undefined) chips.unshift(["Audio", t.convert]);
   return `<div class="mt-3 flex flex-wrap gap-1.5" aria-label="Timings">
     ${chips.map(([k, v]) => `<span class="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-600"><span class="text-slate-400">${k}</span> ${ms(v)}</span>`).join("")}
   </div>`;
@@ -656,14 +675,98 @@ function renderResult(r, opts = {}) {
   }
 }
 
+// ------------------------------------------------------------------ several voice notes
+
+function batchItemHTML(item, i) {
+  if (item.error) {
+    return `
+      <li class="rounded-xl border border-slate-200 bg-paper p-3" role="alert">
+        <p class="text-xs text-slate-400 truncate">${esc(item.filename || `Voice note ${i + 1}`)}</p>
+        <p class="text-sm font-semibold mt-0.5">That note didn't work</p>
+        <p class="text-xs text-slate-600 mt-0.5">${esc(item.error)}</p>
+        <button type="button" class="btn-outline mt-2" data-action="sample" data-id="s1">Try a sample</button>
+      </li>`;
+  }
+  const h = headline(item);
+  const checks = (item.fields || []).filter((f) => f.status === "yellow" || f.status === "red").length;
+  const active = i === state.batchIndex;
+  return `
+    <li>
+      <button type="button" data-action="open-note" data-index="${i}" aria-pressed="${active}"
+              class="w-full min-h-[44px] text-left rounded-xl border ${active ? "border-brand ring-2 ring-brand/20" : "border-slate-200"} bg-white p-3 hover:border-brand">
+        <span class="block text-xs text-slate-400 truncate">${esc(item.id || "")}${item.filename ? ` · ${esc(item.filename)}` : ""}</span>
+        <span class="block font-semibold truncate">${esc(h.title)}</span>
+        <span class="block text-sm text-slate-600">${esc(h.big)}${esc(h.small)}${checks ? ` · <span class="text-[#92400E]">${checks} to check</span>` : ""}</span>
+      </button>
+    </li>`;
+}
+
+function renderBatch() {
+  const strip = $("#notes-strip");
+  if (!strip) return;
+  if (!state.batch) { strip.hidden = true; strip.innerHTML = ""; return; }
+  const ok = state.batch.filter((x) => !x.error).length;
+  strip.hidden = false;
+  strip.innerHTML = `
+    <div class="card p-3 mb-4">
+      <p class="px-1 text-xs font-semibold uppercase tracking-wider text-slate-500">${state.batch.length} voice notes · ${ok} chit${ok === 1 ? "" : "s"}</p>
+      <ul class="mt-2 grid gap-2 sm:grid-cols-2">${state.batch.map(batchItemHTML).join("")}</ul>
+    </div>`;
+}
+
+function clearBatch() {
+  state.batch = null;
+  state.batchIndex = 0;
+  renderBatch();
+}
+
+/** One voice note -> its chit. Several -> a strip of cards, the first good one opened. */
+function showNotes(list) {
+  if (list.length === 1) {
+    if (list[0].error) { showError(list[0].error); return; }
+    accept({ ok: true, data: list[0] });
+    return;
+  }
+  const first = list.findIndex((x) => !x.error);
+  if (first < 0) { showError(list[0].error); return; }
+  state.batch = list;
+  state.batchIndex = first;
+  accept({ ok: true, data: list[first] }, { keepBatch: true });
+  const ok = list.filter((x) => !x.error).length;
+  toast(`${ok} of ${list.length} voice notes turned into chits`);
+}
+
+function openNote(index) {
+  const item = state.batch && state.batch[index];
+  if (!item || item.error) return;
+  state.batchIndex = index;
+  accept({ ok: true, data: item }, { keepBatch: true });
+}
+
+/** Keep the batch card in step after a fix to the open chit. */
+function syncBatch(result) {
+  if (!state.batch || !result) return;
+  const i = state.batch.findIndex((x) => !x.error && x.id && x.id === result.id && x.kind === result.kind);
+  if (i >= 0) {
+    state.batch[i] = { ...result, filename: state.batch[i].filename, audio_url: state.batch[i].audio_url };
+  }
+  renderBatch();
+}
+
 /** Show a new or updated RESULT. */
-function accept(response, { fresh = true, prev = null, savedToast = null } = {}) {
+function accept(response, { fresh = true, prev = null, savedToast = null, keepBatch = false } = {}) {
   if (!response.ok) {
     showError(response.error);
     return false;
   }
   state.editing = null;
+  if (fresh && !keepBatch) clearBatch();
+  const ownRecording = state.result && String(state.result.audio_url || "").startsWith("blob:");
+  if (!fresh && ownRecording && response.data && !response.data.audio_url) {
+    response.data.audio_url = state.result.audio_url;   // keep the broker's own recording playable
+  }
   state.result = response.data;
+  syncBatch(state.result);
   if (fresh) state.matchesHidden = false;
   const changed = prev ? changedFields(prev, response.data.listing) : null;
   renderResult(response.data, { fresh, changed });
@@ -740,7 +843,10 @@ function fix(field, value) {
 /** Close the chit and matches and go back to the empty state. Saved listings stay saved. */
 function clearResults({ scroll = true } = {}) {
   if (session) endSession(session, { silent: true });
+  if (recording) finishRecording(recording, null, { silent: true });
   if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  stopPlayer();
+  clearBatch();
   state.epoch += 1;
   state.result = null;
   state.editing = null;
@@ -767,9 +873,92 @@ function setMode(mode) {
   ["#mic", "#bar-mic"].forEach((sel) => $(sel).setAttribute("aria-label", client ? "Start speaking a client requirement" : "Start speaking a property"));
 }
 
-// ------------------------------------------------------------------ hear it (speechSynthesis)
+// ------------------------------------------------------------------ hear it (Sarvam, then device voice)
 
-function hear() {
+const ttsUrls = new Map();   // "te|text" -> object URL of the WAV
+let player = null;
+
+function stopPlayer() {
+  if (player) { try { player.pause(); } catch (_) { /* gone */ } }
+  player = null;
+}
+
+/** WAV object URL for the text from /api/tts, or null (reason logged). */
+async function ttsUrl(text, language) {
+  const key = `${language}|${text}`;
+  if (ttsUrls.has(key)) return ttsUrls.get(key);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    const res = await fetch("/api/tts", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, language }), signal: controller.signal,
+    });
+    const type = res.headers.get("content-type") || "";
+    if (!res.ok || !type.startsWith("audio/")) {
+      let reason = null;
+      try { reason = (await res.json()).error; } catch (_) { reason = res.status; }
+      console.warn("[cheeti voice] read-back failed:", language, reason);
+      return null;
+    }
+    const url = URL.createObjectURL(await res.blob());
+    ttsUrls.set(key, url);
+    return url;
+  } catch (err) {
+    console.warn("[cheeti voice] read-back failed:", language, err);
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Play a URL. true = playing, "blocked" = browser wants another tap, false = failed. */
+async function playUrl(url) {
+  const audioEl = new Audio(url);
+  player = audioEl;
+  audioEl.onended = () => { if (player === audioEl) player = null; };
+  try {
+    await audioEl.play();
+    return true;
+  } catch (err) {
+    console.warn("[cheeti voice] could not play read-back:", err);
+    if (player === audioEl) player = null;
+    return err && err.name === "NotAllowedError" ? "blocked" : false;
+  }
+}
+
+/** Hear it: Sarvam Telugu read-back, else Sarvam English, else the device voice. */
+async function hear() {
+  if (!live()) { deviceVoice(); return; }
+  const r = state.result;
+  if (!r || !r.readback) return;
+  if (player) { stopPlayer(); return; }
+  if ("speechSynthesis" in window && window.speechSynthesis.speaking) { window.speechSynthesis.cancel(); return; }
+  if (state.hearing) return;
+  state.hearing = true;
+  const button = $('[data-action="hear"] span');
+  if (button) button.textContent = "Loading…";
+  try {
+    const tries = [[r.readback.te, "te"], [r.readback.en, "en"]].filter(([text]) => text && text.trim());
+    for (const [text, language] of tries) {
+      const url = await ttsUrl(text, language);
+      if (!url || state.result !== r) continue;
+      const played = await playUrl(url);
+      if (played === true) return;
+      if (played === "blocked") { toast("Tap Hear it again to play"); return; }
+    }
+    if (state.result !== r) return;
+    toast("Sarvam voice isn't available — using the device voice");
+    deviceVoice();
+  } finally {
+    state.hearing = false;
+    const label = $('[data-action="hear"] span');
+    if (label) label.textContent = "Hear it";
+  }
+}
+
+/** The device's own voice (speechSynthesis) — demo mode and the last fallback. */
+function deviceVoice() {
   const r = state.result;
   if (!r || !r.readback) return;
   if (!("speechSynthesis" in window)) return toast("Voice playback isn't available in this browser");
@@ -798,9 +987,12 @@ function vlog(...args) {
   console.info("[cheeti voice]", ...args);
 }
 
-/** Start listening for a target ("main" | "ask" | "fix"); tapping again stops. */
+/** Start listening for a target ("main" | "ask" | "fix"); tapping again stops.
+ *  Live mode records audio for Sarvam; demo mode uses browser speech recognition. */
 function listen(target) {
-  if (!Recognition) { voiceFailed(target, NO_VOICE); return; }
+  if (recording) { vlog("stop tapped (recording)"); stopRecording(recording); return; }
+  if (live() && canRecord() && !session) { record(target); return; }
+  if (!Recognition) { voiceFailed(target, live() ? LIVE_ERRORS.unsupported : NO_VOICE); return; }
   if (session) { vlog("stop tapped"); stopListening(session); return; }
   if (target === "fix") clearChitAlert();
   const s = {
@@ -1025,6 +1217,222 @@ function stopWave() {
   Array.from(box.children).forEach((bar) => { bar.style.height = ""; });
 }
 
+// ------------------------------------------------------------------ live voice (MediaRecorder -> Sarvam)
+
+// Tap to start, tap to stop. The recording goes to /api/notes (mic, Ask your inventory)
+// or /api/stt (Say a fix). There are no live words: Sarvam hears the whole note at the end.
+
+let recording = null;   // one live recording: see record()
+const levels = { ctx: null, raf: 0 };
+
+function live() {
+  return Boolean(state.health && state.health.stt === "sarvam");
+}
+
+function canRecord() {
+  return Boolean(window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+}
+
+function pickMimeType() {
+  const types = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4"];
+  const ok = window.MediaRecorder && typeof MediaRecorder.isTypeSupported === "function";
+  return ok ? (types.find((t) => MediaRecorder.isTypeSupported(t)) || "") : "";
+}
+
+function extFor(type) {
+  if (/ogg/.test(type)) return "ogg";
+  if (/mp4|aac|m4a/.test(type)) return "m4a";
+  if (/wav/.test(type)) return "wav";
+  return "webm";
+}
+
+/** getUserMedia failure -> friendly message. */
+function micError(err) {
+  const name = err && err.name;
+  if (name === "NotAllowedError" || name === "SecurityError") return VOICE_ERRORS["not-allowed"];
+  if (name === "NotFoundError" || name === "OverconstrainedError") return VOICE_ERRORS["audio-capture"];
+  if (name === "NotReadableError" || name === "AbortError") return LIVE_ERRORS.busy;
+  return VOICE_ERRORS.start;
+}
+
+async function record(target) {
+  if (target === "fix") clearChitAlert();
+  stopPlayer();
+  const r = { target, stream: null, recorder: null, parts: [], started: 0, done: false, timer: 0, grace: 0 };
+  recording = r;
+  setListening(target, true);
+  if (target === "main") { $("#mic-live").textContent = "Starting the mic…"; $("#bar-sub").textContent = "Starting the mic…"; }
+  try {
+    r.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  } catch (err) {
+    console.warn("[cheeti voice] mic error:", err && err.name, err);
+    finishRecording(r, micError(err));
+    return;
+  }
+  if (r.done) { stopTracks(r); return; }   // closed while the permission prompt was open
+  try {
+    const type = pickMimeType();
+    r.recorder = type ? new MediaRecorder(r.stream, { mimeType: type }) : new MediaRecorder(r.stream);
+    r.recorder.ondataavailable = (event) => { if (event.data && event.data.size) r.parts.push(event.data); };
+    r.recorder.onstop = () => finishRecording(r);
+    r.recorder.onerror = (event) => {
+      console.warn("[cheeti voice] recorder error:", event.error || event);
+      finishRecording(r, VOICE_ERRORS.start);
+    };
+    r.recorder.start(250);
+  } catch (err) {
+    console.warn("[cheeti voice] could not record:", err);
+    finishRecording(r, VOICE_ERRORS.start);
+    return;
+  }
+  r.started = Date.now();
+  vlog("recording", target, r.recorder.mimeType || "(default type)");
+  if (target === "main") { $("#mic-live").textContent = "Recording… tap to stop"; $("#bar-sub").textContent = "Recording… tap to stop"; }
+  startLevels(r);
+  r.timer = setTimeout(() => { vlog("60 s limit reached"); stopRecording(r); }, LIVE_MAX_MS);
+}
+
+/** Tap stop: let the recorder hand over the last bit, then finish (forced after 1.5 s). */
+function stopRecording(r) {
+  if (r.done) return;
+  if (!r.recorder || r.recorder.state === "inactive") { finishRecording(r, null, { silent: !r.recorder }); return; }
+  try { r.recorder.stop(); } catch (err) { console.warn(err); finishRecording(r); return; }
+  clearTimeout(r.grace);
+  r.grace = setTimeout(() => finishRecording(r), STOP_GRACE_MS);
+}
+
+function stopTracks(r) {
+  if (r.stream) r.stream.getTracks().forEach((t) => { try { t.stop(); } catch (_) { /* stopped */ } });
+}
+
+/** The ONE way a live recording ends: always resets mic + timer, then sends or explains. */
+function finishRecording(r, errorMessage = null, { silent = false } = {}) {
+  if (r.done) return;
+  r.done = true;
+  clearTimeout(r.timer);
+  clearTimeout(r.grace);
+  stopLevels();
+  if (r.recorder) {
+    r.recorder.ondataavailable = null;
+    r.recorder.onstop = null;
+    r.recorder.onerror = null;
+    try { if (r.recorder.state !== "inactive") r.recorder.stop(); } catch (_) { /* stopped */ }
+  }
+  stopTracks(r);
+  if (recording === r) recording = null;
+  setListening(r.target, false);
+  if (silent) return;
+  if (errorMessage) { voiceFailed(r.target, errorMessage); return; }
+  const type = (r.recorder && r.recorder.mimeType) || (r.parts[0] && r.parts[0].type) || "audio/webm";
+  const blob = new Blob(r.parts, { type });
+  const length = Date.now() - r.started;
+  vlog("recorded", `${length} ms`, `${blob.size} bytes`);
+  if (!r.started || length < MIN_NOTE_MS || blob.size < 800) {
+    voiceFailed(r.target, VOICE_ERRORS.empty);
+    return;
+  }
+  const name = `voice-note.${extFor(type)}`;
+  if (r.target === "fix") { amendByVoice(blob, name); return; }
+  const note = { blob, name, audioUrl: URL.createObjectURL(blob) };
+  sendNotes([note], r.target === "ask" ? "requirement" : state.mode, r.target);
+}
+
+/** Voice notes -> /api/notes -> one RESULT each. Failures -> card with "Try a sample". */
+function sendNotes(notes, kind, target = "main") {
+  state.lastAction = () => sendNotes(notes, kind, target);
+  return guarded(async () => {
+    const epoch = state.epoch;
+    state.via = "voice note";
+    stopPlayer();
+    showLoading();
+    if (target === "main") $("#mic-live").textContent = notes.length > 1 ? `Sending ${notes.length} voice notes…` : "Sarvam is listening…";
+    const form = new FormData();
+    notes.forEach((n) => form.append("files", n.blob, n.name));
+    form.append("kind", kind);
+    const res = await api("/api/notes", {
+      method: "POST", form, timeout: VOICE_UPLOAD_MS + (notes.length - 1) * PER_NOTE_MS,
+    });
+    if (target === "main") $("#mic-live").textContent = "";
+    if (stale(epoch)) return;
+    if (!res.ok) { showError(res.error); return; }
+    const list = (Array.isArray(res.data) ? res.data : [res.data]).map((item, i) => (
+      item && !item.error && notes[i] ? { ...item, audio_url: notes[i].audioUrl, filename: notes[i].file ? notes[i].name : null }
+        : { ...item, filename: (item && item.filename) || (notes[i] && notes[i].name) }));
+    if (target === "ask" && list[0] && !list[0].error) $("#ask-input").value = list[0].transcript_en || "";
+    showNotes(list);
+  });
+}
+
+/** Say a fix (live): recording -> /api/stt -> the English words -> /amend. */
+async function amendByVoice(blob, name) {
+  const r = state.result;
+  if (!r || r.kind !== "listing") { toast("Make a listing first"); return; }
+  let text = "";
+  await guarded(async () => {
+    const epoch = state.epoch;
+    const box = $("#fix-text");
+    if (box) { box.value = ""; box.placeholder = "Sarvam is listening to your fix…"; }
+    const form = new FormData();
+    form.append("file", blob, name);
+    const res = await api("/api/stt", { method: "POST", form, timeout: VOICE_UPLOAD_MS });
+    if (stale(epoch) || state.result !== r) return;
+    if (box) box.placeholder = "Type a fix, e.g. rent 27 thousand";
+    if (!res.ok) { showChitAlert(res.error, "say-fix"); return; }
+    text = String((res.data && res.data.transcript_en) || "").trim();
+    if (!text) { showChitAlert(VOICE_ERRORS.empty, "say-fix"); return; }
+    if (box) box.value = text;
+  });
+  if (text) amend(text, "say-fix");
+}
+
+/** "Upload voice notes": several audio files -> one chit each. */
+function uploadNotes(fileList) {
+  const files = Array.from(fileList || []);
+  if (!files.length) return;
+  if (!live()) { toast("Uploading voice notes needs a Sarvam key in .env. Try a sample."); return; }
+  const audioFiles = files.filter((f) => (f.type || "").startsWith("audio/") || AUDIO_NAME.test(f.name));
+  const usable = audioFiles.filter((f) => f.size > 0 && f.size <= MAX_NOTE_BYTES).slice(0, MAX_NOTES);
+  const skipped = files.length - usable.length;
+  if (!usable.length) { toast("Pick audio files (m4a, mp3, wav, ogg, webm) under 25 MB"); return; }
+  if (skipped) toast(`Skipped ${skipped} file${skipped === 1 ? "" : "s"} (not audio, too big, or over ${MAX_NOTES})`);
+  const notes = usable.map((f) => ({ blob: f, name: f.name, file: true, audioUrl: URL.createObjectURL(f) }));
+  sendNotes(notes, state.mode, "upload");
+}
+
+/** Real waveform from the recording stream (main mic only; skipped for reduced motion). */
+function startLevels(r) {
+  if (r.target !== "main" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return;
+  try {
+    const ctx = new Ctx();
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 64;
+    ctx.createMediaStreamSource(r.stream).connect(analyser);
+    const data = new Uint8Array(analyser.frequencyBinCount);
+    const box = $("#wave");
+    box.classList.remove("idle");
+    levels.ctx = ctx;
+    const draw = () => {
+      if (recording !== r) return;
+      analyser.getByteFrequencyData(data);
+      Array.from(box.children).forEach((bar, i) => {
+        bar.style.height = `${4 + (data[i % data.length] / 255) * 28}px`;
+      });
+      levels.raf = requestAnimationFrame(draw);
+    };
+    draw();
+  } catch (err) {
+    console.warn("[cheeti voice] no waveform:", err);
+  }
+}
+
+function stopLevels() {
+  cancelAnimationFrame(levels.raf);
+  if (levels.ctx) { try { levels.ctx.close(); } catch (_) { /* closed */ } }
+  levels.ctx = null;
+}
+
 // ------------------------------------------------------------------ side lists
 
 function listingRow(L) {
@@ -1100,7 +1508,13 @@ async function loadHealth() {
   const demo = res.data.demo_mode;
   $("#mode-badge-text").textContent = demo ? DEMO_BADGE : LIVE_BADGE;
   $("#mode-badge").title = demo ? DEMO_HINT : LIVE_HINT;
-  $("#voice-hint").textContent = Recognition ? (demo ? DEMO_HINT : LIVE_HINT) : NO_VOICE;
+  if (demo) {
+    $("#voice-hint").textContent = Recognition ? DEMO_HINT : NO_VOICE;
+  } else {
+    $("#voice-hint").textContent = canRecord() || Recognition ? LIVE_HINT : LIVE_ERRORS.unsupported;
+  }
+  const upload = $("#upload-wrap");
+  if (upload) upload.hidden = !live();
 }
 
 async function loadSamples() {
@@ -1133,6 +1547,8 @@ function onClick(event) {
   } else if (action === "show-matches") {
     state.matchesHidden = false;
     if (state.result) $("#matches-card").innerHTML = matchesHTML(state.result);
+  } else if (action === "open-note") {
+    openNote(Number(el.dataset.index));
   } else if (action === "fix-text-retry") {
     const form = $("#fix-text-form");
     if (form) form.requestSubmit();
@@ -1166,6 +1582,10 @@ function onSubmit(event) {
 function onChange(event) {
   const el = event.target;
   if (el.matches("select[data-fix]") && el.value) fix(el.dataset.fix, el.value);
+  if (el.id === "notes-input") {
+    uploadNotes(el.files);
+    el.value = "";   // the same files can be picked again
+  }
 }
 
 function onKey(event) {
@@ -1187,6 +1607,7 @@ function boot() {
   document.addEventListener("keydown", onKey);
   document.addEventListener("visibilitychange", () => {
     if (document.hidden && session) stopListening(session);
+    if (document.hidden && recording) stopRecording(recording);
   });
   if ("speechSynthesis" in window) window.speechSynthesis.getVoices();
   loadHealth();
