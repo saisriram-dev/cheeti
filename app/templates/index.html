@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cheeti</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :focus-visible { outline: 3px solid #3730A3; outline-offset: 2px; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen">
+  <header class="bg-[#3730A3] text-white">
+    <div class="max-w-6xl mx-auto px-4 py-4">
+      <h1 class="text-xl sm:text-2xl font-bold">Cheeti — speak a property, get it listed and matched</h1>
+      <p id="mode-badge" role="status" aria-live="polite"
+         class="mt-2 inline-block rounded-full bg-white/15 px-3 py-1 text-sm">
+        {% if health.demo_mode %}
+          Demo mode · browser voice + saved samples. Add a Sarvam key in .env for Telugu voice.
+        {% else %}
+          Live · Sarvam voice
+        {% endif %}
+      </p>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 py-6">
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <section id="input-card" class="bg-white rounded-2xl shadow p-4" aria-label="Input">
+        <h2 class="font-semibold text-[#3730A3]">Speak a listing</h2>
+        <p class="text-sm text-slate-500 mt-1">Coming in the next milestone.</p>
+      </section>
+      <section id="result-card" class="bg-white rounded-2xl shadow p-4" aria-label="Result">
+        <h2 class="font-semibold text-[#3730A3]">Listing card</h2>
+        <p class="text-sm text-slate-500 mt-1">Your listing will appear here.</p>
+      </section>
+      <section id="matches-card" class="bg-white rounded-2xl shadow p-4" aria-label="Matches">
+        <h2 class="font-semibold text-[#3730A3]">Matches</h2>
+        <p class="text-sm text-slate-500 mt-1">Matching clients will appear here.</p>
+      </section>
+    </div>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

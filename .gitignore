@@ -12,3 +12,4 @@ cheeti_private/
 cheeti_prompts/
 cheeti_starter_kit/
 *.docx
+.claude/
