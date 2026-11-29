@@ -1,0 +1,21 @@
+id,language,kind,text,expected,split
+d01,te-en,listing,"Kondapur lo 2BHK flat adde ki undi, rent iravai enimidi velu, advance rendu nelalu, moodo floor, car parking undi, family ki matrame",deal=rent;bhk=2;locality=Kondapur;rent=28000;deposit=56000;floor=3;parking=car;tenant=family,dev
+d02,te-en,listing,"KPHB lo 3 BHK, rent muppai aidu velu, ground floor, bachelors ok, ventane ready",bhk=3;locality=Kukatpally;rent=35000;floor=0;tenant=any;available_from=2026-11-29,dev
+d03,te-en,listing,"Gachibowli lo 3BHK ammakaniki undi, price koti iravai laksha, 1650 sqft, toorpu facing",deal=sale;bhk=3;locality=Gachibowli;price=12000000;rent=null;area_sqft=1650;facing=east,dev
+d04,te-en,listing,"Madhapur lo 1 BHK adde ki undi, rent padihenu velu, semi furnished, bike parking matrame",bhk=1;locality=Madhapur;rent=15000;deposit=null;furnishing=semi;parking=bike,dev
+d05,te-en,listing,"Miyapur lo 2 BHK rent 22 velu, owner peru Ramesh, number 98765 43210, bachelors matrame",bhk=2;locality=Miyapur;rent=22000;owner_name=Ramesh;phone_masked=98XXXXXX10;tenant=bachelor,dev
+d06,te-en,listing,"Nizampet lo 2BHK flat ammakam, price debbai aidu lakshalu, 1100 sft, aido floor",deal=sale;bhk=2;locality=Nizampet;price=7500000;area_sqft=1100;floor=5,dev
+d07,te-en,listing,"Raidurg lo 2 BHK, adde muppai rendu velu, deposit aravai nalugu velu, December padi nunchi available",bhk=2;locality=Raidurg;rent=32000;deposit=64000;available_from=2026-12-10,dev
+d08,te-en,listing,"AVAILABLE 2 BHK Kondapur ₹31,000 rent, maint 2500, semi furnished, family only, car parking undi",bhk=2;locality=Kondapur;rent=31000;maintenance=2500;furnishing=semi;tenant=family;parking=car,dev
+d09,te-en,requirement,"client Priya ki Kondapur leda Gachibowli lo 2 leda 3 BHK kavali, budget muppai velu varaku, car parking kavali, December padihenu lopu",name=Priya;bhk=2|3;localities=Kondapur|Gachibowli;budget=30000;parking=car;move_in=2026-12-15,dev
+d10,te-en,listing,"Kokapet lo independent house 4 BHK adde ki undi, rent laksha, advance moodu nelalu, unfurnished",property_type=independent house;bhk=4;locality=Kokapet;rent=100000;deposit=300000;furnishing=unfurnished,dev
+e01,en,listing,"Two bedroom flat for rent in Kondapur, rent twenty eight thousand per month, deposit fifty six thousand, third floor, east facing",deal=rent;bhk=2;locality=Kondapur;rent=28000;deposit=56000;floor=3;facing=east,dev
+e02,en,listing,"3 BHK in KPHB colony, ground floor, rent 30k, advance 2 months, bachelors only",bhk=3;locality=Kukatpally;floor=0;rent=30000;deposit=60000;tenant=bachelor,dev
+e03,en,listing,"3BHK flat for sale in Kokapet, 1.2 crore, 1800 square feet, north-east facing, gated community",deal=sale;bhk=3;locality=Kokapet;price=12000000;area_sqft=1800;facing=north-east,dev
+e04,en,listing,"Resale 2 BHK in Chandanagar, asking price eighty five lakhs, 1150 sft, 4th floor",deal=sale;bhk=2;locality=Chandanagar;price=8500000;area_sqft=1150;floor=4,dev
+e05,en,listing,"1 BHK in Madhapur, rent 18,000, fully furnished, bachelors allowed, available from December 10",bhk=1;locality=Madhapur;rent=18000;deposit=null;furnishing=full;tenant=any;available_from=2026-12-10,dev
+e06,en,listing,"Owner Suresh, call +91 98480-12345, 2 BHK in Gachibowli, rent Rs. 32,000, maintenance 3,000",owner_name=Suresh;phone_masked=98XXXXXX45;bhk=2;locality=Gachibowli;rent=32000;maintenance=3000,dev
+e07,en,listing,"AVAILABLE 2BHK Manikonda | rent 32k | deposit 1 lakh | semi furnished | no parking | family only",bhk=2;locality=Manikonda;rent=32000;deposit=100000;furnishing=semi;parking=none;tenant=family,dev
+e08,en,listing,"Independent house for rent in Tellapur, 3 bedroom, twelve hundred square feet, rent twenty two thousand, two wheeler parking",property_type=independent house;bhk=3;locality=Tellapur;area_sqft=1200;rent=22000;parking=bike,dev
+e09,en,listing,"4 BHK villa in Narsingi, rent one lakh twenty thousand, deposit 3 lakh, ready to move",property_type=villa;bhk=4;locality=Narsingi;rent=120000;deposit=300000;available_from=2026-11-29,dev
+e10,en,requirement,"Client Ravi needs a 2 or 3 BHK in Miyapur or Kukatpally, budget up to 25,000, move in before December 15",name=Ravi;bhk=2|3;localities=Miyapur|Kukatpally;budget=25000;move_in=2026-12-15,dev
