@@ -1,6 +1,7 @@
 /* Cheeti — "paper slip" design system.
    Colours are ONLY the variables below (tints are color-mix of them). Status colours keep one meaning:
-   leaf = found, turmeric = must ask, brick = unknown area, dust = not said.
+   leaf = found, turmeric = must ask, brick = unknown area, dust = not said. Decoration is warm only:
+   saffron, tomato, terracotta, henna, chai, blush, turmeric — no cool colours outside the "found" status.
    This file holds no JS-driven motion; fx.js does that. CSS transitions here are hover/press feedback only. */
 
 :root {
@@ -10,6 +11,15 @@
   --ink-3: color-mix(in srgb, var(--ink) 62%, var(--bone));      /* tertiary text, AA on paper */
   --line: color-mix(in srgb, var(--ink) 10%, transparent);
   --line-2: color-mix(in srgb, var(--ink) 18%, transparent);
+  /* Accent inks: the palette's colours deepened for text on bone/paper (AA at display sizes). */
+  --terracotta: #C4552F; --henna: #8A3A1C; --chai: #A8703F; --blush: #F4B9A0; --sand: #EAD9BE;
+  --terracotta-ink: color-mix(in srgb, var(--terracotta) 88%, var(--ink));
+  --chai-ink: color-mix(in srgb, var(--chai) 80%, var(--ink));
+  --turmeric-ink: color-mix(in srgb, var(--turmeric) 62%, var(--ink));
+  --brick-ink: color-mix(in srgb, var(--brick) 88%, var(--ink));
+  --blush-tint: color-mix(in srgb, var(--blush) 42%, var(--bone));
+  --turmeric-tint: color-mix(in srgb, var(--turmeric) 22%, var(--bone));
+  --brick-tint: color-mix(in srgb, var(--brick) 10%, var(--bone));
   --shadow: 0 1px 0 color-mix(in srgb, var(--ink) 4%, transparent),
             0 2px 6px color-mix(in srgb, var(--ink) 5%, transparent),
             0 18px 40px -18px color-mix(in srgb, var(--ink) 28%, transparent);
@@ -50,7 +60,7 @@ em { font-family: var(--f-serif); font-style: italic; font-weight: 400; letter-s
 /* Hand-drawn underline under one key word per headline (fx.js draws it with clip-path). */
 .u { position: relative; display: inline-block; white-space: nowrap; }
 .u-line { position: absolute; left: -2%; width: 104%; bottom: -.12em; height: .3em; overflow: visible; pointer-events: none; }
-.u-line path { fill: none; stroke: var(--tomato); stroke-width: 5; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.u-line path { fill: none; stroke: var(--u, var(--tomato)); stroke-width: 5; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 
 /* Film grain on dark sections (fx.js shifts it a little). */
 .dark { position: relative; background: var(--night); color: var(--bone); isolation: isolate; }
@@ -145,7 +155,9 @@ em { font-family: var(--f-serif); font-style: italic; font-weight: 400; letter-s
 .m-a { background: var(--saffron); color: var(--ink); transform: rotate(-1.2deg); margin-inline: -2%; }
 .m-b { color: var(--bone); }
 .m-b span { font-family: var(--f-serif); font-style: italic; font-weight: 400; text-transform: none; letter-spacing: 0; }
-.marquee-run b { color: var(--tomato); font-size: clamp(18px, 2.4vw, 32px); }
+.marquee-run b { color: var(--saffron); font-size: clamp(18px, 2.4vw, 32px); }
+.m-b .marquee-run b:nth-of-type(3n+2) { color: var(--blush); }
+.m-b .marquee-run b:nth-of-type(3n) { color: var(--tomato); }
 .m-a b { color: var(--ink); }
 
 /* ------------------------------------------------------------ workspace */
@@ -153,7 +165,8 @@ em { font-family: var(--f-serif); font-style: italic; font-weight: 400; letter-s
 .ws-head { display: grid; gap: 28px; align-items: end; }
 @media (min-width: 1024px) { .ws-head { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 24px; } .ws-promise { grid-column: 1 / span 7; } .steps { grid-column: 8 / span 5; } }
 .promise { margin-top: 12px; font-family: var(--f-display); font-weight: 800; letter-spacing: -.035em; line-height: .98; font-size: clamp(34px, 4.6vw, 68px); }
-.promise em { color: var(--tomato); font-size: 1.06em; }
+.promise em { font-size: 1.06em; }
+.promise .u { --u: var(--saffron); }
 
 /* 3-step strip = progress */
 .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 6px; border-radius: 22px; background: var(--paper); border: 1px solid var(--line); }
@@ -165,8 +178,8 @@ em { font-family: var(--f-serif); font-style: italic; font-weight: 400; letter-s
   border: 1.5px solid var(--line-2); color: var(--ink-2); background: var(--paper); transition: background-color 200ms ease-out, color 200ms ease-out, border-color 200ms ease-out; }
 .steps .is-now button { background: var(--ink); color: var(--bone); }
 .steps .is-now small { color: color-mix(in srgb, var(--bone) 75%, transparent); }
-.steps .is-now .step-no { background: var(--tomato); border-color: var(--tomato); color: var(--ink); }
-.steps .is-done .step-no { background: var(--leaf); border-color: var(--leaf); color: var(--paper); font-size: 0; }
+.steps .is-now .step-no { background: var(--saffron); border-color: var(--saffron); color: var(--ink); }
+.steps .is-done .step-no { background: var(--henna); border-color: var(--henna); color: var(--paper); font-size: 0; }
 .steps .is-done .step-no::before { content: "✓"; font-size: 14px; }
 
 /* Tabs: segmented control (desktop), bottom tab bar (phone) */
@@ -181,7 +194,10 @@ em { font-family: var(--f-serif); font-style: italic; font-weight: 400; letter-s
 .tab-name { font-weight: 700; font-size: 14.5px; line-height: 1.15; }
 .tab-short { display: none; }
 .tab-sub { font-size: 11.5px; line-height: 1.25; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-[aria-selected="true"] .tab-ico { color: var(--tomato); }
+#tab-new[aria-selected="true"] .tab-ico { color: var(--tomato); }
+#tab-ask[aria-selected="true"] .tab-ico { color: var(--terracotta); }
+#tab-inbox[aria-selected="true"] .tab-ico { color: var(--turmeric-ink); }
+#tab-inventory[aria-selected="true"] .tab-ico { color: var(--henna); }
 @media (max-width: 1100px) and (min-width: 768px) { .tab-sub { display: none; } }
 @media (max-width: 767px) {
   :root { --dock-h: calc(64px + env(safe-area-inset-bottom)); }
@@ -219,7 +235,8 @@ em { font-family: var(--f-serif); font-style: italic; font-weight: 400; letter-s
 .card-dark { background: var(--night); color: var(--bone); border-color: var(--night); }
 .card-dark .card-sub, .card-dark .brief-text { color: color-mix(in srgb, var(--bone) 78%, transparent); }
 .card-title { font-family: var(--f-display); font-weight: 800; letter-spacing: -.035em; font-size: clamp(28px, 2.6vw, 36px); line-height: 1; }
-.card-title em { color: var(--tomato); }
+.card-title em { color: var(--terracotta-ink); }
+.card-dark .card-title em { color: var(--saffron); }
 .card-sub { margin-top: 8px; font-size: 14px; color: var(--ink-2); }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .field { width: 100%; border: 1px solid var(--line-2); border-radius: 16px; background: var(--paper); padding: 12px 14px; font-size: 15px; color: var(--ink); }
@@ -255,9 +272,9 @@ em { font-family: var(--f-serif); font-style: italic; font-weight: 400; letter-s
 .rec-pill[hidden] { display: none; }
 .rec-time { font-weight: 600; font-size: 14px; font-variant-numeric: tabular-nums; }
 .wave { display: flex; align-items: center; gap: 2px; height: 30px; }
-.wave span { width: 3px; height: 4px; border-radius: 9999px; background: var(--saffron); transition: height 80ms linear; }
+.wave span { width: 3px; height: 28px; border-radius: 9999px; background: var(--saffron); transform: scaleY(var(--lv, .15)); transition: transform 80ms linear; }
 .wave.idle span { animation: idle 900ms ease-in-out infinite alternate; }
-@keyframes idle { from { height: 4px; } to { height: 16px; } }
+@keyframes idle { from { transform: scaleY(.15); } to { transform: scaleY(.55); } }
 .mini-mic { flex: none; width: 48px; height: 48px; border-radius: 9999px; display: grid; place-items: center; background: var(--tomato); color: var(--ink); transition: transform 140ms var(--ease), background-color 150ms ease-out; }
 .mini-mic:hover { background: color-mix(in srgb, var(--tomato) 86%, var(--ink)); }
 .mini-mic[aria-pressed="true"] { background: var(--ink); color: var(--saffron); }
@@ -329,10 +346,13 @@ em { font-family: var(--f-serif); font-style: italic; font-weight: 400; letter-s
 .chip-q { font-size: 12.5px; color: var(--ink-2); }
 .st-red .chip-todo { color: var(--brick); }
 .ink, .pulse-once { animation: none; }
-.flash { animation: flash 1.4s ease-out 1; }
-@keyframes flash { 0% { background: color-mix(in srgb, var(--saffron) 55%, var(--paper)); box-shadow: 0 0 0 4px var(--saffron); } 100% { box-shadow: 0 0 0 0 transparent; } }
+/* Say a fix: only the changed chip flashes saffron (an overlay that fades: opacity only). */
+.chip { position: relative; }
+.flash::after { content: ""; position: absolute; inset: -3px; border-radius: 18px; pointer-events: none;
+  background: color-mix(in srgb, var(--saffron) 40%, transparent); box-shadow: 0 0 0 3px var(--saffron); animation: flash 1.4s ease-out 1 forwards; }
+@keyframes flash { 0%, 25% { opacity: 1; } 100% { opacity: 0; } }
 .old { color: var(--ink-3); margin-left: 6px; transition: opacity 300ms ease-out; }
-.stamp { display: inline-flex; align-items: center; gap: 6px; transform: rotate(-2deg); border: 1.5px solid var(--leaf); color: var(--leaf);
+.stamp { display: inline-flex; align-items: center; gap: 6px; transform: rotate(-2deg); border: 1.5px solid var(--henna); color: var(--henna);
   border-radius: 8px; padding: 3px 9px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 
 /* "Heard:" underlines + tooltip */
@@ -362,8 +382,9 @@ em { font-family: var(--f-serif); font-style: italic; font-weight: 400; letter-s
 .avatar { color: var(--ink); box-shadow: inset 0 0 0 1px var(--line-2); }
 .ribbon { position: absolute; top: -11px; right: 14px; background: var(--ink); color: var(--saffron); font-size: 10.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; padding: 3px 10px; border-radius: 9999px; }
 .score { height: 8px; border-radius: 9999px; background: color-mix(in srgb, var(--ink) 10%, transparent); overflow: hidden; }
-.score-fill { display: block; height: 100%; background: var(--ink); border-radius: inherit; transform-origin: left; transform: scaleX(0); transition: transform 900ms var(--ease); }
-.best .score-fill { background: var(--tomato); }
+.score-fill { display: block; height: 100%; background: var(--ink); border-radius: inherit; transform-origin: left; transform: scaleX(0); }
+.fx-ready .score-fill { transition: transform 900ms var(--ease); }
+.best .score-fill { background: var(--terracotta); }
 .send-grid { margin-top: 14px; display: grid; gap: 8px; }
 @media (min-width: 640px) { .send-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .preview { margin-top: 12px; }
@@ -390,20 +411,28 @@ em { font-family: var(--f-serif); font-style: italic; font-weight: 400; letter-s
 .client-list li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px dashed var(--line); }
 .brief-wave { margin-top: 12px; height: 28px; display: flex; align-items: center; gap: 3px; }
 .brief-wave[hidden] { display: none; }
-.brief-wave i { flex: 1; height: 100%; border-radius: 9999px; background: var(--saffron); transform: scaleY(.25); }
+.brief-wave i { flex: 1; height: 100%; border-radius: 9999px; background: var(--saffron); transform: scaleY(.35); transform-origin: center; }
+.brief-wave i:nth-child(3n) { background: var(--blush); }
+.brief-wave i:nth-child(4n) { background: var(--tomato); }
 .brief-text { margin-top: 10px; font-family: var(--f-serif); font-style: italic; font-size: 18px; line-height: 1.35; }
 
 /* ------------------------------------------------------------ how / why / footer */
 .how { padding-block: 96px 64px; background: var(--paper); border-top: 1px solid var(--line); }
 .sec-title { margin-top: 10px; font-family: var(--f-display); font-weight: 800; letter-spacing: -.04em; line-height: .9; font-size: clamp(48px, 8vw, 140px); }
-.sec-title em { color: var(--tomato); }
+.sec-title em { color: var(--henna); }
 .how-track-wrap { margin-top: 40px; overflow-x: auto; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; }
-.how-track { display: flex; gap: 16px; padding-bottom: 12px; width: max-content; min-width: 100%; }
+.how-track { display: flex; gap: 16px; padding-bottom: 12px; width: max-content; min-width: 100%; max-width: none; margin-inline: 0; }
 .how-panel { scroll-snap-align: start; flex: none; width: min(82vw, 360px); min-height: 300px; display: flex; flex-direction: column; gap: 12px;
   background: var(--bone); border: 1px solid var(--line); border-radius: var(--radius); padding: 26px; }
+.how-panel:nth-child(2) { background: var(--blush-tint); }
 .how-panel:nth-child(3) { background: var(--night); color: var(--bone); }
+.how-panel:nth-child(4) { background: var(--turmeric-tint); }
 .how-panel:nth-child(5) { background: var(--saffron); }
-.how-no { font-family: var(--f-serif); font-style: italic; font-size: 56px; line-height: 1; color: var(--tomato); }
+.how-no { font-family: var(--f-serif); font-style: italic; font-size: 56px; line-height: 1; color: var(--brick-ink); }
+.how-panel:nth-child(2) .how-no { color: var(--terracotta-ink); }
+.how-panel:nth-child(3) .how-no { color: var(--saffron); }
+.how-panel:nth-child(4) .how-no { color: var(--turmeric-ink); }
+.how-panel:nth-child(5) .how-no { color: var(--ink); }
 .how-panel h3 { margin-top: auto; font-family: var(--f-display); font-weight: 800; letter-spacing: -.035em; font-size: 34px; line-height: 1; }
 .how-panel p { font-size: 15px; }
 .how-panel:nth-child(3) p { color: color-mix(in srgb, var(--bone) 82%, transparent); }
@@ -413,12 +442,14 @@ em { font-family: var(--f-serif); font-style: italic; font-weight: 400; letter-s
 .why-lines li:nth-child(2) { padding-left: clamp(0px, 10vw, 220px); }
 .why-lines li:nth-child(3) { padding-left: clamp(0px, 20vw, 440px); }
 .why-big { font-family: var(--f-display); font-weight: 800; letter-spacing: -.045em; line-height: .9; font-size: clamp(44px, 7.4vw, 128px); }
-.why-big em { color: var(--tomato); }
+.why-big em { color: var(--terracotta-ink); }
+.why-lines li:nth-child(2) .why-big em { color: var(--chai-ink); }
+.why-lines li:nth-child(3) .why-big em { color: var(--henna); }
 .why-sub { font-size: 16px; color: var(--ink-2); max-width: 28rem; }
 .footer { padding-block: 80px calc(40px + var(--dock-h)); overflow: hidden; }
 .foot-te { position: relative; display: inline-block; font-family: var(--f-te); font-weight: 800; font-size: clamp(110px, 26vw, 400px); line-height: 1; }
 .foot-outline { color: transparent; -webkit-text-stroke: 2px var(--saffron); }
-.foot-fill { position: absolute; inset: 0; color: var(--saffron); clip-path: inset(100% 0 0 0); }
+.foot-fill { position: absolute; inset: 0; color: var(--saffron); }
 .foot-row { margin-top: 32px; display: flex; flex-wrap: wrap; gap: 20px; align-items: center; justify-content: space-between; }
 .foot-notes { font-size: 14px; color: color-mix(in srgb, var(--bone) 80%, transparent); }
 .foot-base { margin-top: 40px; padding-top: 20px; border-top: 1px solid color-mix(in srgb, var(--bone) 14%, transparent); display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between;
@@ -426,9 +457,11 @@ em { font-family: var(--f-serif); font-style: italic; font-weight: 400; letter-s
 .foot-base span:first-child { font-family: var(--f-display); font-weight: 800; font-size: 18px; color: var(--bone); letter-spacing: -.03em; }
 
 /* ------------------------------------------------------------ skeletons, toasts, phone mic bar */
-.sk { display: block; background: linear-gradient(90deg, color-mix(in srgb, var(--ink) 7%, var(--bone)) 25%, var(--paper) 37%, color-mix(in srgb, var(--ink) 7%, var(--bone)) 63%);
-  background-size: 400% 100%; animation: shimmer 1.3s ease-in-out infinite; border-radius: 14px; }
-@keyframes shimmer { 0% { background-position: 100% 50%; } 100% { background-position: 0 50%; } }
+/* Skeleton: a light sweep that moves with transform only. */
+.sk { display: block; position: relative; overflow: hidden; border-radius: 14px; background: color-mix(in srgb, var(--ink) 7%, var(--bone)); }
+.sk::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--paper) 85%, transparent), transparent); animation: shimmer 1.3s ease-in-out infinite; }
+@keyframes shimmer { to { transform: translateX(100%); } }
 .toasts { position: fixed; inset: auto 0 calc(24px + var(--dock-h)) 0; z-index: 80; display: flex; flex-direction: column; align-items: center; gap: 8px; padding-inline: 16px; pointer-events: none; }
 @media (max-width: 767px) { .toasts { bottom: calc(96px + var(--dock-h)); } }
 .toast { pointer-events: auto; display: inline-flex; align-items: center; gap: 10px; max-width: 100%; background: var(--ink); color: var(--bone); font-weight: 600; font-size: 14px;
@@ -462,6 +495,81 @@ details > summary::-webkit-details-marker { display: none; }
 /* ------------------------------------------------------------ reduced motion: everything still, all content visible */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
-  .wave.idle span { height: 10px; }
+  .wave.idle span { transform: scaleY(.35); }
   .inv-slip { transform: none; }
 }
+
+/* ------------------------------------------------------------ accent helpers (not only orange) */
+.c-terra { color: var(--terracotta-ink); }
+.c-henna { color: var(--henna); }
+.c-brick { color: var(--brick-ink); }
+.c-turmeric { color: var(--turmeric-ink); }
+
+/* ------------------------------------------------------------ motion layer (fx.js). Everything here is OFF under .no-fx */
+/* Until fx.js is ready, hide only what it is about to animate (a 4 s safety timer in <head> shows it anyway). */
+.fx-pending .mega .line, .fx-pending .hero .kicker, .fx-pending .hero-sub, .fx-pending .hero-cta, .fx-pending .hero-slip-wrap { opacity: 0; }
+
+/* Behind the workspace's circle reveal the page is dark (only when fx runs). */
+.fx-ready main { background: var(--night); }
+
+/* Animated film grain: a real element fx.js moves with transforms. */
+.grain { position: absolute; inset: -50%; z-index: -1; pointer-events: none; opacity: .045;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+.fx-ready .dark::after { display: none; }
+.dark { overflow: hidden; }
+
+/* Nav shrinks on scroll. */
+.nav, .nav .wordmark { transition: transform 260ms var(--ease); }
+.nav.is-small { transform: translateY(-8px); }
+.nav.is-small .wordmark { transform: translateY(4px) scale(.9); transform-origin: left center; }
+.nav.is-small .nav-end, .nav.is-small .nav-links { transform: translateY(4px); }
+.nav-end, .nav-links { transition: transform 260ms var(--ease); }
+
+/* Genie: 12 strips of the slip in a fixed layer above the page. */
+.genie-layer { position: fixed; inset: 0; z-index: 46; pointer-events: none; overflow: hidden; }
+.genie-strip { position: absolute; left: 0; top: 0; overflow: hidden; will-change: transform, clip-path; transform-origin: 50% 0; }
+.genie-strip > .slip { position: absolute; left: 0; margin: 0; transform: none !important; }
+.mic-gulp { animation: none; }
+
+/* Tabs: a sliding pill (GSAP Flip) replaces the per-tab background. */
+.tabs [role="tab"] { position: relative; isolation: isolate; }
+.tab-ind { display: none; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--paper); box-shadow: var(--shadow); pointer-events: none; }
+.fx-ready .tab-ind { display: block; }
+.fx-ready .tabs [role="tab"][aria-selected="true"] { background: transparent; box-shadow: none; }
+@media (max-width: 767px) { .tab-ind { background: color-mix(in srgb, var(--saffron) 22%, var(--paper)); box-shadow: none; } }
+
+/* How it works: pinned horizontal strip on desktop. */
+.fx-ready .how-pin .how-track-wrap { overflow: visible; scroll-snap-type: none; }
+@media (min-width: 1024px) { .how-panel { width: min(30vw, 440px); min-height: 380px; } }
+
+/* Why: words dim until scrolled to. */
+.why-big .word { display: inline-block; }
+
+/* Reduced motion or no CDN: everything visible, nothing moves. */
+.no-fx .fx-hide { opacity: 1 !important; }
+
+/* ------------------------------------------------------------ Phase 3: hero lines, cursor, magnets, merges */
+/* Vertical lines behind the hero headline (the "Warm Studio" field), warm only. fx.js swells them near the cursor. */
+.hero-lines { position: absolute; inset: 14% -2% 14%; z-index: -1; display: flex; align-items: center; gap: .5%; pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
+.hero-lines i { flex: 1; height: var(--h); border-radius: 9999px; background: var(--saffron); opacity: .22; transform: scaleY(.5); transform-origin: center; }
+.hero-lines i:nth-child(4n+1) { background: var(--tomato); }
+.hero-lines i:nth-child(5n+2) { background: var(--blush); }
+.hero-lines i:nth-child(7n+3) { background: var(--chai); opacity: .3; }
+.hero-lines i:nth-child(9n) { background: var(--terracotta); }
+@media (max-width: 767px) { .hero-lines { inset: 8% -4% 40%; } }
+
+/* Desktop cursor: tomato dot + a lagging ring that says "Speak" over any mic. */
+.cur-dot, .cur-ring { position: fixed; left: 0; top: 0; z-index: 95; pointer-events: none; border-radius: 9999px; opacity: 0; }
+.cur-dot { width: 8px; height: 8px; margin: -4px 0 0 -4px; background: var(--tomato); }
+.cur-ring { width: 36px; height: 36px; margin: -18px 0 0 -18px; border: 1.5px solid color-mix(in srgb, var(--ink) 55%, transparent);
+  display: grid; place-items: center; font: 700 10px/1 var(--f-sans); letter-spacing: .12em; text-transform: uppercase; color: transparent; }
+.cur-ring.is-link { border-color: var(--tomato); }
+.cur-ring.is-mic { background: var(--tomato); border-color: var(--tomato); color: var(--ink); }
+.cur-ring.on-dark:not(.is-mic) { border-color: color-mix(in srgb, var(--bone) 70%, transparent); }
+html.has-cursor, html.has-cursor body, html.has-cursor a, html.has-cursor button, html.has-cursor label, html.has-cursor summary { cursor: none; }
+html.has-cursor input, html.has-cursor textarea, html.has-cursor select { cursor: auto; }
+
+/* Group inbox: reposts of one flat stack up, then merge into the card. */
+.inv-slip { isolation: isolate; }
+.dup-slip { position: absolute; inset: 0; z-index: -1; border-radius: 6px 6px 18px 18px; background: var(--paper); border: 1px solid var(--line-2); box-shadow: var(--shadow); pointer-events: none; }

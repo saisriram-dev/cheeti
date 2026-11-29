@@ -816,6 +816,7 @@ function acceptAsk(res) {
   slot.innerHTML = askHTML(res.data);
   fillRings();
   playPending();
+  rendered(slot, { fresh: true });
   return true;
 }
 
@@ -904,7 +905,6 @@ function renderResult(r, opts = {}) {
       setTimeout(() => document.querySelectorAll(".old").forEach((el) => { el.style.opacity = "0"; }), 1500);
       setTimeout(() => document.querySelectorAll(".old").forEach((el) => el.remove()), 1800);
     }
-    if (opts.fresh) countUp($("#result-card"));
     fillRings();
     playPending();
     rendered($("#story"), { fresh: Boolean(opts.fresh), changed: opts.changed || null });
@@ -926,27 +926,6 @@ function reducedMotion() {
 
 function finePointer() {
   return window.matchMedia("(hover: hover) and (pointer: fine)").matches;
-}
-
-/** Rent / price / budget counts up to its value (width fixed first: no layout shift). */
-function countUp(root) {
-  if (!root || reducedMotion()) return;
-  root.querySelectorAll("[data-count]").forEach((el) => {
-    const target = Number(el.dataset.count);
-    const final = el.textContent;
-    el.removeAttribute("data-count");
-    if (!(target > 0)) return;
-    el.style.minWidth = `${Math.ceil(el.getBoundingClientRect().width)}px`;
-    const start = performance.now();
-    const step = (now) => {
-      if (!el.isConnected) return;
-      const t = Math.min(1, (now - start) / 700);
-      const eased = 1 - (1 - t) ** 3;
-      el.textContent = t < 1 ? `₹${inr(target * eased)}` : final;
-      if (t < 1) requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
-  });
 }
 
 /** Score bars (and any older rings) start empty and fill to their score. */
@@ -988,9 +967,10 @@ function initBottomBar() {
   }, { threshold: 0.4 }).observe($("#mic-wrap"));
 }
 
-/** Smooth scroll unless reduced motion (fx.js may take over with Lenis). */
+/** Smooth scroll unless reduced motion; fx.js (Lenis) takes over when it is running. */
 function scrollToEl(el, block = "start") {
   if (!el) return;
+  if (window.cheetiFx && window.cheetiFx.scrollTo(el, block)) return;
   el.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block });
 }
 
@@ -1119,6 +1099,8 @@ function accept(response, { fresh = true, prev = null, savedToast = null, keepBa
     toast(none ? "Nothing changed — try e.g. “rent 27 thousand”" : savedToast);
   } else if (fresh && announce && !keepBatch && response.data.id) {
     toast("Listing saved", { tab: "inventory", label: "Saved to My inventory →" });
+    const h = headline(response.data);
+    document.dispatchEvent(new CustomEvent("cheeti:saved", { detail: { id: response.data.id, title: h.title, amount: h.big + (h.small || "") } }));
   }
   loadLists();
   return true;
@@ -1577,7 +1559,7 @@ function stopClock() {
 function buildWave() {
   const box = $("#wave");
   if (box.children.length !== 32) box.innerHTML = "<span></span>".repeat(32);
-  Array.from(box.children).forEach((bar, i) => { bar.style.animationDelay = `${(i % 8) * 90}ms`; bar.style.height = ""; });
+  Array.from(box.children).forEach((bar, i) => { bar.style.animationDelay = `${(i % 8) * 90}ms`; bar.style.removeProperty("--lv"); });
   return box;
 }
 
@@ -1592,11 +1574,11 @@ function bumpWave(s) {
   box.classList.remove("idle");
   Array.from(box.children).forEach((bar, i) => {
     const centre = 1 - Math.abs(i - 15.5) / 16;
-    bar.style.height = `${6 + Math.random() * 26 * (0.35 + 0.65 * centre)}px`;
+    bar.style.setProperty("--lv", (0.2 + Math.random() * 0.8 * (0.35 + 0.65 * centre)).toFixed(3));
   });
   clearTimeout(wave.settle);
   wave.settle = setTimeout(() => {
-    Array.from(box.children).forEach((bar) => { bar.style.height = ""; });
+    Array.from(box.children).forEach((bar) => { bar.style.removeProperty("--lv"); });
     if (session === s) box.classList.add("idle");
   }, 350);
 }
@@ -1605,7 +1587,7 @@ function stopWave() {
   clearTimeout(wave.settle);
   const box = $("#wave");
   box.classList.remove("idle");
-  Array.from(box.children).forEach((bar) => { bar.style.height = ""; });
+  Array.from(box.children).forEach((bar) => { bar.style.removeProperty("--lv"); });
 }
 
 // ------------------------------------------------------------------ live voice (MediaRecorder -> Sarvam)
@@ -1832,7 +1814,7 @@ function startLevels(r) {
       if (recording !== r) return;
       analyser.getByteFrequencyData(data);
       Array.from(box.children).forEach((bar, i) => {
-        bar.style.height = `${4 + (data[i % data.length] / 255) * 28}px`;
+        bar.style.setProperty("--lv", (0.14 + (data[i % data.length] / 255) * 0.86).toFixed(3));   // real mic level (Web Audio)
       });
       levels.raf = requestAnimationFrame(draw);
     };
@@ -2093,7 +2075,29 @@ async function playBrief() {
   const box = $("#brief-text");
   box.textContent = live() ? b.text_te : b.text_en;
   box.hidden = false;
-  sayAloud(b.text_te, b.text_en, "brief", "Today's brief");
+  briefSpeaking(true);
+  await sayAloud(b.text_te, b.text_en, "brief", "Today's brief");
+  watchBriefVoice();
+}
+
+/** Show the brief's waveform while it is being spoken (fx.js animates it). */
+function briefSpeaking(on) {
+  const wave = $("#brief-wave");
+  if (wave) wave.hidden = !on;
+  document.dispatchEvent(new CustomEvent("cheeti:brief", { detail: { on } }));
+}
+
+let briefTimer = 0;
+/** Hide the waveform once neither the Sarvam audio nor the device voice is playing. */
+function watchBriefVoice() {
+  clearInterval(briefTimer);
+  let quiet = 0;
+  briefTimer = setInterval(() => {
+    const synth = "speechSynthesis" in window && (window.speechSynthesis.speaking || window.speechSynthesis.pending);
+    const audio = player && !player.paused && !player.ended;
+    quiet = synth || audio || state.hearing ? 0 : quiet + 1;
+    if (quiet >= 2) { clearInterval(briefTimer); briefSpeaking(false); }
+  }, 300);
 }
 
 function clientRow(c) {

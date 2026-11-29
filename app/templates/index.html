@@ -11,6 +11,18 @@
   <meta name="apple-mobile-web-app-title" content="Cheeti">
   <link rel="icon" type="image/svg+xml"
         href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M7 3h18v24l-3-2-3 2-3-2-3 2-3-2-3 2z' fill='%23FFFDF8' stroke='%2316130F' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M11 10h10M11 14h10M11 18h6' stroke='%2316130F' stroke-width='2' stroke-linecap='round'/%3E%3Ccircle cx='22' cy='21' r='4' fill='%23FF4A1C'/%3E%3C/svg%3E">
+  <script>
+    // Motion guard: reduced motion -> "no-fx" (instant final states). Otherwise hide what fx.js animates until it is
+    // ready; if the CDN or fx.js fails, a 4 s timer shows everything without animation.
+    (function () {
+      var d = document.documentElement;
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { d.classList.add("no-fx"); return; }
+      d.classList.add("fx-pending");
+      setTimeout(function () {
+        if (!d.classList.contains("fx-ready")) { d.classList.remove("fx-pending"); d.classList.add("no-fx"); }
+      }, 4000);
+    })();
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Anek+Telugu:wght@400;600;800&family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Caveat:wght@500;700&family=Geist:wght@400..700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
@@ -74,6 +86,9 @@
 
   <!-- Hero -->
   <section id="top" class="hero dark" aria-labelledby="hero-title">
+    <div class="hero-lines" aria-hidden="true">
+      {%- for k in range(72) %}<i style="--h:{{ 22 + (k * 37) % 70 }}%"></i>{% endfor -%}
+    </div>
     <div class="wrap hero-grid">
       <div class="hero-copy">
         <p class="kicker"><span class="dot dot-live" aria-hidden="true"></span> For Hyderabad brokers · Telugu-English + English</p>
@@ -125,7 +140,7 @@
         <div class="ws-head">
           <div class="ws-promise">
             <p class="eyebrow">The app</p>
-            <h2 id="app-title" class="promise">Speak a flat. Cheeti <em>lists it</em>, <em>finds the client</em>, writes the <span class="u">WhatsApp<svg class="u-line" viewBox="0 0 200 22" preserveAspectRatio="none" aria-hidden="true"><path d="M3 15c34-7 70-10 104-7 30 3 58 4 90-5"/></svg></span>.</h2>
+            <h2 id="app-title" class="promise">Speak a flat. Cheeti <em class="c-terra">lists it</em>, <em class="c-henna">finds the client</em>, writes the <span class="u">WhatsApp<svg class="u-line" viewBox="0 0 200 22" preserveAspectRatio="none" aria-hidden="true"><path d="M3 15c34-7 70-10 104-7 30 3 58 4 90-5"/></svg></span>.</h2>
           </div>
           <ol id="steps" class="steps" aria-label="Your progress">
             <li data-step="1" class="is-now" aria-current="step">
@@ -142,6 +157,7 @@
 
         <div id="tabs" class="tabs" role="tablist" aria-label="Workspace">
           <button type="button" role="tab" id="tab-new" data-tab="new" aria-controls="panel-new" aria-selected="true" tabindex="0">
+            <span class="tab-ind" aria-hidden="true"></span>
             <svg viewBox="0 0 24 24" class="tab-ico" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
             <span class="tab-text"><span class="tab-name"><span class="tab-short">New</span><span class="tab-long">New listing</span></span><span class="tab-sub">Speak a flat, check it, send it</span></span>
           </button>
@@ -246,7 +262,7 @@
           <p class="panel-intro">Drop a WhatsApp broker-group export. Every flat becomes a card; reposts merge.</p>
           <div id="group-inbox" class="split">
             <section class="card split-side" aria-labelledby="inbox-title">
-              <h3 id="inbox-title" class="card-title">Group <em>inbox</em></h3>
+              <h3 id="inbox-title" class="card-title">Group <em class="c-turmeric">inbox</em></h3>
               <p class="card-sub">Every listing message becomes a card, reposts of the same flat are merged, and client requirements are matched.</p>
               <ol class="how-list">
                 <li>Open the group in WhatsApp</li>
@@ -285,7 +301,7 @@
               </section>
 
               <section class="card" aria-labelledby="update-title">
-                <h3 id="update-title" class="card-title">Update by <em>voice</em></h3>
+                <h3 id="update-title" class="card-title">Update by <em class="c-brick">voice</em></h3>
                 <p class="card-sub">“Kondapur 2BHK rented out” · “L02 rent reduced to 29 thousand” · “L06 available again”</p>
                 <form id="update-form" class="mt-4">
                   <label for="update-input" class="sr-only">Inventory update</label>
@@ -311,7 +327,7 @@
               </section>
               <section class="card" aria-labelledby="clients-title">
                 <div class="card-head">
-                  <h3 id="clients-title" class="card-title">My <em>clients</em> <span class="count">(sample)</span> <span id="clients-count" class="count"></span></h3>
+                  <h3 id="clients-title" class="card-title">My <em class="c-turmeric">clients</em> <span class="count">(sample)</span> <span id="clients-count" class="count"></span></h3>
                 </div>
                 <ul id="clients-list" class="client-list"></ul>
               </section>
@@ -398,5 +414,12 @@
   <div id="toasts" class="toasts" aria-live="polite"></div>
 
   <script src="/static/app.js"></script>
+  <!-- Motion only (optional): exact pinned versions. If any fail to load, fx.js switches the page to "no-fx". -->
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/ScrollTrigger.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/SplitText.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/Flip.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/lenis@1.3.4/dist/lenis.min.js"></script>
+  <script src="/static/fx.js"></script>
 </body>
 </html>
