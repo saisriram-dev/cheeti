@@ -1,0 +1,212 @@
+"""Optional second reader (OPT-A): Gemini fills listing fields the rules left empty.
+
+Only on when GEMINI_API_KEY and GEMINI_MODEL are both set. The rules always win:
+Gemini is asked only about fields that are still empty, its answer is checked
+field by field (unknown keys and bad values are dropped) and any error or a
+5 s timeout means "rules only". The API key goes in a header, never in a URL or log.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
+from datetime import date, timedelta
+
+import httpx
+
+from app import config
+from app.parse import NOTE_PATTERNS, localities
+
+log = logging.getLogger("cheeti")
+
+URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+TIMEOUT_S = 5.0
+_pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="gemini")
+
+INT_RANGES = {
+    "bhk": (1, 10), "area_sqft": (100, 100_000), "floor": (0, 100),
+    "rent": (1_000, 10_000_000), "price": (100_000, 10_000_000_000),
+    "deposit": (1_000, 100_000_000), "maintenance": (100, 1_000_000),
+}
+CHOICES = {
+    "furnishing": ["full", "semi", "unfurnished"],
+    "facing": ["east", "west", "north", "south", "north-east", "north-west",
+               "south-east", "south-west"],
+    "parking": ["car", "bike", "none"],
+    "tenant": ["family", "bachelor", "any"],
+}
+TEXT_FIELDS = ("locality", "available_from", "owner_name", "notes")
+FILLABLE = (*INT_RANGES, *CHOICES, *TEXT_FIELDS)
+NOTE_NAMES = [name for name, _ in NOTE_PATTERNS]
+LISTING_SIGNS = {"bhk", "locality", "rent", "price", "area_sqft"}   # rules saw a listing
+NAME_RE = re.compile(r"^[A-Za-z][A-Za-z .']{0,39}$")
+
+
+def enabled() -> bool:
+    """Gemini is used only when both its key and model are set."""
+    return config.llm_enabled()
+
+
+# ---------------------------------------------------------------- what to ask
+
+
+def missing_fields(data: dict) -> list[str]:
+    """Fillable fields the rules left empty (rent only for rent, price only for sale)."""
+    skip = "rent" if data.get("deal") == "sale" else "price"
+    return [name for name in FILLABLE if name != skip and data.get(name) in (None, "", [])]
+
+
+def _schema(fields: list[str]) -> dict:
+    """JSON output schema: one nullable property per field asked about."""
+    props: dict[str, dict] = {}
+    for name in fields:
+        if name in INT_RANGES:
+            props[name] = {"type": "INTEGER", "nullable": True}
+        elif name in CHOICES:
+            props[name] = {"type": "STRING", "enum": CHOICES[name], "nullable": True}
+        elif name == "notes":
+            props[name] = {"type": "ARRAY", "items": {"type": "STRING", "enum": NOTE_NAMES},
+                           "nullable": True}
+        else:
+            props[name] = {"type": "STRING", "nullable": True}
+    return {"type": "OBJECT", "properties": props}
+
+
+def _prompt(text: str, today: date, fields: list[str]) -> str:
+    return (
+        "You read a Hyderabad property broker's listing and return JSON only.\n"
+        f"Fill ONLY these fields: {', '.join(fields)}.\n"
+        "Use null for anything not clearly stated. Never guess. Never include phone numbers.\n"
+        "Money and areas are plain integers in rupees / sq ft (28k -> 28000, 1.2 crore -> 12000000).\n"
+        "floor: 0 = ground floor. available_from: YYYY-MM-DD "
+        f"(today is {today.isoformat()}). locality: the Hyderabad area name.\n"
+        f"Listing: {text}"
+    )
+
+
+def request_body(text: str, today: date, fields: list[str]) -> dict:
+    """Gemini generateContent body: JSON output mode, no sampling settings."""
+    return {
+        "contents": [{"role": "user", "parts": [{"text": _prompt(text, today, fields)}]}],
+        "generationConfig": {"responseMimeType": "application/json",
+                             "responseSchema": _schema(fields)},
+    }
+
+
+# ---------------------------------------------------------------- calling Gemini
+
+
+def _post(body: dict) -> dict:
+    """POST to Gemini and return the JSON object it wrote. Raises on any problem."""
+    model = (config.gemini_model() or "").removeprefix("models/")
+    with httpx.Client(timeout=TIMEOUT_S) as client:
+        response = client.post(URL.format(model=model), json=body,
+                               headers={"x-goog-api-key": config.gemini_key() or ""})
+    response.raise_for_status()
+    text = response.json()["candidates"][0]["content"]["parts"][0]["text"]
+    answer = json.loads(text)
+    if not isinstance(answer, dict):
+        raise ValueError("Gemini did not return a JSON object")
+    return answer
+
+
+def ask(text: str, today: date, fields: list[str]) -> dict:
+    """Raw Gemini answer, or {} on any error or after TIMEOUT_S seconds in total."""
+    future = _pool.submit(_post, request_body(text, today, fields))
+    try:
+        return future.result(timeout=TIMEOUT_S)
+    except FutureTimeout:
+        log.warning("Gemini timed out after %.1f s; using rules only", TIMEOUT_S)
+    except httpx.HTTPStatusError as exc:
+        log.warning("Gemini HTTP %s; using rules only", exc.response.status_code)
+    except Exception as exc:  # network, bad JSON, odd shape: rules only
+        log.warning("Gemini failed (%s); using rules only", type(exc).__name__)
+    return {}
+
+
+# ---------------------------------------------------------------- checking the answer
+
+
+def _whole_number(value) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    return value if isinstance(value, int) else None
+
+
+def _locality(value) -> str | None:
+    """Only a known locality name or alias, returned as its canonical name."""
+    if not isinstance(value, str):
+        return None
+    wanted = value.strip().lower()
+    for loc in localities():
+        if wanted in [loc["name"].lower(), *(a.lower() for a in loc.get("aliases", []))]:
+            return loc["name"]
+    return None
+
+
+def _date(value, today: date) -> str | None:
+    try:
+        day = date.fromisoformat(str(value))
+    except ValueError:
+        return None
+    ok = today - timedelta(days=31) <= day <= today + timedelta(days=730)
+    return day.isoformat() if ok else None
+
+
+def _owner(value) -> str | None:
+    """A short name: letters only (so never a phone number)."""
+    if not isinstance(value, str):
+        return None
+    name = " ".join(value.split())
+    return name if NAME_RE.match(name) and len(name.split()) <= 3 else None
+
+
+def _notes(value) -> str | None:
+    items = value if isinstance(value, list) else [value]
+    keep = [n for n in NOTE_NAMES if n in {str(i).strip().lower() for i in items}]
+    return ", ".join(keep) or None
+
+
+def clean(answer: dict, fields: list[str], today: date) -> dict:
+    """Valid values for the fields asked about. Unknown keys and bad values are dropped."""
+    out: dict = {}
+    for name in fields:
+        value = answer.get(name)
+        if value is None:
+            continue
+        if name in INT_RANGES:
+            number = _whole_number(value)
+            low, high = INT_RANGES[name]
+            good = number if number is not None and low <= number <= high else None
+        elif name in CHOICES:
+            good = value if value in CHOICES[name] else None
+        elif name == "locality":
+            good = _locality(value)
+        elif name == "available_from":
+            good = _date(value, today)
+        elif name == "owner_name":
+            good = _owner(value)
+        else:
+            good = _notes(value)
+        if good is not None:
+            out[name] = good
+    return out
+
+
+def fill(data: dict, found: set[str], text: str, today: date) -> tuple[dict, set[str]]:
+    """Fill the rules' empty fields from Gemini. Rules always win; errors -> unchanged."""
+    if not enabled() or not (text or "").strip() or not found & LISTING_SIGNS:
+        return data, found   # off, empty, or chatter ("Ok anna"): no call
+    fields = missing_fields(data)
+    if not fields:
+        return data, found
+    extra = clean(ask(text, today, fields), fields, today)
+    if not extra:
+        return data, found
+    log.info("Gemini filled: %s", ", ".join(sorted(extra)))
+    return {**data, **extra}, found | set(extra)

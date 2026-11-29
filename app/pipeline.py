@@ -7,7 +7,7 @@ import re
 from datetime import date
 from time import perf_counter
 
-from app import config, store
+from app import config, llm, store
 from app.match import amount, match_listing, match_requirement
 from app.parse import (LABELS, heard_numbers, listing_fields, localities, normalise,
                        parse_listing, parse_requirement, question, tokenize)
@@ -121,12 +121,17 @@ def merge_readers(primary: dict, primary_found: set[str], backup: dict, backup_f
 
 def read_listing(text_en: str, text_original: str,
                  two_readers: bool = False) -> tuple[dict, set[str], list[dict]]:
-    """Parse a listing with one reader (English) or two (English + romanized)."""
+    """Parse a listing with one reader (English) or two (English + romanized).
+
+    With a Gemini key + model (OPT-A), Gemini then fills only the fields still empty.
+    """
     data, found = parse_listing(text_en, today())
-    if not two_readers or not (text_original or "").strip() or text_original == text_en:
-        return data, found, []
-    backup, backup_found = parse_listing(text_original, today())
-    return merge_readers(data, found, backup, backup_found, CHECK_FIELDS)
+    checks: list[dict] = []
+    if two_readers and (text_original or "").strip() and text_original != text_en:
+        backup, backup_found = parse_listing(text_original, today())
+        data, found, checks = merge_readers(data, found, backup, backup_found, CHECK_FIELDS)
+    data, found = llm.fill(data, found, text_en, today())
+    return data, found, checks
 
 
 def read_requirement(text_en: str, text_original: str,
