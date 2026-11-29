@@ -139,11 +139,18 @@ def _vocab() -> dict:
 
 @dataclass
 class Tok:
-    """One token; `value` is set for numbers, `used` once a field claims it."""
+    """One token; `value` is set for numbers, `used` once a field claims it.
+
+    `src` is the normalised words the token came from ("iravai enimidi velu");
+    `field` names the field that claimed it (for the "Heard:" line).
+    """
 
     text: str
     value: float | None = None
     used: bool = False
+    src: str = ""
+    field: str | None = None
+    extra: dict | None = None
 
     @property
     def is_num(self) -> bool:
@@ -257,10 +264,10 @@ def tokenize(text: str) -> list[Tok]:
     while i < len(words):
         value, j = _read_number(words, i)
         if value is None:
-            toks.append(Tok(words[i]))
+            toks.append(Tok(words[i], src=words[i]))
             i += 1
         else:
-            toks.append(Tok(str(_as_int(value)), value))
+            toks.append(Tok(str(_as_int(value)), value, src=" ".join(words[i:j])))
             i = j
     return toks
 
@@ -273,8 +280,9 @@ def _joined(toks: list[Tok]) -> str:
 # ---------------------------------------------------------------- numbers by unit
 
 
-def _claim(tok: Tok) -> int | float:
+def _claim(tok: Tok, field: str | None = None) -> int | float:
     tok.used = True
+    tok.field = field
     return _as_int(tok.value)
 
 
@@ -286,7 +294,7 @@ def _bhk_values(toks: list[Tok]) -> list[int]:
         j = i - 1
         values: list[int] = []
         while j >= 0 and toks[j].is_num and not toks[j].used and 1 <= toks[j].value <= 10:
-            values.insert(0, int(_claim(toks[j])))
+            values.insert(0, int(_claim(toks[j], "bhk")))
             if j >= 2 and toks[j - 1].text in LIST_SEPARATORS and toks[j - 2].is_num:
                 j -= 2
             else:
@@ -300,7 +308,7 @@ def _area(toks: list[Tok]) -> int | None:
     """Number right before "sqft"."""
     for i, t in enumerate(toks):
         if t.text == "sqft" and i and toks[i - 1].is_num and not toks[i - 1].used:
-            return int(_claim(toks[i - 1]))
+            return int(_claim(toks[i - 1], "area_sqft"))
     return None
 
 
@@ -312,11 +320,12 @@ def _floor(toks: list[Tok]) -> int | None:
             continue
         prev = toks[i - 1]
         if prev.text in ordinals:
+            prev.field, prev.extra = "floor", {"value": ordinals[prev.text]}
             return ordinals[prev.text]
         if prev.text in ("st", "nd", "rd", "th") and i >= 2 and toks[i - 2].is_num:
-            return int(_claim(toks[i - 2]))
+            return int(_claim(toks[i - 2], "floor"))
         if prev.is_num and not prev.used and prev.value <= 100:
-            return int(_claim(prev))
+            return int(_claim(prev, "floor"))
     return None
 
 
@@ -333,7 +342,7 @@ def _next_date(today: date, month: int, day: int) -> date | None:
         return None
 
 
-def _date(toks: list[Tok], today: date) -> date | None:
+def _date(toks: list[Tok], today: date, field: str = "available_from") -> date | None:
     """'December 10', '10th December', 'December padi', 'immediately', 'next month'."""
     months = _vocab()["months"]
     for i, t in enumerate(toks):
@@ -341,6 +350,7 @@ def _date(toks: list[Tok], today: date) -> date | None:
         if not month:
             continue
         day_tok = toks[i + 1] if i + 1 < len(toks) and _is_day(toks[i + 1]) else None
+        month_first = day_tok is not None
         if day_tok is None:
             j = i - 1
             if j >= 0 and toks[j].text == "of":
@@ -351,11 +361,16 @@ def _date(toks: list[Tok], today: date) -> date | None:
                 day_tok = toks[j]
         when = _next_date(today, month, int(day_tok.value)) if day_tok else None
         if when:
-            day_tok.used = True
+            day_tok.used, day_tok.field = True, field
+            day_tok.extra = {"value": when.isoformat()}
+            if month_first:
+                day_tok.src = f"{t.src} {day_tok.src}"
             return when
     texts = [t.text for t in toks]
-    if any(w in IMMEDIATE for w in texts):
-        return today
+    for t in toks:
+        if t.text in IMMEDIATE:
+            t.field, t.extra = field, {"value": today.isoformat()}
+            return today
     if any(a == "next" and b == "month" for a, b in zip(texts, texts[1:])):
         return date(today.year + today.month // 12, today.month % 12 + 1, 1)
     return None
@@ -379,12 +394,12 @@ def _amount_index(toks: list[Tok], keys: set[str], window: int = 5) -> int | Non
     return None
 
 
-def _amount(toks: list[Tok], keys: set[str]) -> int | None:
+def _amount(toks: list[Tok], keys: set[str], field: str) -> int | None:
     """Money amount near a keyword (ignores stray small numbers)."""
     j = _amount_index(toks, keys)
     if j is None or toks[j].value < MIN_AMOUNT:
         return None
-    return int(_claim(toks[j]))
+    return int(_claim(toks[j], field))
 
 
 def _deposit(toks: list[Tok], rent: int | None) -> int | None:
@@ -393,11 +408,18 @@ def _deposit(toks: list[Tok], rent: int | None) -> int | None:
     if j is None:
         return None
     value = toks[j].value
-    next_word = toks[j + 1].text if j + 1 < len(toks) else ""
-    if next_word in _vocab()["month_words"] or value <= 12:
+    next_tok = toks[j + 1] if j + 1 < len(toks) else None
+    is_months_word = next_tok is not None and next_tok.text in _vocab()["month_words"]
+    if is_months_word or value <= 12:
         toks[j].used = True
-        return int(value * rent) if rent else None
-    return int(_claim(toks[j])) if value >= MIN_AMOUNT else None
+        if not rent:
+            return None
+        toks[j].field = "deposit"
+        toks[j].extra = {"value": int(value * rent), "months": _as_int(value)}
+        if is_months_word:
+            toks[j].src = f"{toks[j].src} {next_tok.src}"
+        return int(value * rent)
+    return int(_claim(toks[j], "deposit")) if value >= MIN_AMOUNT else None
 
 
 # ---------------------------------------------------------------- word fields
@@ -559,6 +581,11 @@ def _as_date(today: date | str | None) -> date:
 
 def parse_listing(text: str, today: date | str | None = None) -> tuple[dict, set[str]]:
     """Parse a spoken property listing. Returns (data, found)."""
+    data, found, _toks = _parse_listing(text, today)
+    return data, found
+
+
+def _parse_listing(text: str, today: date | str | None) -> tuple[dict, set[str], list[Tok]]:
     today = _as_date(today)
     original, phone, toks = _prepare(text)
     joined = _joined(toks)
@@ -567,9 +594,9 @@ def parse_listing(text: str, today: date | str | None = None) -> tuple[dict, set
     area = _area(toks)
     floor = _floor(toks)
     available = _date(toks, today)
-    rent = _amount(toks, RENT_KEYS)
-    price = _amount(toks, PRICE_KEYS)
-    maintenance = _amount(toks, MAINT_KEYS)
+    rent = _amount(toks, RENT_KEYS, "rent")
+    price = _amount(toks, PRICE_KEYS, "price")
+    maintenance = _amount(toks, MAINT_KEYS, "maintenance")
     deposit = _deposit(toks, rent)
     places = _find_localities(toks)
     sale = re.search(SALE_RE, joined) is not None
@@ -602,18 +629,24 @@ def parse_listing(text: str, today: date | str | None = None) -> tuple[dict, set
         found.add("property_type")
     if not places and _unknown_place_said(toks):
         found.add("locality")  # said but not recognised -> red
-    return data, found
+    return data, found, toks
 
 
 def parse_requirement(text: str, today: date | str | None = None) -> tuple[dict, set[str]]:
     """Parse a spoken client requirement. Returns (data, found)."""
+    data, found, _toks = _parse_requirement(text, today)
+    return data, found
+
+
+def _parse_requirement(text: str, today: date | str | None) -> tuple[dict, set[str], list[Tok]]:
     today = _as_date(today)
     original, _phone, toks = _prepare(text)
     joined = _joined(toks)
 
     bhk = _bhk_values(toks)
-    move_in = _date(toks, today)
-    budget = _amount(toks, BUDGET_KEYS) or _amount(toks, RENT_KEYS | PRICE_KEYS)
+    move_in = _date(toks, today, "move_in")
+    budget = (_amount(toks, BUDGET_KEYS, "budget")
+              or _amount(toks, RENT_KEYS | PRICE_KEYS, "budget"))
     places = _find_localities(toks)
     sale = re.search(SALE_RE, joined) or re.search(BUY_RE, joined)
     parking = _parking(joined)
@@ -634,7 +667,52 @@ def parse_requirement(text: str, today: date | str | None = None) -> tuple[dict,
         found.add("deal")
     if not places and _unknown_place_said(toks):
         found.add("localities")
-    return data, found
+    return data, found, toks
+
+
+# ---------------------------------------------------------------- "Heard:" spans
+
+
+def _word_pattern(word: str) -> str:
+    """Regex for one normalised word as it may appear in the original text."""
+    k = re.fullmatch(r"(\d+(?:\.\d+)?)k", word)
+    if k:
+        return _word_pattern(k.group(1)) + r"\s?k\b"
+    if re.fullmatch(r"\d+(?:\.\d+)?", word):
+        body = "".join(re.escape(c) + (",?" if c.isdigit() else "") for c in word)
+        return rf"(?<![\d,]){body.rstrip(',?')}(?!\d)"
+    return rf"\b{re.escape(word)}\b"
+
+
+def _locate(src: str, text: str, start: int) -> re.Match | None:
+    """Find the original words for a token's `src` at or after `start`."""
+    pattern = r"[\s,.\-]+".join(_word_pattern(w) for w in src.split())
+    return re.compile(pattern, re.IGNORECASE).search(text, start) if pattern else None
+
+
+def heard_numbers(text: str, today: date | str | None = None,
+                  kind: str = "listing") -> list[dict]:
+    """Numbers Cheeti understood, as exact pieces of `text`, in order.
+
+    [{"text": "iravai enimidi velu", "value": 28000, "field": "rent"}, ...];
+    deposits given as months also carry "months".
+    """
+    parser = _parse_requirement if kind == "requirement" else _parse_listing
+    _data, _found, toks = parser(text, today)
+    items: list[dict] = []
+    pos = 0
+    for tok in toks:
+        if not tok.field or not tok.src:
+            continue
+        match = _locate(tok.src, text or "", pos)
+        if not match:
+            continue
+        pos = match.end()
+        item = {"text": match.group(0), "value": _as_int(tok.value) if tok.is_num else None,
+                "field": tok.field}
+        item.update(tok.extra or {})
+        items.append(item)
+    return items
 
 
 # ---------------------------------------------------------------- field status

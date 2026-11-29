@@ -2,16 +2,18 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from datetime import date
 from time import perf_counter
 
 from app import config, store
 from app.match import amount, match_listing, match_requirement
-from app.parse import (LABELS, listing_fields, localities, normalise, parse_listing,
-                       parse_requirement, tokenize)
-from app.share import (client_message, inr, listing_readback, listing_share, money,
-                       requirement_readback, requirement_share, scrub, wa_link)
+from app.parse import (LABELS, heard_numbers, listing_fields, localities, normalise,
+                       parse_listing, parse_requirement, tokenize)
+from app.share import (client_message, floor_text, inr, listing_readback, listing_share,
+                       money, requirement_readback, requirement_share, scrub, short_date,
+                       wa_link)
 
 TELUGU_HINTS = {
     "lo", "undi", "undhi", "kavali", "ki", "ku", "velu", "veyyi", "laksha", "koti", "adde",
@@ -35,6 +37,7 @@ REQ_LABELS = {"name": "Client", "deal": "Deal", "bhk": "BHK", "localities": "Are
               "move_in": "Move in by", "furnishing": "Furnishing"}
 REQ_QUESTIONS = {"bhk": "How many BHK? / Enni BHK?", "budget": "What's the budget? / Budget enta?",
                  "localities": "Which area? / Ye area?"}
+log = logging.getLogger("cheeti")
 
 
 def today() -> date:
@@ -50,6 +53,39 @@ def detect_language(text: str) -> str:
 
 def _ms(start: float) -> int:
     return int(round((perf_counter() - start) * 1000))
+
+
+MONEY_FIELDS = {"rent", "price", "deposit", "maintenance", "budget"}
+DATE_FIELDS = {"available_from", "move_in"}
+
+
+def _means(item: dict) -> str | None:
+    """What a heard number means, ready to show: '₹28,000', '3rd floor', '10 Dec'."""
+    field, value = item["field"], item.get("value")
+    if value is None:
+        return None
+    if field in MONEY_FIELDS:
+        text = f"₹{money(value)}" if value >= 1_000_000 else f"₹{inr(value)}"
+        return f"{text} ({item['months']} months)" if item.get("months") else text
+    if field == "bhk":
+        return f"{value}BHK"
+    if field == "area_sqft":
+        return f"{value} sq ft"
+    if field == "floor":
+        return floor_text(value)
+    if field in DATE_FIELDS:
+        return short_date(value)
+    return str(value)
+
+
+def heard_list(text_original: str, kind: str = "listing") -> list[dict]:
+    """Underline data for the 'Heard:' line: [{text, value, field, means}]."""
+    try:
+        items = heard_numbers(text_original, today(), kind)
+    except Exception:  # never let a display helper break a result
+        log.exception("heard_numbers failed")
+        return []
+    return [{**item, "means": _means(item)} for item in items]
 
 
 # ---------------------------------------------------------------- listing results
@@ -75,6 +111,7 @@ def listing_result(listing: dict, meta: dict, stt_ms: int = 0, parse_ms: int = 0
         "language": meta.get("language", "en"),
         "transcript_original": meta.get("transcript_original", ""),
         "transcript_en": meta.get("transcript_en", ""),
+        "heard": meta.get("heard", []),
         "timings_ms": {"stt": stt_ms, "parse": parse_ms, "match": match_ms,
                        "total": stt_ms + parse_ms + match_ms},
         "listing": listing,
@@ -94,7 +131,8 @@ def run_listing(text_en: str, text_original: str, source: str, language: str,
     parse_ms = _ms(start)
     data.update(listed_on=today().isoformat(), status="active")
     meta = {"found": sorted(found), "checks": [], "source": source, "language": language,
-            "transcript_original": text_original, "transcript_en": text_en}
+            "transcript_original": text_original, "transcript_en": text_en,
+            "heard": heard_list(text_original)}
     existing = store.find_by_source(source_key) if source_key else None
     saved = store.save_listing(data, meta, existing, source_key)
     return listing_result(saved, meta, stt_ms, parse_ms)
@@ -253,6 +291,7 @@ def run_requirement(text_en: str, text_original: str, source: str, language: str
         "language": language,
         "transcript_original": text_original,
         "transcript_en": text_en,
+        "heard": heard_list(text_original, "requirement"),
         "timings_ms": {"stt": stt_ms, "parse": parse_ms, "match": match_ms,
                        "total": stt_ms + parse_ms + match_ms},
         "requirement": req,
