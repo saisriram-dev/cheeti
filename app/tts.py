@@ -7,6 +7,7 @@ import binascii
 import hashlib
 import io
 import logging
+import re
 import wave
 from collections import OrderedDict
 
@@ -24,6 +25,28 @@ LANGUAGE_CODES = {"te": "te-IN", "te-IN": "te-IN", "te-en": "te-IN",
                   "en": "en-IN", "en-IN": "en-IN"}
 log = logging.getLogger("cheeti")
 _cache: OrderedDict[str, bytes] = OrderedDict()
+
+
+# Romanized Telugu ("undi", "lo") can come out as formal, textbook Telugu. So for te-IN
+# only the small Telugu joining words are sent in Telugu script; every English word
+# (rent, deposit, BHK, floor, numbers...) stays in English letters in the same sentence.
+TELUGU_SCRIPT = {
+    "anna": "అన్నా", "lo": "లో", "undi": "ఉంది", "ki": "కి", "kavala": "కావాలా",
+    "kavali": "కావాలి", "ledu": "లేదు", "inka": "ఇంకా", "enta": "ఎంత", "enni": "ఎన్ని",
+    "ye": "ఏ", "aa": "ఆ",
+}
+JOINING_WORD = re.compile(r"\b(" + "|".join(sorted(TELUGU_SCRIPT, key=len, reverse=True)) + r")\b",
+                          re.IGNORECASE)
+
+
+def speech_text(text: str, code: str) -> str:
+    """Text actually sent to Sarvam. te-IN: 'Anna, Kondapur lo 2BHK undi, rent twenty eight
+    thousand. Correct-aa?' -> 'అన్నా, Kondapur లో 2BHK ఉంది, rent twenty eight thousand.
+    Correct ఆ?'. English text (en-IN) is sent unchanged."""
+    if code != "te-IN":
+        return text
+    text = re.sub(r"\b(\w+)-aa\b", r"\1 aa", text)   # "Correct-aa?" -> "Correct aa?"
+    return JOINING_WORD.sub(lambda m: TELUGU_SCRIPT[m.group(1).lower()], text)
 
 
 def language_code(language: str | None) -> str:
@@ -60,6 +83,7 @@ async def speak(text: str, language: str | None = "te") -> bytes:
     if len(text) > MAX_CHARS:
         raise ValueError(f"Text is too long to read out (max {MAX_CHARS} characters)")
     code = language_code(language)
+    text = speech_text(text, code)
     key = hashlib.sha256(f"{MODEL}|{code}|{text}".encode("utf-8")).hexdigest()
     if key in _cache:
         _cache.move_to_end(key)

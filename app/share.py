@@ -218,7 +218,7 @@ def requirement_share(req: dict) -> dict:
 # ---------------------------------------------------------------- read-backs
 
 ASK_TE = {"bhk": "Enni BHK?", "locality": "Ye area?", "rent": "Rent enta?",
-          "price": "Price enta?", "deal": "Adde aa, ammakam aa?"}
+          "price": "Price enta?", "deal": "Rent ki aa, sale ki aa?"}
 ASK_EN = {"bhk": "How many BHK?", "locality": "Which area?", "rent": "What's the rent?",
           "price": "What's the price?", "deal": "Rent or sale?"}
 ASK_ORDER = ["bhk", "locality", "rent", "price", "deal"]
@@ -228,6 +228,125 @@ SPOKEN_PARKING = {"car": "car parking", "bike": "bike parking", "none": "no park
 TENANT_EN = {"family": "family only", "bachelor": "bachelors only", "any": "family or bachelors"}
 TENANT_TE = {"family": "family ki matrame", "bachelor": "bachelors ki matrame",
              "any": "family or bachelors ok"}
+
+
+# ---- Telugu-English (Tenglish) read-back: English field words and English numbers,
+# ---- only the small joining words in Telugu ("Anna", "lo", "undi", "ki", "correct-aa?").
+
+ONES = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+        "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen",
+        "eighteen", "nineteen"]
+TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"]
+ORDINALS = ["zeroth", "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth",
+            "ninth", "tenth", "eleventh", "twelfth", "thirteenth", "fourteenth", "fifteenth",
+            "sixteenth", "seventeenth", "eighteenth", "nineteenth", "twentieth"]
+MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August",
+               "September", "October", "November", "December"]
+TENANT_TENGLISH = {"family": "family only", "bachelor": "bachelors only",
+                   "any": "family or bachelors ok"}
+PARKING_TENGLISH = {"car": "car parking undi", "bike": "bike parking undi", "none": "no parking"}
+
+
+def _words_below_1000(n: int) -> str:
+    """0-999 in English words: 28 -> 'twenty eight', 450 -> 'four hundred fifty'."""
+    parts = []
+    if n >= 100:
+        parts.append(f"{ONES[n // 100]} hundred")
+        n %= 100
+    if n >= 20:
+        parts.append(TENS[n // 10] + (f" {ONES[n % 10]}" if n % 10 else ""))
+    elif n or not parts:
+        parts.append(ONES[n])
+    return " ".join(parts)
+
+
+def _decimal_words(value: float) -> str:
+    """1.2 -> 'one point two', 92.5 -> 'ninety two point five', 92 -> 'ninety two'."""
+    text = f"{value:.2f}".rstrip("0").rstrip(".")
+    whole, _, frac = text.partition(".")
+    out = say_number(int(whole))
+    return f"{out} point {' '.join(ONES[int(d)] for d in frac)}" if frac else out
+
+
+def say_number(n: int | float) -> str:
+    """How a Hyderabad broker says an amount in English (Indian system):
+    28000 -> 'twenty eight thousand', 1200 -> 'twelve hundred',
+    9200000 -> 'ninety two lakh', 12000000 -> 'one point two crore'."""
+    n = round(n)
+    if n >= 10_000_000:
+        return f"{_decimal_words(n / 10_000_000)} crore"
+    if n >= 100_000:
+        return f"{_decimal_words(n / 100_000)} lakh"
+    if 1000 < n < 10_000 and n % 100 == 0 and n % 1000:
+        return f"{_words_below_1000(n // 100)} hundred"          # 1200 -> twelve hundred
+    if n >= 1000:
+        rest = n % 1000
+        head = f"{_words_below_1000(n // 1000)} thousand"
+        return f"{head} {_words_below_1000(rest)}" if rest else head
+    return _words_below_1000(n)
+
+
+def _say_floor(floor: int) -> str:
+    """3 -> 'third floor', 0 -> 'ground floor'."""
+    if floor == 0:
+        return "ground floor"
+    word = ORDINALS[floor] if floor < len(ORDINALS) else f"{say_number(floor)}th"
+    return f"{word} floor"
+
+
+def _say_date(iso: str | None) -> str | None:
+    """'2026-12-10' -> 'December tenth'."""
+    try:
+        d = date.fromisoformat(iso or "")
+    except ValueError:
+        return None
+    day = ORDINALS[d.day] if d.day < len(ORDINALS) else (
+        f"{TENS[d.day // 10]} {ORDINALS[d.day % 10]}" if d.day % 10 else "thirtieth")
+    return f"{MONTH_NAMES[d.month - 1]} {day}"
+
+
+AMOUNT_IN_TEXT = re.compile(r"(?<![A-Za-z\d.])(\d[\d,]*(?:\.\d+)?)(?:\s*(Cr|L)\b)?")
+
+
+def _say_amounts(text: str) -> str:
+    """Digits in a short text -> English words ('28,000' -> 'twenty eight thousand',
+    '1.2 Cr' -> 'one point two crore'); ids like 'L01' are left alone."""
+    def repl(m: re.Match) -> str:
+        value = float(m.group(1).replace(",", ""))
+        unit = {"Cr": 10_000_000, "L": 100_000}.get(m.group(2) or "", 1)
+        return say_number(value * unit)
+    return AMOUNT_IN_TEXT.sub(repl, text)
+
+
+def _tenglish_head(listing: dict, said: set[str]) -> str:
+    """'Anna, Kondapur lo 2BHK undi' / 'Anna, Kukatpally lo 3BHK flat sale ki undi'."""
+    bhk = f"{listing['bhk']}BHK" if "bhk" in said else ""
+    ptype = listing.get("property_type") if "property_type" in said else ""
+    what = " ".join(p for p in (bhk, ptype) if p) or "flat"
+    sale = "deal" in said and listing.get("deal") == "sale"
+    place = listing.get("locality") if "locality" in said else None
+    where = f"{place} lo " if place else ""
+    return f"Anna, {where}{what}{' sale ki' if sale else ''} undi"
+
+
+def _tenglish_details(listing: dict, said: set[str]) -> list[str]:
+    """Every said field, English words + English numbers, in read-back order."""
+    sale = listing.get("deal") == "sale"
+    when = _say_date(listing.get("available_from")) if "available_from" in said else None
+    parts = [
+        f"price {say_number(listing['price'])}" if sale and "price" in said else None,
+        f"rent {say_number(listing['rent'])}" if not sale and "rent" in said else None,
+        f"deposit {say_number(listing['deposit'])}" if "deposit" in said else None,
+        f"maintenance {say_number(listing['maintenance'])}" if "maintenance" in said else None,
+        f"{say_number(listing['area_sqft'])} sq ft" if "area_sqft" in said else None,
+        _say_floor(listing["floor"]) if "floor" in said else None,
+        SPOKEN_FURNISHING.get(listing.get("furnishing") or "") if "furnishing" in said else None,
+        f"{listing['facing']} facing" if "facing" in said else None,
+        PARKING_TENGLISH.get(listing.get("parking") or "") if "parking" in said else None,
+        TENANT_TENGLISH.get(listing.get("tenant") or "") if "tenant" in said else None,
+        f"available from {when}" if when else None,
+    ]
+    return [p for p in parts if p]
 
 
 def _said(fields: list[dict]) -> set[str]:
@@ -286,7 +405,7 @@ def _fit(head: str, details: list[str], ending: str) -> str:
 def listing_readback(listing: dict, fields: list[dict], checks: list[dict] | None = None) -> dict:
     """Spoken summary {te, en} of every said field; ends with a question if one is open."""
     said = _said(fields)
-    te_head, en_head = _heads(listing, said)
+    _, en_head = _heads(listing, said)
     open_fields = {f["name"] for f in fields if f["status"] in ("yellow", "red") and f["value"] is None}
     ask = next((name for name in ASK_ORDER if name in open_fields), None)
     if checks:
@@ -296,18 +415,20 @@ def listing_readback(listing: dict, fields: list[dict], checks: list[dict] | Non
         te_end, en_end = ASK_TE[ask], ASK_EN[ask]
     else:
         te_end, en_end = "Correct-aa?", "Is that right?"
-    return {"te": _fit(te_head, _details(listing, said, True), te_end),
+    return {"te": _fit(_tenglish_head(listing, said), _tenglish_details(listing, said), te_end),
             "en": _fit(en_head, _details(listing, said, False), en_end)}
 
 
 def requirement_readback(req: dict, matches: list[dict]) -> dict:
     """Spoken summary of the top matching listings {te, en}."""
     who = first_name(req.get("name"))
+    client = f"client {who} ki " if who else ""
     if not matches:
-        return {"te": f"{who + ' kosam ' if who else ''}matches levu.",
+        return {"te": f"Anna, {client}match ledu inka.",
                 "en": f"No matching listings{' for ' + who if who else ''} yet."}
     items = "; ".join(m["short"] for m in matches)
     n = len(matches)
     word = "match" if n == 1 else "matches"
-    return {"te": f"{who + ' kosam ' if who else ''}{n} {word}: {items}.",
+    spoken = "; ".join(_say_amounts(m["short"]) for m in matches)
+    return {"te": f"Anna, {client}{say_number(n)} {word} undi: {spoken}.",
             "en": f"{n} {word}{' for ' + who if who else ''}: {items}."}

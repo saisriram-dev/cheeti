@@ -47,9 +47,9 @@ def test_s1_result_shape() -> None:
     assert "✓ Within budget ₹30,000" in top["reasons"]
     assert top["whatsapp_url"].startswith("https://wa.me/?text=")
     assert result["readback"]["te"] == (
-        "Kondapur lo 2BHK adde ki, rent 28,000, deposit 56,000, maintenance 3,000, "
-        "1,200 square feet, 3rd floor, semi furnished, east facing, car parking, "
-        "family ki matrame, 10 Dec nunchi ready. Correct-aa?")
+        "Anna, Kondapur lo 2BHK undi, rent twenty eight thousand, deposit fifty six thousand, "
+        "maintenance three thousand, twelve hundred sq ft, third floor, semi furnished, "
+        "east facing, car parking undi, family only, available from December tenth. Correct-aa?")
     assert result["readback"]["en"] == (
         "2BHK for rent in Kondapur, rent 28,000, deposit 56,000, maintenance 3,000, "
         "1,200 square feet, 3rd floor, semi furnished, east facing, car parking, "
