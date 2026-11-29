@@ -1,22 +1,25 @@
 """FastAPI app: main page, health check, static files and auto-loaded route modules."""
 
+import asyncio
+import hashlib
 import importlib
 import json
 import logging
 import pkgutil
 from functools import lru_cache
 from pathlib import Path
+from time import perf_counter
 from typing import Any, Literal
 
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app import config, pipeline, store
+from app import audio, config, pipeline, store, stt, tts
 
 APP_DIR = Path(__file__).resolve().parent
 FIXTURES = APP_DIR / "fixtures"
@@ -168,26 +171,142 @@ def clients() -> list[dict]:
     return store.list_clients()
 
 
-def _needs_sarvam() -> JSONResponse:
-    """Voice endpoints: 400 without a key; live voice arrives in a later milestone."""
+# ---------------------------------------------------------------- Sarvam voice (M5A)
+
+NOTHING_HEARD = "Didn't hear anything in that recording. Try again, or try a sample."
+# The routes read the body themselves (key check first), so describe it for /docs.
+BINARY = {"type": "string", "format": "binary"}
+STT_DOCS = {"requestBody": {"content": {"multipart/form-data": {"schema": {
+    "type": "object", "required": ["file"], "properties": {"file": BINARY}}}}}}
+NOTES_DOCS = {"requestBody": {"content": {"multipart/form-data": {"schema": {
+    "type": "object", "required": ["files"],
+    "properties": {"files": {"type": "array", "items": BINARY},
+                   "kind": {"type": "string", "enum": ["listing", "requirement"],
+                            "default": "listing"}}}}}}}
+TTS_DOCS = {"requestBody": {"content": {"application/json": {"schema": {
+    "type": "object", "required": ["text"],
+    "properties": {"text": {"type": "string"},
+                   "language": {"type": "string", "enum": ["te", "en"], "default": "te"}}}}}}}
+
+
+class TtsIn(BaseModel):
+    text: str = ""
+    language: str = "te"
+
+
+async def _uploads(request: Request) -> list:
+    """Uploaded files from form fields 'files' (several) or 'file' (one)."""
+    try:
+        form = await request.form()
+    except Exception:  # not multipart, or broken body
+        log.info("Could not read upload form on %s", request.url.path, exc_info=True)
+        return []
+    items = form.getlist("files") + form.getlist("file")
+    return [item for item in items if hasattr(item, "read")]
+
+
+async def _hear(upload) -> dict:
+    """One upload -> convert -> Sarvam STT. Adds convert_ms. Raises AudioError/SarvamError."""
+    data = await upload.read()
+    start = perf_counter()
+    chunks = await asyncio.to_thread(audio.prepare, data, upload.filename or "audio")
+    convert_ms = int(round((perf_counter() - start) * 1000))
+    heard = await stt.transcribe(chunks, hashlib.sha256(data).hexdigest())
+    return {**heard, "convert_ms": convert_ms}
+
+
+def _voice_error(exc: Exception) -> tuple[str, int]:
+    """Friendly message + status for a voice failure."""
+    if isinstance(exc, audio.AudioError):
+        return str(exc), 400
+    if isinstance(exc, stt.SarvamError):
+        return exc.message, exc.status
+    log.exception("Voice note failed")
+    return "Something went wrong with that recording. Try a sample.", 500
+
+
+def _note_result(heard: dict, kind: str) -> dict:
+    """Transcripts -> TWO READERS -> match -> share RESULT, with full timings."""
+    args = (heard["transcript_en"], heard["transcript_original"], "voice", heard["language"])
+    if kind == "requirement":
+        result = pipeline.run_requirement(*args, stt_ms=heard["stt_ms"], two_readers=True)
+    else:
+        result = pipeline.run_listing(*args, stt_ms=heard["stt_ms"], two_readers=True)
+    timings = result["timings_ms"]
+    timings["convert"] = heard["convert_ms"]
+    timings["total"] += heard["convert_ms"]
+    result["language_code"] = heard.get("language_code")
+    return result
+
+
+@app.post("/api/stt", openapi_extra=STT_DOCS)
+async def speech_to_text(request: Request) -> JSONResponse:
+    """One recording -> {transcript_en, transcript_original, language, timings_ms}."""
     if not config.sarvam_key():
         return error("key not set")
-    return error("Live voice is not switched on yet. Try a sample.", 503)
+    uploads = await _uploads(request)
+    if not uploads:
+        return error("Please attach a recording (form field 'file')")
+    try:
+        heard = await _hear(uploads[0])
+    except Exception as exc:  # friendly message, details in the log
+        return error(*_voice_error(exc))
+    return JSONResponse({
+        "transcript_en": heard["transcript_en"],
+        "transcript_original": heard["transcript_original"],
+        "language": heard["language"],
+        "language_code": heard["language_code"],
+        "timings_ms": {"convert": heard["convert_ms"], "stt": heard["stt_ms"],
+                       "total": heard["convert_ms"] + heard["stt_ms"]},
+    })
 
 
-@app.post("/api/stt")
-def stt() -> JSONResponse:
-    return _needs_sarvam()
+@app.post("/api/notes", openapi_extra=NOTES_DOCS)
+async def voice_notes(request: Request) -> JSONResponse:
+    """One or more voice notes -> one RESULT each (a list, in upload order).
+
+    Form: files=<audio> (repeatable) and optional kind=listing|requirement.
+    A failed file gives {"error", "filename"} in its place; if all fail, the first error.
+    """
+    if not config.sarvam_key():
+        return error("key not set")
+    uploads = await _uploads(request)
+    if not uploads:
+        return error("Please attach a voice note (form field 'files')")
+    form = await request.form()
+    kind = "requirement" if form.get("kind") == "requirement" else "listing"
+    results, failures = [], []
+    for upload in uploads:
+        try:
+            heard = await _hear(upload)
+            if not heard["transcript_en"].strip():
+                raise audio.AudioError(NOTHING_HEARD)
+            results.append(_note_result(heard, kind))
+        except Exception as exc:  # one bad file must not sink the others
+            message, status = _voice_error(exc)
+            failures.append(status)
+            results.append({"error": message, "filename": upload.filename})
+    if len(failures) == len(uploads):
+        return error(results[0]["error"], failures[0])
+    return JSONResponse(results)
 
 
-@app.post("/api/notes")
-def notes() -> JSONResponse:
-    return _needs_sarvam()
-
-
-@app.post("/api/tts")
-def tts() -> JSONResponse:
-    return _needs_sarvam()
+@app.post("/api/tts", response_model=None, openapi_extra=TTS_DOCS)
+async def text_to_speech(request: Request) -> Response | JSONResponse:
+    """Body {"text", "language": "te" (default) | "en"} -> WAV (Sarvam bulbul:v3)."""
+    if not config.sarvam_key():
+        return error("key not set")
+    try:
+        body = TtsIn.model_validate(await request.json())
+    except Exception:  # not JSON, or wrong shape
+        return error("Please send JSON like {\"text\": \"...\", \"language\": \"te\"}")
+    try:
+        wav = await tts.speak(body.text, body.language)
+    except ValueError as exc:
+        return error(str(exc))
+    except stt.SarvamError as exc:
+        return error(exc.message, exc.status)
+    return Response(content=wav, media_type="audio/wav")
 
 
 @app.exception_handler(StarletteHTTPException)

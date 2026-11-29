@@ -10,7 +10,7 @@ from time import perf_counter
 from app import config, store
 from app.match import amount, match_listing, match_requirement
 from app.parse import (LABELS, heard_numbers, listing_fields, localities, normalise,
-                       parse_listing, parse_requirement, tokenize)
+                       parse_listing, parse_requirement, question, tokenize)
 from app.share import (client_message, floor_text, inr, listing_readback, listing_share,
                        money, requirement_readback, requirement_share, scrub, short_date,
                        wa_link)
@@ -88,6 +88,58 @@ def heard_list(text_original: str, kind: str = "listing") -> list[dict]:
     return [{**item, "means": _means(item)} for item in items]
 
 
+# ---------------------------------------------------------------- two readers (Sarvam)
+
+CHECK_FIELDS = ("bhk", "rent", "price", "area_sqft")
+
+
+def _empty(value) -> bool:
+    return value is None or value == []
+
+
+def merge_readers(primary: dict, primary_found: set[str], backup: dict, backup_found: set[str],
+                  check_fields: tuple[str, ...] = ()) -> tuple[dict, set[str], list[dict]]:
+    """English reader is primary; fill its gaps from the romanized reader.
+
+    A field is filled when the backup said it explicitly and the primary did not say it
+    (or said it without a usable value). If both said a check field with different
+    values, the primary value stays and a check item is added.
+    """
+    data, found, checks = dict(primary), set(primary_found), []
+    for name in sorted(backup_found):
+        mine, theirs = primary.get(name), backup.get(name)
+        if _empty(theirs):
+            continue
+        if name not in primary_found or _empty(mine):
+            data[name] = theirs
+            found.add(name)
+        elif name in check_fields and mine != theirs:
+            checks.append({"field": name, "question": question(name),
+                           "english": mine, "romanized": theirs})
+    return data, found, checks
+
+
+def read_listing(text_en: str, text_original: str,
+                 two_readers: bool = False) -> tuple[dict, set[str], list[dict]]:
+    """Parse a listing with one reader (English) or two (English + romanized)."""
+    data, found = parse_listing(text_en, today())
+    if not two_readers or not (text_original or "").strip() or text_original == text_en:
+        return data, found, []
+    backup, backup_found = parse_listing(text_original, today())
+    return merge_readers(data, found, backup, backup_found, CHECK_FIELDS)
+
+
+def read_requirement(text_en: str, text_original: str,
+                     two_readers: bool = False) -> tuple[dict, set[str]]:
+    """Parse a requirement with one or two readers (gaps filled, no checks)."""
+    req, found = parse_requirement(text_en, today())
+    if not two_readers or not (text_original or "").strip() or text_original == text_en:
+        return req, found
+    backup, backup_found = parse_requirement(text_original, today())
+    req, found, _ = merge_readers(req, found, backup, backup_found)
+    return req, found
+
+
 # ---------------------------------------------------------------- listing results
 
 
@@ -124,13 +176,14 @@ def listing_result(listing: dict, meta: dict, stt_ms: int = 0, parse_ms: int = 0
 
 
 def run_listing(text_en: str, text_original: str, source: str, language: str,
-                source_key: str | None = None, stt_ms: int = 0) -> dict:
+                source_key: str | None = None, stt_ms: int = 0,
+                two_readers: bool = False) -> dict:
     """Parse a spoken listing, save it (new id) and return its RESULT."""
     start = perf_counter()
-    data, found = parse_listing(text_en, today())
+    data, found, checks = read_listing(text_en, text_original, two_readers)
     parse_ms = _ms(start)
     data.update(listed_on=today().isoformat(), status="active")
-    meta = {"found": sorted(found), "checks": [], "source": source, "language": language,
+    meta = {"found": sorted(found), "checks": checks, "source": source, "language": language,
             "transcript_original": text_original, "transcript_en": text_en,
             "heard": heard_list(text_original)}
     existing = store.find_by_source(source_key) if source_key else None
@@ -267,10 +320,10 @@ def requirement_fields(req: dict, found: set[str]) -> list[dict]:
 
 
 def run_requirement(text_en: str, text_original: str, source: str, language: str,
-                    stt_ms: int = 0) -> dict:
+                    stt_ms: int = 0, two_readers: bool = False) -> dict:
     """Parse a client requirement and return matching listings ("Ask your inventory")."""
     start = perf_counter()
-    req, found = parse_requirement(text_en, today())
+    req, found = read_requirement(text_en, text_original, two_readers)
     parse_ms = _ms(start)
     start = perf_counter()
     top = match_requirement(req, store.list_listings())
