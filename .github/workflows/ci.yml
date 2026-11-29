@@ -1,0 +1,41 @@
+name: ci
+on: [push, pull_request]
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
+      - run: pytest -q
+
+  judge-sim:
+    # Starts the app exactly like a judge: fresh clone, no .env, no keys.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up --build -d
+      - name: Wait for the app
+        run: |
+          for i in $(seq 1 60); do
+            curl -sf http://localhost:8000/api/health && exit 0
+            sleep 2
+          done
+          docker compose logs
+          exit 1
+      - name: Main screen loads
+        run: curl -sf http://localhost:8000/ | grep -qi "cheeti"
+      - name: Demo mode is on
+        run: curl -sf http://localhost:8000/api/health | grep -q 'demo_mode":true'
+      - name: Typed listing works with no keys
+        run: >
+          curl -sf -X POST http://localhost:8000/api/text
+          -H "Content-Type: application/json"
+          -d '{"text": "2BHK in Kondapur rent 28 thousand family only", "kind": "listing"}'
+          | grep -q "Kondapur"
+      - name: Stop
+        if: always()
+        run: docker compose down
