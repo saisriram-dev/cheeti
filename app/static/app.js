@@ -4,8 +4,8 @@
 
 // ------------------------------------------------------------------ constants
 
-const DEMO_BADGE = "Demo · browser voice";
-const LIVE_BADGE = "Live · Sarvam voice";
+const DEMO_BADGE = "Demo";
+const LIVE_BADGE = "Live · Sarvam";
 const DEMO_HINT = "Demo mode · browser voice + saved samples. Add a Sarvam key in .env for Telugu voice.";
 const LIVE_HINT = "Live · Sarvam voice — tap the mic, speak, tap again to send";
 const NO_VOICE = "Voice needs Chrome or Edge — type below or try a sample";
@@ -56,24 +56,14 @@ const NUMBER_FIELDS = ["bhk", "area_sqft", "floor", ...MONEY_FIELDS];
 const LISTING_KEYS = ["deal", "property_type", "bhk", "locality", "area_sqft", "floor", "rent", "price",
   "deposit", "maintenance", "furnishing", "facing", "parking", "tenant", "available_from",
   "owner_name", "notes"];
-const AVATAR_COLOURS = ["#FF4D2E", "#FFB627", "#FF8A00", "#FFF3E3"];   // warm palette; initials are ink
+const AVATAR_COLOURS = ["#FF4A1C", "#FFB21E", "#E9A100", "#F3EDE3"];   // palette; initials are ink
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const STALE_DAYS = 14;
-// Texts for the Listing / Client / Update toggle.
-const MODE_TEXT = {
-  listing: {
-    title: "Speak a property", aria: "Start speaking a property", submit: "Make the chit",
-    placeholder: "Kondapur lo 2BHK, rent 28 thousand, deposit 2 months, car parking, family only",
-  },
-  requirement: {
-    title: "Speak a client's need", aria: "Start speaking a client requirement", submit: "Find matches",
-    placeholder: "Client Priya, 2BHK in Kondapur or Gachibowli, budget 30k, car parking",
-  },
-  update: {
-    title: "Say an update", aria: "Start speaking an inventory update", submit: "Update my listings",
-    placeholder: "Kondapur 2BHK rented out · L02 rent reduced to 29 thousand · L06 available again",
-  },
-};
+// The big mic always speaks a listing; "Find for a client" and "My inventory" have their own mics.
+const MIC_TEXT = { title: "Speak a property", aria: "Start speaking a property" };
+// Workspace tabs (deep links #new #ask #inbox #inventory).
+const TABS = ["new", "ask", "inbox", "inventory"];
+const COACH_KEY = "cheeti.coach.v1";
 
 const SVG = {
   pin: '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
@@ -98,6 +88,11 @@ const SVG = {
   share: '<path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 13v6h14v-6"/>',
   group: '<circle cx="8" cy="9" r="2.5"/><circle cx="16" cy="9" r="2.5"/><path d="M3 18c0-2.5 2.2-4 5-4s5 1.5 5 4M11 18c0-2.5 2.2-4 5-4s5 1.5 5 4"/>',
   retry: '<path d="M4 12a8 8 0 1 0 2.3-5.6L4 8.7"/><path d="M4 4v4.7h4.7"/>',
+  image: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M20.5 16l-5-5-8 8.5"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>',
 };
 const FIELD_ICON = {
   deal: "tag", property_type: "home", bhk: "bed", locality: "pin", localities: "pin", rent: "rupee",
@@ -110,7 +105,10 @@ const FIELD_ICON = {
 
 const state = {
   health: null,
-  mode: "listing",          // "listing" | "requirement" | "update"
+  tab: "new",               // open workspace tab
+  sent: false,              // the broker sent / copied the open listing (step 3 done)
+  heroVisible: true,        // phone mic bar hides while the hero is on screen
+  micVisible: false,        // ... and while the big mic is on screen
   result: null,             // last RESULT
   via: "voice note",        // how the current chit was made
   editing: null,            // field being edited inline
@@ -119,8 +117,7 @@ const state = {
   samples: [],
   busy: false,
   epoch: 0,                 // bumps when results are closed; late responses are ignored
-  matchesHidden: false,
-  batch: null,              // several uploaded voice notes: one RESULT (or {error}) each
+  batch: null,             // several uploaded voice notes: one RESULT (or {error}) each
   batchIndex: 0,
   hearing: false,           // Sarvam read-back is loading
   ask: null,                // last "Ask your inventory" RESULT (kind=requirement)
@@ -250,13 +247,26 @@ async function api(path, { method = "GET", body, form, timeout = REQUEST_TIMEOUT
 
 // ------------------------------------------------------------------ toasts + copy
 
-function toast(message) {
+/** Small confirmation at the bottom. `tab` adds a button that opens that workspace tab. */
+function toast(message, { tab = null, label = "Open" } = {}) {
   const box = $("#toasts");
   const el = document.createElement("div");
   el.className = "toast";
-  el.textContent = message;
+  el.setAttribute("role", "status");
+  const text = document.createElement("span");
+  text.textContent = message;
+  el.appendChild(text);
+  if (tab) {
+    const go = document.createElement("button");
+    go.type = "button";
+    go.dataset.action = "goto-tab";
+    go.dataset.tab = tab;
+    go.textContent = label;
+    el.appendChild(go);
+  }
+  while (box.children.length > 2) box.firstElementChild.remove();
   box.appendChild(el);
-  setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 250); }, 2200);
+  setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 250); }, tab ? 4500 : 2200);
 }
 
 async function copyText(text) {
@@ -278,70 +288,87 @@ async function copyText(text) {
 
 // ------------------------------------------------------------------ empty / loading / error states
 
-const CHIT_DRAWING = `
-  <svg viewBox="0 0 160 110" class="w-40 h-28 mx-auto text-slate-400" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
-    <path d="M22 14h116v82a6 6 0 0 1-6 6H28a6 6 0 0 1-6-6z"/>
-    <path d="M22 14c5 0 5 4 10 4s5-4 10-4 5 4 10 4 5-4 10-4 5 4 10 4 5-4 10-4 5 4 10 4 5-4 10-4 5 4 10 4 5-4 10-4 4 4 8 4"/>
-    <path d="M36 38h56M36 54h88M36 68h70M36 82h40"/><path d="M28 30v62" stroke="#FF4D2E" stroke-width="4"/>
+/** A small paper slip drawing for empty states. */
+const SLIP_DRAWING = `
+  <svg viewBox="0 0 120 84" class="w-24 h-16 mx-auto text-slate-400" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+    <path d="M18 10h84v62l-7-4-7 4-7-4-7 4-7-4-7 4-7-4-7 4-7-4-7 4-7-4z"/>
+    <path d="M30 28h44M30 40h60M30 52h34"/><circle cx="88" cy="54" r="6" fill="#FF4A1C" stroke="none"/>
   </svg>`;
 
-function emptyChit() {
-  return `
-    <div class="card glow p-8 text-center">
-      ${CHIT_DRAWING}
-      <p class="mt-4 font-display text-[2rem] leading-none">Nothing yet.</p>
-      <p class="mt-1 text-slate-600 font-medium">Say something, Anna. It becomes a verified chit.</p>
-      <button type="button" class="btn-solid mt-5" data-action="sample" data-id="s1">Try a sample</button>
-    </div>`;
+/** Section heading inside the story card: "01 What we heard". */
+function secLabel(n, text, side = "") {
+  return `<h3 class="sec-label"><span class="n" aria-hidden="true">0${n}</span>${esc(text)}${side ? `<span class="side">${side}</span>` : ""}</h3>`;
 }
 
-function emptyMatches(text = "Clients are waiting. Give them a flat.") {
+/** Before anything is spoken: what to say, a ghost listing, and one obvious button. */
+function emptyChit() {
   return `
-    <h2 class="font-display text-3xl leading-none">Matches</h2>
-    <div class="py-8 text-center">
-      ${CHIT_DRAWING.replace("w-40 h-28", "w-24 h-16")}
-      <p class="mt-2 text-sm text-slate-600 font-medium">${esc(text)}</p>
-      <button type="button" class="btn-outline mt-3" data-action="sample" data-id="s1">Try a sample</button>
+    <div class="guide" id="guide">
+      <p class="eyebrow">Nothing spoken yet</p>
+      <p class="guide-say">Tap the mic and say something like: <q>Kondapur lo 2BHK, rent 28 thousand, family only</q></p>
+      <div class="ghost" aria-hidden="true">
+        <p class="g-title">2BHK · Kondapur <span class="font-sans text-base font-semibold">₹28,000/month</span></p>
+        <div class="g-chips">
+          <span class="g-chip">✓ Rent ₹28,000</span><span class="g-chip">✓ Family only</span>
+          <span class="g-chip">✓ Kondapur</span><span class="g-chip y">Deposit missing — say it</span>
+        </div>
+        <div class="g-row"><span>Clients who fit:</span><span class="g-pill">Priya (sample) · 90</span><span class="g-pill">Ravi (sample) · 75</span></div>
+        <div class="g-row" id="ghost-send"><span>Send:</span><span class="g-pill">Send to Priya on WhatsApp</span><span class="g-pill">Post to broker group</span></div>
+      </div>
+      <div class="mt-6 flex flex-wrap gap-2">
+        <button type="button" class="btn-solid" data-action="sample" data-id="s1">${icon("speaker", "w-4 h-4")} Play a sample</button>
+        <button type="button" class="btn-outline" data-action="focus-type">Type it instead</button>
+      </div>
     </div>`;
 }
 
 function chitSkeleton() {
-  const chips = Array.from({ length: 8 }, () => '<div class="sk h-14"></div>').join("");
+  const chips = Array.from({ length: 6 }, () => '<span class="sk h-14"></span>').join("");
   return `
-    <div class="chit" aria-busy="true" aria-label="Making your chit">
-      <div class="flex justify-between gap-4"><div class="sk h-8 w-1/2"></div><div class="sk h-8 w-24"></div></div>
-      <div class="sk h-4 w-3/4 mt-3"></div>
-      <div class="grid grid-cols-2 gap-2 mt-5">${chips}</div>
-      <div class="sk h-12 w-full mt-5"></div>
+    <div class="story-card" aria-busy="true" aria-label="Making your listing">
+      <span class="sk h-4 w-28"></span>
+      <div class="story-sec">${secLabel(1, "What we heard")}<span class="sk h-16 w-full mt-3"></span></div>
+      <div class="story-sec">${secLabel(2, "The listing")}
+        <div class="flex justify-between gap-4 mt-3"><span class="sk h-10 w-1/2"></span><span class="sk h-10 w-28"></span></div>
+        <div class="chips">${chips}</div>
+      </div>
     </div>`;
 }
 
 function matchesSkeleton() {
-  const row = '<div class="flex gap-3 items-center py-3"><div class="sk w-11 h-11 rounded-full"></div><div class="flex-1"><div class="sk h-4 w-1/2"></div><div class="sk h-3 w-3/4 mt-2"></div></div><div class="sk w-12 h-12 rounded-full"></div></div>';
-  return `<h2 class="font-display text-3xl leading-none">Matches</h2>${row}${row}${row}`;
+  const row = '<div class="flex gap-3 items-center py-3"><span class="sk w-11 h-11 rounded-full"></span><div class="flex-1"><span class="sk h-4 w-1/2"></span><span class="sk h-3 w-3/4 mt-2"></span></div><span class="sk w-14 h-8"></span></div>';
+  return `<div class="story-tail"><div class="story-sec">${secLabel(3, "Clients who fit")}${row}${row}</div></div>`;
 }
 
 function errorCard(message) {
   return `
-    <div class="card glow p-6 sm:p-7" role="alert">
-      <p class="font-display text-3xl leading-none">Oops. That didn't land.</p>
-      <p class="mt-1 text-slate-600">${esc(message)}</p>
-      <div class="mt-4 flex flex-wrap gap-2">
+    <div class="guide" role="alert">
+      <p class="eyebrow">That didn't go through</p>
+      <p class="guide-say">${esc(message)}</p>
+      <div class="mt-5 flex flex-wrap gap-2">
         <button type="button" class="btn-solid" data-action="retry">${icon("retry", "w-4 h-4")} Retry</button>
         <button type="button" class="btn-outline" data-action="sample" data-id="s1">Try a sample</button>
       </div>
     </div>`;
 }
 
+/** The second half of the story card (clients + send) is hidden until there is a listing. */
+function showTail(on) {
+  $("#matches-card").hidden = !on;
+  $("#story").classList.toggle("solo", !on);
+}
+
 function showLoading() {
   $("#result-card").innerHTML = chitSkeleton();
   $("#matches-card").innerHTML = matchesSkeleton();
+  showTail(true);
+  updateSteps("working");
 }
 
 function showError(message) {
   $("#result-card").innerHTML = errorCard(message);
-  if (!state.result) $("#matches-card").innerHTML = emptyMatches();
-  else renderResult(state.result, { keepChit: true });
+  showTail(false);
+  updateSteps();
 }
 
 // ------------------------------------------------------------------ the chit
@@ -362,23 +389,23 @@ function editorHTML(field, value, { autofocus = false, cancel = true } = {}) {
   if (CHOICES[field]) {
     const opts = CHOICES[field].map(([v, label]) =>
       `<option value="${esc(v)}" ${v === value ? "selected" : ""}>${esc(label)}</option>`).join("");
-    control = `<select id="${id}" name="value" class="flex-1 min-w-0 h-11 rounded-lg border border-slate-300 bg-white px-2 text-sm"><option value="">Choose…</option>${opts}</select>`;
+    control = `<select id="${id}" name="value" class="field flex-1 min-w-0 !h-11 !py-0 !rounded-xl !text-sm"><option value="">Choose…</option>${opts}</select>`;
   } else if (field === "available_from") {
-    control = `<input id="${id}" name="value" type="date" value="${esc(value || "")}" class="flex-1 min-w-0 h-11 rounded-lg border border-slate-300 bg-white px-2 text-sm">`;
+    control = `<input id="${id}" name="value" type="date" value="${esc(value || "")}" class="field flex-1 min-w-0 !h-11 !py-0 !rounded-xl !text-sm">`;
   } else if (field === "locality") {
     const list = state.localities.length ? `list="loc-list"` : "";
-    control = `<input id="${id}" name="value" type="text" ${list} value="${esc(value || "")}" placeholder="Area name" class="flex-1 min-w-0 h-11 rounded-lg border border-slate-300 bg-white px-2 text-sm">`;
+    control = `<input id="${id}" name="value" type="text" ${list} value="${esc(value || "")}" placeholder="Area name" class="field flex-1 min-w-0 !h-11 !py-0 !rounded-xl !text-sm">`;
   } else {
     const numeric = NUMBER_FIELDS.includes(field);
     const placeholder = MONEY_FIELDS.includes(field) ? "e.g. 28000 or 28k" : (numeric ? "Number" : "Type it");
-    control = `<input id="${id}" name="value" type="text" ${numeric ? 'inputmode="numeric"' : ""} value="${esc(value ?? "")}" placeholder="${placeholder}" class="flex-1 min-w-0 h-11 rounded-lg border border-slate-300 bg-white px-2 text-sm">`;
+    control = `<input id="${id}" name="value" type="text" ${numeric ? 'inputmode="numeric"' : ""} value="${esc(value ?? "")}" placeholder="${placeholder}" class="field flex-1 min-w-0 !h-11 !py-0 !rounded-xl !text-sm">`;
   }
   return `
     <form class="fix-form mt-2 flex gap-1.5" data-field="${esc(field)}">
       <label for="${id}" class="sr-only">New value</label>
       ${control}
-      <button type="submit" class="btn-solid !px-3 !min-h-[44px]">Save</button>
-      ${cancel ? '<button type="button" class="btn-outline !px-3" data-action="cancel-edit" aria-label="Cancel">✕</button>' : ""}
+      <button type="submit" class="btn-ink !px-4 !min-h-[44px]">Save</button>
+      ${cancel ? `<button type="button" class="icon-btn flex-none" data-action="cancel-edit" aria-label="Cancel">${icon("close", "w-5 h-5")}</button>` : ""}
     </form>
     ${autofocus ? '<span data-autofocus hidden></span>' : ""}`;
 }
@@ -388,8 +415,8 @@ function chipHTML(result, f, i, opts) {
   const changed = opts.changed || {};
   const isChanged = Object.prototype.hasOwnProperty.call(changed, f.name);
   const classes = ["chip", `st-${f.status}`];
-  const delay = `--d:${i * 60}ms`;
-  if (opts.fresh) classes.push(f.status === "yellow" ? "pulse-once" : "ink");
+  const delay = `--d:${i * 50}ms`;
+  if (opts.fresh) classes.push("chip-in");
   if (isChanged) classes.push("flash");
   const wide = ["notes", "locality", "localities"].includes(f.name) || f.status === "yellow" || f.status === "red"
     || state.editing === f.name ? "col-span-2" : "";
@@ -398,37 +425,39 @@ function chipHTML(result, f, i, opts) {
   let body;
 
   if (editable && state.editing === f.name) {
-    body = `<p class="text-sm font-semibold">${esc(shown || "")}</p>${editorHTML(f.name, f.value, { autofocus: true })}`;
+    body = `<p class="chip-value">${esc(shown || "")}</p>${editorHTML(f.name, f.value, { autofocus: true })}`;
   } else if (f.status === "yellow") {
     const q = splitQuestion(checkQuestion(result, f.name) || f.question);
+    const disagree = Boolean(checkQuestion(result, f.name));
+    const ask = editable ? "say it or type it" : "ask the client";
+    const todo = disagree ? `Check the ${f.label.toLowerCase()} — two numbers were heard`
+      : (shown ? `${f.label} not said — ${ask}` : `${f.label} missing — ${ask}`);
     body = `
-      ${shown ? `<p class="text-sm font-semibold">${esc(shown)}${old}</p>` : ""}
-      <p class="q-te text-sm font-semibold mt-0.5">${esc(q.te || q.en)}</p>
-      ${q.te ? `<p class="text-xs text-slate-600">${esc(q.en)}</p>` : ""}
+      <p class="chip-todo">${esc(todo)}</p>
+      ${shown ? `<p class="chip-value mt-0.5">${disagree ? "Kept" : "Guessed"}: ${esc(shown)}${old}</p>` : ""}
+      <p class="chip-q mt-0.5">${esc(q.en)}${q.te ? ` · <span>${esc(q.te)}</span>` : ""}</p>
       ${editable ? editorHTML(f.name, f.value, { cancel: false }) : ""}`;
   } else if (f.status === "red") {
     const options = (f.options || state.localities).map((name) => `<option value="${esc(name)}">${esc(name)}</option>`).join("");
     const q = splitQuestion(f.question);
     body = `
-      <p class="text-sm font-bold text-chilli">${esc(q.en)}</p>
-      <p class="text-xs text-slate-600">${esc(q.te)}</p>
+      <p class="chip-todo">Area not recognised — pick it below</p>
+      <p class="chip-q mt-0.5">${esc(q.en)}${q.te ? ` · ${esc(q.te)}` : ""}</p>
       ${editable ? `<label class="sr-only" for="loc-pick-${i}">Pick the area</label>
-        <select id="loc-pick-${i}" data-fix="${esc(f.name)}" class="mt-2 w-full h-11 rounded-xl border-2 border-chilli bg-white px-2 text-sm">
+        <select id="loc-pick-${i}" data-fix="${esc(f.name)}" class="field mt-2 !h-11 !py-0 !rounded-xl !text-sm !border-brick">
           <option value="">Pick the area…</option>${options}</select>` : ""}`;
   } else if (f.status === "grey") {
     body = editable
-      ? `<button type="button" class="tap w-full text-left text-sm text-slate-500" data-action="edit" data-field="${esc(f.name)}" aria-label="Add ${esc(f.label)}">not said · <span class="font-semibold text-brand">+ add</span></button>`
-      : `<p class="text-sm text-slate-500">not said</p>`;
+      ? `<button type="button" class="tap w-full text-left text-sm text-slate-500" data-action="edit" data-field="${esc(f.name)}" aria-label="Add ${esc(f.label)}">Not said · <span class="font-semibold text-ink underline underline-offset-2">Add</span></button>`
+      : `<p class="text-sm text-slate-500">Not said</p>`;
   } else {
     body = editable
-      ? `<button type="button" class="w-full text-left text-sm font-semibold truncate" data-action="edit" data-field="${esc(f.name)}" aria-label="Edit ${esc(f.label)}: ${esc(shown)}">${esc(shown)}${old}</button>`
-      : `<p class="text-sm font-semibold truncate">${esc(shown)}</p>`;
+      ? `<button type="button" class="tap w-full text-left chip-value truncate" data-action="edit" data-field="${esc(f.name)}" aria-label="Change ${esc(f.label)}: ${esc(shown)}">${esc(shown)}${old}</button>`
+      : `<p class="chip-value truncate">${esc(shown)}</p>`;
   }
   return `
     <div class="${classes.join(" ")} ${wide}" style="${delay}" data-chip="${esc(f.name)}">
-      <div class="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-        ${icon(FIELD_ICON[f.name] || "note")}<span class="truncate">${esc(f.label)}</span>
-      </div>
+      <div class="chip-label">${icon(FIELD_ICON[f.name] || "note")}<span class="truncate">${esc(f.label)}</span></div>
       <div class="mt-1 min-w-0">${body}</div>
     </div>`;
 }
@@ -453,24 +482,21 @@ function transcriptHTML(r) {
   const sameLine = original.trim() === english.trim();
   const autoplay = state.autoplay && r.source === "sample" ? "data-autoplay" : "";
   const audio = r.audio_url
-    ? `<audio controls preload="none" ${autoplay} src="${esc(r.audio_url)}" class="w-full mt-2 h-10" aria-label="Play the voice note"></audio>` : "";
+    ? `<audio controls preload="none" ${autoplay} src="${esc(r.audio_url)}" class="w-full mt-1 mb-2 h-10" aria-label="Play the voice note"></audio>` : "";
   return `
-    <div class="mt-5 rounded-xl bg-paper/80 border border-slate-100 p-3">
-      <div class="flex items-center justify-between gap-2">
-        <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Heard</p>
-        ${r.source === "sample" ? '<span class="text-[11px] rounded-full bg-white border border-slate-200 px-2 py-0.5 text-slate-500">Demo: saved transcript</span>' : ""}
-      </div>
+    <div class="transcript">
+      ${r.source === "sample" ? '<p class="mb-2"><span class="demo-tag">Demo: saved transcript</span></p>' : ""}
       ${audio}
-      <p class="mt-1.5 text-[15px] leading-relaxed">${heardHTML(original, r.heard)}</p>
-      ${sameLine ? "" : `<p class="mt-1 text-sm text-slate-500 leading-relaxed">${esc(english)}</p>`}
+      <p class="orig">${heardHTML(original, r.heard)}</p>
+      ${sameLine ? "" : `<p class="en">${esc(english)}</p>`}
     </div>`;
 }
 
 function timingHTML(t) {
   const chips = [["Speech", t.stt], ["Read", t.parse], ["Match", t.match], ["Total", t.total]];
   if (t.convert !== undefined) chips.unshift(["Audio", t.convert]);
-  return `<div class="mt-3 flex flex-wrap gap-1.5" aria-label="Timings">
-    ${chips.map(([k, v]) => `<span class="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-600"><span class="text-slate-500">${k}</span> ${ms(v)}</span>`).join("")}
+  return `<div class="timings" aria-label="Timings">
+    ${chips.map(([k, v]) => `<span>${k} <b>${ms(v)}</b></span>`).join("")}
   </div>`;
 }
 
@@ -505,56 +531,58 @@ function chitHTML(r, opts) {
   const greens = fields.filter((f) => f.status === "green").length;
   const isListing = r.kind === "listing";
   const chips = fields.map((f, i) => chipHTML(r, f, i, opts)).join("");
-  const readback = r.readback ? `<p class="mt-2 text-sm italic text-slate-600">“${esc(r.readback.te)}”</p>` : "";
+  const todo = fields.filter((f) => f.status === "yellow" || f.status === "red").length;
+  const readback = r.readback ? `
+    <p class="readback">“${esc(r.readback.te)}”</p>
+    ${r.readback.en && r.readback.en !== r.readback.te ? `<p class="readback-en">${esc(r.readback.en)}</p>` : ""}` : "";
+  const todoLine = isListing ? `
+    <p class="todo-line ${todo ? "" : "ok"}"><span class="dot" aria-hidden="true"></span>${todo
+      ? `${todo} thing${todo === 1 ? "" : "s"} to check — fix ${todo === 1 ? "it" : "them"} below, by voice or typing`
+      : "All the must-have details are here. Ready to send."}</p>` : "";
   const fixBox = isListing ? `
     <form id="fix-text-form" class="mt-3 flex gap-2">
       <label for="fix-text" class="sr-only">Type a fix</label>
-      <input id="fix-text" type="text" class="field flex-1 min-w-0 h-12 !py-0 !rounded-full !text-sm"
+      <input id="fix-text" type="text" class="field flex-1 min-w-0 !h-12 !py-0 !rounded-full !text-sm"
              placeholder="Type a fix, e.g. rent 27 thousand">
-      <button type="submit" class="btn-outline">Fix</button>
+      <button type="submit" class="btn-outline">Fix it</button>
     </form>` : "";
-  const idTag = (r.id ? `<span class="text-xs text-slate-500 font-medium">${esc(r.id)}</span>` : "")
-    + (isListing ? freshnessChips(r.listing) : "");
+  const idTag = (r.id ? `<span class="id-tag">${esc(r.id)}</span>` : "") + (isListing ? freshnessChips(r.listing) : "");
   const newLabel = isListing ? "New listing" : "New search";
   return `
-    <article class="chit glow" aria-label="${esc(h.title)}">
-      <div class="flex items-center justify-between gap-2 -mt-1">
-        <div class="flex items-center gap-2 min-w-0">
-          <span class="rounded-full bg-ink text-cream text-[11px] font-bold uppercase tracking-wider px-3 py-1">${esc(h.pill)}</span>
+    <article class="story-card" data-story aria-label="${esc(h.title)}">
+      <div class="story-top">
+        <div class="flex flex-wrap items-center gap-2 min-w-0">
+          <span class="pill">${esc(h.pill)}</span>
           ${idTag}
         </div>
-        <button type="button" class="tap -mr-2 rounded-full text-slate-500 hover:bg-slate-100 hover:text-ink flex items-center justify-center"
-                data-action="close-result" aria-label="Close this ${isListing ? "listing" : "search"}">
-          <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-        </button>
-      </div>
-      <div class="flex items-start justify-between gap-3 mt-1">
-        <div class="min-w-0">
-          <h2 class="font-display text-[2rem] sm:text-[2.4rem] leading-[1.02] break-words">${esc(h.title)}</h2>
-        </div>
-        <div class="text-right flex-none">
-          <p class="font-num text-[1.9rem] sm:text-4xl leading-none" ${opts.fresh ? countAttr(h) : ""}>${esc(h.big)}</p>
-          ${h.small ? `<p class="text-xs text-slate-500 mt-1">${esc(h.small)}</p>` : ""}
+        <div class="flex items-center gap-1">
+          <button type="button" class="btn-link !px-2" data-action="new-listing">${icon("plus", "w-4 h-4 inline -mt-0.5")} ${newLabel}</button>
+          <button type="button" class="icon-btn" data-action="close-result" aria-label="Close this ${isListing ? "listing" : "search"}">${icon("close", "w-5 h-5")}</button>
         </div>
       </div>
-      ${readback}
-      <div class="grid grid-cols-2 gap-2 mt-4">${chips}</div>
-      ${transcriptHTML(r)}
-      ${timingHTML(r.timings_ms || {})}
-      <div class="mt-5 pt-4 border-t border-dashed border-slate-200">
-        <div class="flex items-center justify-between gap-3">
-          <span class="stamp">✓ ${greens} field${greens === 1 ? "" : "s"} filled from 1 ${esc(state.via)}</span>
-          <span class="text-xs text-slate-500">${ms((r.timings_ms || {}).total)}</span>
+
+      <section id="sec-heard" class="story-sec" aria-label="What we heard">
+        ${secLabel(1, "What we heard", esc(ms((r.timings_ms || {}).total)))}
+        ${transcriptHTML(r)}
+        ${timingHTML(r.timings_ms || {})}
+      </section>
+
+      <section id="sec-listing" class="story-sec" aria-label="The listing">
+        ${secLabel(2, "The listing", `<span class="stamp">✓ ${greens} field${greens === 1 ? "" : "s"} from 1 ${esc(state.via)}</span>`)}
+        <div class="mt-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+          <h2 class="big-title min-w-0">${esc(h.title)}</h2>
+          <p class="big-amount flex-none"><span ${opts.fresh ? countAttr(h) : ""}>${esc(h.big)}</span>${h.small ? `<span class="font-sans text-sm font-medium text-slate-500 tracking-normal">${esc(h.small)}</span>` : ""}</p>
         </div>
-        <div class="mt-4 flex flex-wrap gap-2">
+        ${readback}
+        ${todoLine}
+        <div class="chips">${chips}</div>
+        <div class="actions">
           <button type="button" class="btn-outline" data-action="hear" aria-label="Hear the read-back">${icon("speaker", "w-4 h-4")} <span>Hear it</span></button>
           ${isListing ? `<button type="button" id="say-fix" class="btn-outline" data-action="say-fix" aria-pressed="false" aria-label="Say a fix">${icon("mic", "w-4 h-4")} <span>Say a fix</span></button>` : ""}
-          ${isListing && r.id ? `<button type="button" class="btn-outline" data-action="share-card" data-id="${esc(r.id)}" aria-label="Make a share card image of this listing">🖼️ <span>Share card</span></button>` : ""}
-          <button type="button" class="btn-outline sm:ml-auto" data-action="new-listing">＋ ${newLabel}</button>
         </div>
         ${fixBox}
         <div id="chit-alert"></div>
-      </div>
+      </section>
     </article>`;
 }
 
@@ -597,77 +625,73 @@ function reasonHTML(reason) {
   return `<li class="flex gap-1.5"><span class="${style} font-bold w-3 flex-none" aria-hidden="true">${esc(mark)}</span><span>${esc(text)}</span></li>`;
 }
 
+/** First name without "(sample)": "Priya (sample)" -> "Priya". */
+function firstName(name) {
+  return String(display("name", name) || "").split(/\s+/)[0] || "";
+}
+
 function matchRow(r, m, i) {
   const best = i === 0;
   const isListing = r.kind === "listing";
   const name = isListing ? m.name : m.title;
   const label = isListing ? display("name", m.name) : m.title;
-  const avatar = isListing ? initials(m.name) : esc(m.listing_id);
-  const sample = isListing && /\(sample\)/i.test(m.name) ? '<span class="text-xs text-slate-500"> (sample)</span>' : "";
+  const avatar = isListing ? initials(m.name) : esc(String(m.listing_id || "").replace(/^L0*/, "") || "?");
+  const sample = isListing && /\(sample\)/i.test(m.name) ? '<span class="text-xs font-normal text-slate-500"> (sample)</span>' : "";
+  const client = isListing ? firstName(m.name) : (r.requirement && r.requirement.name ? firstName(r.requirement.name) : "");
+  const send = isListing
+    ? `Send to ${client || "client"} on WhatsApp`
+    : (client ? `Send this flat to ${client} on WhatsApp` : "Send this flat on WhatsApp");
   return `
-    <li class="match ${best ? "best" : ""} ink" style="--d:${120 + i * 80}ms">
-      ${best ? '<span class="ribbon">Best match</span>' : ""}
+    <li class="match ${best ? "best" : ""}" style="--d:${120 + i * 80}ms">
+      ${best ? '<span class="ribbon">Best fit</span>' : ""}
       <div class="flex items-center gap-3">
         <span class="avatar w-11 h-11 rounded-full flex items-center justify-center text-xs font-bold flex-none" style="background:${colourFor(name)}" aria-hidden="true">${avatar}</span>
         <div class="min-w-0 flex-1">
-          <p class="font-bold leading-tight truncate">${esc(label)}${sample}</p>
-          ${isListing ? "" : `<p class="text-xs text-slate-500">${esc(m.listing_id)}</p>`}
+          <p class="font-semibold leading-tight truncate">${esc(label)}${sample}</p>
+          ${isListing ? "" : `<p class="id-tag">${esc(m.listing_id)}</p>`}
         </div>
         ${scoreBar(m.score)}
       </div>
       <ul class="mt-2.5 space-y-1 text-sm text-slate-700">${(m.reasons || []).map(reasonHTML).join("")}</ul>
-      <a href="${esc(m.whatsapp_url)}" target="_blank" rel="noopener" class="btn-outline w-full mt-3" data-toast="Opening WhatsApp">
-        ${icon("chat", "w-5 h-5")} Send on WhatsApp
+      <a href="${esc(m.whatsapp_url)}" target="_blank" rel="noopener" class="${best ? "btn-solid" : "btn-outline"} w-full mt-3" data-toast="Opening WhatsApp" data-sent>
+        ${icon("chat", "w-5 h-5")} ${esc(send)}
       </a>
     </li>`;
 }
 
 function shareHTML(r) {
   const s = r.share || {};
-  const what = r.kind === "listing" ? "listing" : "requirement";
+  const isListing = r.kind === "listing";
   return `
-    <div class="mt-5 pt-4 border-t border-slate-100">
-      <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Share</p>
-      <div class="mt-2 grid gap-2">
-        <a href="${esc(s.whatsapp_url)}" target="_blank" rel="noopener" class="btn-outline" data-toast="Opening WhatsApp">${icon("share", "w-4 h-4")} Share ${what}</a>
-        <a href="${esc(s.group_whatsapp_url)}" target="_blank" rel="noopener" class="btn-outline" data-toast="Opening WhatsApp">${icon("group", "w-4 h-4")} Post to broker group</a>
-        <button type="button" class="btn-outline" data-action="copy">${icon("copy", "w-4 h-4")} Copy text</button>
+    <section id="sec-send" class="story-sec" aria-label="Send">
+      ${secLabel(4, "Send", "Phone numbers are never shared")}
+      <div class="send-grid">
+        <a href="${esc(s.whatsapp_url)}" target="_blank" rel="noopener" class="btn-ink" data-toast="Opening WhatsApp" data-sent>${icon("chat", "w-4 h-4")} Share ${isListing ? "listing" : "requirement"} on WhatsApp</a>
+        <a href="${esc(s.group_whatsapp_url)}" target="_blank" rel="noopener" class="btn-outline" data-toast="Opening WhatsApp" data-sent>${icon("group", "w-4 h-4")} Post to broker group</a>
+        ${isListing && r.id ? `<button type="button" class="btn-outline" data-action="share-card" data-id="${esc(r.id)}" data-sent>${icon("image", "w-4 h-4")} <span>Make a share card</span></button>` : ""}
+        <button type="button" class="btn-outline" data-action="copy" data-sent>${icon("copy", "w-4 h-4")} Copy text</button>
       </div>
-      <details class="mt-3">
-        <summary class="tap flex items-center text-sm font-medium text-brand">Preview messages</summary>
-        <pre class="mt-2 whitespace-pre-wrap break-words rounded-xl bg-paper p-3 text-sm font-sans">${esc(s.text)}</pre>
-        <pre class="mt-2 whitespace-pre-wrap break-words rounded-xl bg-paper p-3 text-sm font-sans">${esc(s.group_text)}</pre>
+      <details class="preview">
+        <summary>See the messages first</summary>
+        <pre>${esc(s.text)}</pre>
+        <pre>${esc(s.group_text)}</pre>
       </details>
-    </div>`;
+    </section>`;
 }
 
 function matchesHTML(r) {
   const isListing = r.kind === "listing";
-  const sub = isListing ? "Clients who fit this flat" : "Flats that fit this client";
   const rows = (r.matches || []).map((m, i) => matchRow(r, m, i)).join("");
-  const empty = `<div class="py-6 text-center">${CHIT_DRAWING.replace("w-40 h-28", "w-24 h-16")}
-      <p class="mt-2 text-sm text-slate-500">${isListing ? "No saved client fits yet (score 50+)." : "No listing fits yet (score 50+)."}</p></div>`;
+  const empty = `<div class="py-5 text-center">${SLIP_DRAWING}
+      <p class="mt-2 text-sm text-slate-600">${isListing ? "No saved client fits yet (score 50+). Post it to your broker group below." : "No listing fits yet (score 50+)."}</p></div>`;
+  const count = (r.matches || []).length;
   return `
-    <div class="flex items-center justify-between gap-2 -mt-1">
-      <div class="min-w-0">
-        <h2 class="font-display text-3xl leading-none">Matches</h2>
-        <p class="text-xs text-slate-500">${esc(sub)}</p>
-      </div>
-      <button type="button" class="tap -mr-2 rounded-full text-slate-500 hover:bg-slate-100 hover:text-ink flex items-center justify-center"
-              data-action="close-matches" aria-label="Close matches">
-        <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-      </button>
-    </div>
-    ${rows ? `<ul class="mt-4 space-y-4">${rows}</ul>` : empty}
-    ${shareHTML(r)}`;
-}
-
-function hiddenMatches() {
-  return `
-    <h2 class="font-display text-3xl leading-none">Matches</h2>
-    <div class="py-6 text-center">
-      <p class="text-sm text-slate-500">Matches closed. Your listing is still saved.</p>
-      <button type="button" class="btn-outline mt-3" data-action="show-matches">Show matches again</button>
+    <div class="story-tail">
+      <section id="sec-clients" class="story-sec" aria-label="Clients who fit">
+        ${secLabel(3, isListing ? "Clients who fit" : "Flats that fit", count ? `Top ${count} of your saved clients` : "")}
+        ${rows ? `<ul class="matches">${rows}</ul>` : empty}
+      </section>
+      ${shareHTML(r)}
     </div>`;
 }
 
@@ -681,10 +705,11 @@ function askSampleId() {
 
 function askEmpty() {
   return `
-    <div class="mt-5 rounded-2xl border-2 border-dashed border-ink/40 p-5 text-center">
-      ${CHIT_DRAWING.replace("w-40 h-28", "w-20 h-14").replace("text-slate-400", "text-ink/40")}
-      <p class="mt-2 text-sm font-medium">Matching flats from your listings show up here.</p>
-      <button type="button" class="btn-outline mt-3" data-action="sample" data-id="${esc(askSampleId())}">Try a sample</button>
+    <div class="guide">
+      <p class="eyebrow">No client yet</p>
+      <p class="guide-say">Say what the client needs, like: <q>Client Priya, 2BHK in Kondapur or Gachibowli, budget 30 thousand, car parking</q></p>
+      <p class="mt-3 text-sm text-slate-600">Cheeti scores every flat in your inventory and shows the best three, with the reasons.</p>
+      <button type="button" class="btn-solid mt-5" data-action="sample" data-id="${esc(askSampleId())}">${icon("speaker", "w-4 h-4")} Play a sample client</button>
     </div>`;
 }
 
@@ -697,16 +722,16 @@ function askSkeleton() {
       <div class="sk h-11 w-full mt-3"></div>
     </div>`;
   return `
-    <div class="mt-5 space-y-3" aria-busy="true" aria-label="Searching your listings">
-      <div class="sk h-7 w-3/4"></div><div class="sk h-4 w-1/2"></div>${row}${row}
+    <div class="guide space-y-3" aria-busy="true" aria-label="Searching your listings">
+      <span class="sk h-7 w-3/4"></span><span class="sk h-4 w-1/2"></span>${row}${row}
     </div>`;
 }
 
 function askError(message) {
   return `
-    <div class="mt-5 rounded-2xl border-2 border-ink bg-paper p-4" role="alert">
-      <p class="font-display text-2xl leading-none uppercase">That search didn't land</p>
-      <p class="mt-1 text-sm text-slate-600">${esc(message)}</p>
+    <div class="guide" role="alert">
+      <p class="eyebrow">That search didn't go through</p>
+      <p class="guide-say">${esc(message)}</p>
       <div class="mt-3 flex flex-wrap gap-2">
         <button type="button" class="btn-solid" data-action="ask-retry">${icon("retry", "w-4 h-4")} Retry</button>
         <button type="button" class="btn-outline" data-action="sample" data-id="${esc(askSampleId())}">Try a sample</button>
@@ -719,7 +744,7 @@ function askNeedsHTML(r) {
   const fields = r.fields || [];
   const pills = fields
     .filter((f) => f.status === "green" && !["deal", "name", "bhk", "localities", "budget"].includes(f.name))
-    .map((f) => `<span class="inline-flex items-center gap-1 rounded-full border-2 border-ink bg-paper px-2.5 py-1 text-xs font-semibold">${icon(FIELD_ICON[f.name] || "note", "w-3.5 h-3.5")}${esc(display(f.name, f.value))}</span>`)
+    .map((f) => `<span class="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-bone px-2.5 py-1 text-xs font-semibold">${icon(FIELD_ICON[f.name] || "note", "w-3.5 h-3.5")}${esc(display(f.name, f.value))}</span>`)
     .join("");
   const asks = fields.filter((f) => f.status === "yellow" || f.status === "red").map((f) => {
     const q = splitQuestion(f.question);
@@ -736,45 +761,50 @@ function askHTML(r) {
   const s = r.share || {};
   const count = matches.length ? `${matches.length} flat${matches.length === 1 ? "" : "s"} fit` : "No flat fits yet";
   const none = `
-    <div class="mt-3 rounded-2xl border-2 border-dashed border-ink/40 p-4 text-center">
+    <div class="mt-3 rounded-2xl border border-dashed border-slate-300 p-4 text-center">
       <p class="text-sm font-medium">No listing scores 50+ for this client yet.</p>
       <p class="text-xs text-slate-600 mt-0.5">Post the requirement to your broker group instead.</p>
     </div>`;
   return `
-    <article class="mt-5" aria-label="Matches for ${esc(h.title)}">
-      <div class="flex items-start justify-between gap-2">
-        <div class="min-w-0">
-          <p class="eyebrow">${esc(h.pill)}</p>
-          <h3 class="font-display text-[1.7rem] leading-none uppercase mt-1 break-words">${esc(h.title)}</h3>
-          <p class="font-num text-2xl leading-none mt-1.5">${esc(h.big)} <span class="font-sans text-xs text-slate-600">${esc(h.small)}</span></p>
+    <article class="story-card solo-card" style="border-radius:var(--radius)" aria-label="Matches for ${esc(h.title)}">
+      <div class="story-top">
+        <span class="pill">${esc(h.pill)}</span>
+        <button type="button" class="icon-btn" data-action="ask-close" aria-label="Close this search">${icon("close", "w-5 h-5")}</button>
+      </div>
+      <section class="story-sec">
+        ${secLabel(1, "What the client needs")}
+        <div class="mt-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+          <h3 class="big-title min-w-0">${esc(h.title)}</h3>
+          <p class="big-amount flex-none">${esc(h.big)} <span class="font-sans text-sm font-medium text-slate-500 tracking-normal">${esc(h.small)}</span></p>
         </div>
-        <button type="button" class="tap -mr-2 rounded-full hover:bg-ink/10 flex items-center justify-center flex-none"
-                data-action="ask-close" aria-label="Close this search">
-          <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-        </button>
-      </div>
-      ${askNeedsHTML(r)}
-      <div class="mt-4 rounded-2xl bg-ink text-cream p-3.5">
-        <p class="text-[11px] font-bold uppercase tracking-wider text-cream/70">Spoken summary</p>
-        <p class="mt-1 text-sm leading-relaxed">“${esc(r.readback ? r.readback.te : "")}”</p>
-        <button type="button" class="btn-solid mt-3 w-full" data-action="ask-hear" aria-label="Hear the summary of matches">${icon("speaker", "w-4 h-4")} <span>Hear it</span></button>
-      </div>
-      <p class="eyebrow mt-5">${esc(count)}</p>
-      ${rows ? `<ul class="mt-4 space-y-4">${rows}</ul>` : none}
-      <div class="mt-4 grid gap-2">
-        ${s.group_whatsapp_url ? `<a href="${esc(s.group_whatsapp_url)}" target="_blank" rel="noopener" class="btn-outline" data-toast="Opening WhatsApp">${icon("group", "w-4 h-4")} Post to broker group</a>` : ""}
-        ${s.text ? `<button type="button" class="btn-outline" data-action="ask-copy">${icon("copy", "w-4 h-4")} Copy requirement</button>` : ""}
-      </div>
-      ${transcriptHTML(r)}
-      ${timingHTML(r.timings_ms || {})}
+        ${askNeedsHTML(r)}
+        ${transcriptHTML(r)}
+        ${timingHTML(r.timings_ms || {})}
+      </section>
+      <section class="story-sec">
+        ${secLabel(2, "Flats that fit", esc(count))}
+        <p class="readback">“${esc(r.readback ? r.readback.te : "")}”</p>
+        <div class="actions !mt-3">
+          <button type="button" class="btn-outline" data-action="ask-hear" aria-label="Hear the summary of matches">${icon("speaker", "w-4 h-4")} <span>Hear it</span></button>
+        </div>
+        ${rows ? `<ul class="matches mt-5">${rows}</ul>` : none}
+      </section>
+      <section class="story-sec">
+        ${secLabel(3, "Send")}
+        <div class="send-grid">
+          ${s.group_whatsapp_url ? `<a href="${esc(s.group_whatsapp_url)}" target="_blank" rel="noopener" class="btn-ink" data-toast="Opening WhatsApp">${icon("group", "w-4 h-4")} Post requirement to broker group</a>` : ""}
+          ${s.text ? `<button type="button" class="btn-outline" data-action="ask-copy">${icon("copy", "w-4 h-4")} Copy requirement</button>` : ""}
+        </div>
+      </section>
     </article>`;
 }
 
-/** Bring the Ask card into view (results land there, wherever the request started). */
+/** Open the "Find for a client" tab and bring its results into view. */
 function scrollToAsk() {
-  const card = $("#ask-card");
+  showTab("ask");
+  const card = $("#ask-results");
   const top = card.getBoundingClientRect().top;
-  if (top < 0 || top > window.innerHeight * 0.5) {
+  if (top < 0 || top > window.innerHeight * 0.6) {
     card.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
   }
 }
@@ -863,7 +893,8 @@ function renderResult(r, opts = {}) {
   learnLocalities(r);
   const paint = () => {
     if (!opts.keepChit) $("#result-card").innerHTML = chitHTML(r, opts);
-    if (!opts.chitOnly) $("#matches-card").innerHTML = state.matchesHidden ? hiddenMatches() : matchesHTML(r);
+    if (!opts.chitOnly) { $("#matches-card").innerHTML = matchesHTML(r); showTail(true); }
+    updateSteps();
     const focusMe = $("[data-autofocus]");
     if (focusMe) {
       const input = focusMe.parentElement.querySelector("input, select");
@@ -876,12 +907,15 @@ function renderResult(r, opts = {}) {
     if (opts.fresh) countUp($("#result-card"));
     fillRings();
     playPending();
+    rendered($("#story"), { fresh: Boolean(opts.fresh), changed: opts.changed || null });
   };
-  // A brand-new chit cross-fades in (View Transitions) where the browser supports it.
-  if (opts.fresh && document.startViewTransition && !reducedMotion()) {
-    try { document.startViewTransition(paint); return; } catch (_) { /* fall through */ }
-  }
   paint();
+}
+
+/** Tell fx.js (motion, optional) that new content is on screen. */
+function rendered(root, detail = {}) {
+  if (!root) return;
+  document.dispatchEvent(new CustomEvent("cheeti:render", { detail: { root, ...detail } }));
 }
 
 // ------------------------------------------------------------------ motion helpers
@@ -931,117 +965,46 @@ function fillRings() {
   }));
 }
 
-/** Desktop + motion on: a small tomato dot follows the pointer and grows over anything clickable. */
-function initCursor() {
-  if (!finePointer() || reducedMotion()) return;
-  const dot = document.createElement("div");
-  dot.id = "cursor";
-  dot.setAttribute("aria-hidden", "true");
-  document.body.appendChild(dot);
-  document.documentElement.classList.add("has-cursor");
-  const CLICKABLE = "a, button, summary, label, select, [data-action], [role='button']";
-  let raf = 0;
-  let last = null;
-  document.addEventListener("pointermove", (e) => {
-    if (e.pointerType && e.pointerType !== "mouse") return;
-    last = e;
-    if (raf) return;
-    raf = requestAnimationFrame(() => {
-      raf = 0;
-      dot.style.setProperty("--cx", `${last.clientX}px`);
-      dot.style.setProperty("--cy", `${last.clientY}px`);
-      dot.classList.add("on");
-      const over = last.target instanceof Element ? last.target.closest(CLICKABLE) : null;
-      dot.classList.toggle("grow", Boolean(over));
-    });
-  }, { passive: true });
-  document.documentElement.addEventListener("pointerleave", () => dot.classList.remove("on"));
-  window.addEventListener("blur", () => dot.classList.remove("on"));
-}
-
-/** Fade + 12px rise once per element as it scrolls into view. */
-function initReveals() {
-  const items = document.querySelectorAll("[data-reveal]");
-  if (reducedMotion() || !("IntersectionObserver" in window)) {
-    items.forEach((el) => el.classList.add("revealed"));
-    return;
-  }
-  const io = new IntersectionObserver((entries) => {
-    entries.forEach((entry) => {
-      if (!entry.isIntersecting) return;
-      entry.target.classList.add("revealed");
-      io.unobserve(entry.target);
-    });
-  }, { threshold: 0.08, rootMargin: "0px 0px -40px 0px" });
-  items.forEach((el) => io.observe(el));
-}
-
-/** Desktop: mic buttons lean a few px towards the cursor. */
-function initMagnets() {
-  if (!finePointer() || reducedMotion()) return;
-  document.querySelectorAll("[data-magnet]").forEach((zone) => {
-    const btn = zone.querySelector("[data-magnet-target]");
-    if (!btn) return;
-    const move = { x: 0, y: 0 };
-    zone.addEventListener("pointermove", (e) => {
-      const r = btn.getBoundingClientRect();
-      const cx = r.left + r.width / 2 - move.x;
-      const cy = r.top + r.height / 2 - move.y;
-      move.x = Math.max(-10, Math.min(10, (e.clientX - cx) * 0.18));
-      move.y = Math.max(-10, Math.min(10, (e.clientY - cy) * 0.18));
-      btn.style.setProperty("--mx", `${move.x.toFixed(1)}px`);
-      btn.style.setProperty("--my", `${move.y.toFixed(1)}px`);
-    });
-    zone.addEventListener("pointerleave", () => {
-      move.x = 0; move.y = 0;
-      btn.style.setProperty("--mx", "0px");
-      btn.style.setProperty("--my", "0px");
-    });
-  });
-}
-
-/** Desktop: a soft highlight follows the cursor across cards (.glow). */
-function initGlow() {
-  if (!finePointer() || reducedMotion()) return;
-  let last = null;
-  let pending = null;
-  let raf = 0;
-  document.addEventListener("pointermove", (e) => {
-    pending = e;
-    if (raf) return;
-    raf = requestAnimationFrame(() => {
-      raf = 0;
-      const card = pending.target instanceof Element ? pending.target.closest(".glow") : null;
-      if (last && last !== card) last.style.setProperty("--gy", "-999px");
-      last = card;
-      if (!card) return;
-      const r = card.getBoundingClientRect();
-      card.style.setProperty("--gx", `${(pending.clientX - r.left).toFixed(0)}px`);
-      card.style.setProperty("--gy", `${(pending.clientY - r.top).toFixed(0)}px`);
-    });
-  }, { passive: true });
-}
-
-/** Phone: the frosted mic bar appears once the hero is scrolled past. */
-function initBottomBar() {
+/** Phone: the dark mic bar shows on the New listing tab once the hero is scrolled past. */
+function syncBottomBar() {
   const bar = $("#bottom-bar");
-  const hero = $("#top");
   if (!bar) return;
-  if (!hero || !("IntersectionObserver" in window)) { bar.classList.remove("away"); return; }
-  new IntersectionObserver(([entry]) => {
-    bar.classList.toggle("away", entry.isIntersecting && !session && !recording);
-  }, { threshold: 0.3 }).observe(hero);
+  const busy = Boolean((session && session.target === "main") || (recording && recording.target === "main"));
+  const mainMicOnScreen = state.micVisible && state.tab === "new";
+  bar.classList.toggle("away", !busy && (state.heroVisible || state.tab !== "new" || mainMicOnScreen));
 }
 
-/** Hero mic: scroll to the app and start listening (same tap, so the browser allows the mic). */
+function initBottomBar() {
+  const hero = $("#top");
+  if (!hero || !("IntersectionObserver" in window)) { state.heroVisible = false; syncBottomBar(); return; }
+  new IntersectionObserver(([entry]) => {
+    state.heroVisible = entry.isIntersecting;
+    syncBottomBar();
+  }, { threshold: 0.25 }).observe(hero);
+  // No second mic while the big one is already on screen.
+  new IntersectionObserver(([entry]) => {
+    state.micVisible = entry.isIntersecting;
+    syncBottomBar();
+  }, { threshold: 0.4 }).observe($("#mic-wrap"));
+}
+
+/** Smooth scroll unless reduced motion (fx.js may take over with Lenis). */
+function scrollToEl(el, block = "start") {
+  if (!el) return;
+  el.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block });
+}
+
+/** Hero mic: open New listing, scroll to the mic and start listening (same tap, so the browser allows the mic). */
 function heroMic() {
-  $("#input-card").scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
+  showTab("new");
+  scrollToEl(window.matchMedia("(min-width: 1024px)").matches ? $("#app") : $("#input-card"));
   listen("main");
 }
 
-/** Hero "Try a sample": scroll to the app and run the first sample. */
+/** Hero "Play a sample": open New listing and run the first sample. */
 function heroSample() {
-  $("#app").scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
+  showTab("new");
+  scrollToEl($("#app"));
   const first = state.samples.find((s) => s.kind !== "requirement") || state.samples[0];
   runSample(first ? first.id : "s1");
 }
@@ -1080,7 +1043,7 @@ function renderBatch() {
   strip.hidden = false;
   strip.innerHTML = `
     <div class="card p-3 mb-4">
-      <p class="px-1 text-xs font-semibold uppercase tracking-wider text-slate-500">${state.batch.length} voice notes · ${ok} chit${ok === 1 ? "" : "s"}</p>
+      <p class="px-1 eyebrow">${state.batch.length} voice notes · ${ok} listing${ok === 1 ? "" : "s"} · tap one to open it</p>
       <ul class="mt-2 grid gap-2 sm:grid-cols-2">${state.batch.map(batchItemHTML).join("")}</ul>
     </div>`;
 }
@@ -1104,7 +1067,7 @@ function showNotes(list) {
   state.batchIndex = first;
   accept({ ok: true, data: list[first] }, { keepBatch: true });
   const ok = list.filter((x) => !x.error).length;
-  toast(`${ok} of ${list.length} voice notes turned into chits`);
+  toast(`${ok} of ${list.length} voice notes saved to My inventory`, { tab: "inventory", label: "Open →" });
 }
 
 function openNote(index) {
@@ -1125,18 +1088,20 @@ function syncBatch(result) {
 }
 
 /** Show a new or updated RESULT. */
-function accept(response, { fresh = true, prev = null, savedToast = null, keepBatch = false } = {}) {
+function accept(response, { fresh = true, prev = null, savedToast = null, keepBatch = false, announce = true } = {}) {
   if (!response.ok) {
     state.autoplay = false;
     showError(response.error);
     return false;
   }
   if (response.data && response.data.kind === "requirement") {
-    // Safety net: client requirements always belong in the Ask card, never the chit.
+    // Safety net: client requirements always belong in the Ask card, never the listing.
     restoreMain();
+    showTab("ask");
     return acceptAsk(response);
   }
   state.editing = null;
+  if (fresh) state.sent = false;
   if (fresh && !keepBatch) clearBatch();
   const ownRecording = state.result && String(state.result.audio_url || "").startsWith("blob:");
   if (!fresh && ownRecording && response.data && !response.data.audio_url) {
@@ -1145,13 +1110,16 @@ function accept(response, { fresh = true, prev = null, savedToast = null, keepBa
   state.result = response.data;
   syncBatch(state.result);
   syncInbox(state.result);
-  if (fresh) state.matchesHidden = false;
   const changed = prev ? changedFields(prev, response.data.listing) : null;
+  showTab("new");
   renderResult(response.data, { fresh, changed });
-  if (window.matchMedia("(max-width: 1023px)").matches && fresh) {
-    $("#result-card").scrollIntoView({ behavior: "smooth", block: "start" });
+  if (window.matchMedia("(max-width: 1023px)").matches && fresh) scrollToEl($("#result-card"));
+  if (savedToast) {
+    const none = prev && changed && !Object.keys(changed).length;
+    toast(none ? "Nothing changed — try e.g. “rent 27 thousand”" : savedToast);
+  } else if (fresh && announce && !keepBatch && response.data.id) {
+    toast("Listing saved", { tab: "inventory", label: "Saved to My inventory →" });
   }
-  if (savedToast) toast(prev && changed && !Object.keys(changed).length ? "Nothing changed — try e.g. “rent 27 thousand”" : savedToast);
   loadLists();
   return true;
 }
@@ -1175,7 +1143,9 @@ function restoreMain() {
     renderResult(state.result);
   } else {
     $("#result-card").innerHTML = emptyChit();
-    $("#matches-card").innerHTML = emptyMatches();
+    $("#matches-card").innerHTML = "";
+    showTail(false);
+    updateSteps();
   }
 }
 
@@ -1187,6 +1157,7 @@ function runSample(id) {
     return askRequest(async () => {
       const res = await api(path, { method: "POST" });
       state.autoplay = res.ok;
+      if (res.ok) $("#ask-input").value = res.data.transcript_en || "";
       return res;
     }, () => runSample(id));
   }
@@ -1194,7 +1165,7 @@ function runSample(id) {
   return guarded(async () => {
     const epoch = state.epoch;
     state.via = "voice note";
-    setMode("listing");
+    showTab("new");
     showLoading();
     const res = await api(path, { method: "POST" });
     if (stale(epoch)) return;
@@ -1255,24 +1226,13 @@ function clearResults({ scroll = true } = {}) {
   state.result = null;
   state.editing = null;
   state.lastAction = null;
-  state.matchesHidden = false;
+  state.sent = false;
   $("#result-card").innerHTML = emptyChit();
-  $("#matches-card").innerHTML = emptyMatches();
+  $("#matches-card").innerHTML = "";
+  showTail(false);
+  updateSteps();
   $("#text-input").value = "";
-  if (scroll && window.matchMedia("(max-width: 1023px)").matches) {
-    $("#input-card").scrollIntoView({ behavior: "smooth", block: "start" });
-  }
-}
-
-function setMode(mode) {
-  state.mode = MODE_TEXT[mode] ? mode : "listing";
-  const text = MODE_TEXT[state.mode];
-  document.querySelectorAll('[data-action="mode"]').forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === state.mode)));
-  $("#mic-title").textContent = text.title;
-  $("#bar-title").textContent = text.title;
-  $("#text-submit").textContent = text.submit;
-  $("#text-input").placeholder = text.placeholder;
-  ["#mic", "#bar-mic"].forEach((sel) => $(sel).setAttribute("aria-label", text.aria));
+  if (scroll && window.matchMedia("(max-width: 1023px)").matches) scrollToEl($("#input-card"));
 }
 
 // ------------------------------------------------------------------ hear it (Sarvam, then device voice)
@@ -1521,8 +1481,9 @@ function endSession(s, { silent = false } = {}) {
     voiceFailed(s.target, VOICE_ERRORS[s.error] || VOICE_ERRORS.empty);
     return;
   }
-  if (s.target === "main") runText(text, state.mode, "voice note");
+  if (s.target === "main") runText(text, "listing", "voice note");
   else if (s.target === "ask") runText(text, "requirement", "voice note");
+  else if (s.target === "update") { $("#update-input").value = text; runCommand(text); }
   else if (s.target === "fix") amend(text, "say-fix");
 }
 
@@ -1532,11 +1493,11 @@ function voiceFailed(target, message) {
     showChitAlert(message, "say-fix");
     return;
   }
-  if ((target === "main" || target === "upload") && state.mode === "update") {
-    showUpdateError(message, () => listen("main"));
+  if (target === "update") {
+    showUpdateError(message, () => listen("update"));
     return;
   }
-  if (target === "ask" || (target === "main" && state.mode === "requirement")) {
+  if (target === "ask") {
     state.askRetry = () => listen(target);
     $("#ask-results").innerHTML = askError(message);
     scrollToAsk();
@@ -1553,8 +1514,11 @@ function showInterim(target, text) {
     $("#bar-sub").textContent = text || "Listening…";
   }
   if (target === "ask") $("#ask-input").value = text;
+  if (target === "update") $("#update-input").value = text;
   if (target === "fix") { const box = $("#fix-text"); if (box) box.value = text; }
 }
+
+const SMALL_MICS = { ask: "#ask-mic", update: "#update-mic", fix: "#say-fix" };
 
 function setListening(target, on) {
   if (target === "main") {
@@ -1563,8 +1527,9 @@ function setListening(target, on) {
     ["#mic", "#bar-mic"].forEach((sel) => {
       const b = $(sel);
       b.setAttribute("aria-pressed", String(on));
-      b.setAttribute("aria-label", on ? "Stop and send" : MODE_TEXT[state.mode].aria);
+      b.setAttribute("aria-label", on ? "Stop and send" : MIC_TEXT.aria);
     });
+    document.dispatchEvent(new CustomEvent("cheeti:listening", { detail: { on } }));
     $("#mic-icon").innerHTML = on ? SVG.stop : SVG.mic;
     $("#bar-mic-icon").innerHTML = on ? SVG.stop : SVG.mic;
     if (on) {
@@ -1578,8 +1543,10 @@ function setListening(target, on) {
       stopClock();
       stopWave();
     }
+    syncBottomBar();
+    updateSteps(on ? "listening" : undefined);
   } else {
-    const btn = target === "ask" ? $("#ask-mic") : $("#say-fix");
+    const btn = SMALL_MICS[target] ? $(SMALL_MICS[target]) : null;
     if (btn) {
       btn.classList.toggle("listening-small", on);
       btn.setAttribute("aria-pressed", String(on));
@@ -1604,7 +1571,7 @@ function startClock() {
 function stopClock() {
   clearInterval(clock.timer);
   $("#mic-timer").textContent = "00:00";
-  $("#bar-title").textContent = MODE_TEXT[state.mode].title;
+  $("#bar-title").textContent = MIC_TEXT.title;
 }
 
 function buildWave() {
@@ -1758,9 +1725,9 @@ function finishRecording(r, errorMessage = null, { silent = false } = {}) {
   }
   const name = `voice-note.${extFor(type)}`;
   if (r.target === "fix") { amendByVoice(blob, name); return; }
-  if (r.target === "main" && state.mode === "update") { commandByVoice(blob, name); return; }
+  if (r.target === "update") { commandByVoice(blob, name); return; }
   const note = { blob, name, audioUrl: URL.createObjectURL(blob) };
-  sendNotes([note], r.target === "ask" ? "requirement" : state.mode, r.target);
+  sendNotes([note], r.target === "ask" ? "requirement" : "listing", r.target);
 }
 
 /** Voice notes -> /api/notes -> one RESULT each. Failures -> card with "Try a sample". */
@@ -1843,13 +1810,8 @@ function uploadNotes(fileList) {
   const skipped = files.length - usable.length;
   if (!usable.length) { toast("Pick audio files (m4a, mp3, wav, ogg, webm) under 25 MB"); return; }
   if (skipped) toast(`Skipped ${skipped} file${skipped === 1 ? "" : "s"} (not audio, too big, or over ${MAX_NOTES})`);
-  if (state.mode === "update") {
-    if (usable.length > 1) toast("Update mode uses the first voice note — one update at a time");
-    commandByVoice(usable[0], usable[0].name);
-    return;
-  }
   const notes = usable.map((f) => ({ blob: f, name: f.name, file: true, audioUrl: URL.createObjectURL(f) }));
-  sendNotes(notes, state.mode, "upload");
+  sendNotes(notes, "listing", "upload");
 }
 
 /** Real waveform from the recording stream (main mic only; skipped for reduced motion). */
@@ -1920,23 +1882,30 @@ function freshnessChips(L) {
 
 // ------------------------------------------------------------------ side lists
 
+/** One saved listing as a paper slip: what + where + price, freshness, and one-tap status buttons. */
 function listingRow(L) {
   const sale = L.deal === "sale";
   const amount = sale ? L.price : L.rent;
-  const price = amount ? (sale ? `₹${money(amount)}` : `₹${inr(amount)}/mo`) : "";
+  const price = amount ? (sale ? `₹${money(amount)}` : `₹${inr(amount)}/month`) : (sale ? "Price not said" : "Rent not said");
   const closed = L.status === "closed";
+  const what = `${L.bhk ? `${L.bhk}BHK` : "Flat"} · ${L.locality || "Area?"}`;
+  const doneWord = sale ? "sold" : "rented";
+  const status = closed
+    ? `<button type="button" class="btn-outline" data-action="inv-status" data-id="${esc(L.id)}" data-cmd="available again">${icon("undo", "w-4 h-4")} Available again</button>`
+    : `<button type="button" class="btn-ink" data-action="inv-status" data-id="${esc(L.id)}" data-cmd="${sale ? "sold" : "rented out"}">${icon("check", "w-4 h-4")} Mark ${doneWord}</button>`;
   return `
-    <li class="py-2.5 flex items-center gap-3${closed ? " opacity-70" : ""}">
-      <span class="text-xs font-semibold text-slate-500 w-10 flex-none">${esc(L.id)}</span>
-      <div class="min-w-0 flex-1">
-        <p class="text-sm font-semibold truncate">${esc(L.bhk ? `${L.bhk}BHK` : "Flat")} · ${esc(L.locality || "Area?")} <span class="font-normal text-slate-500">${esc(price)}</span></p>
-        <div class="mt-1 flex flex-wrap items-center gap-1.5">
-          <span class="text-xs text-slate-500">${sale ? "For sale" : "For rent"}</span>
-          ${freshnessChips(L)}
-        </div>
+    <li class="inv-slip${closed ? " closed" : ""}" data-listing="${esc(L.id)}">
+      ${closed ? `<span class="rubber" aria-hidden="true">${sale ? "SOLD" : "RENTED"}</span>` : ""}
+      <div class="flex items-start justify-between gap-2">
+        <p class="inv-title min-w-0">${esc(what)}</p>
+        <span class="id-tag flex-none">${esc(L.id)}</span>
       </div>
-      <button type="button" class="tap w-11 h-11 flex-none rounded-full hover:bg-slate-100 flex items-center justify-center"
-              data-action="share-card" data-id="${esc(L.id)}" aria-label="Share card image for ${esc(L.id)}" title="Share card">🖼️</button>
+      <p class="inv-price mt-1">${esc(price)} <span class="font-normal text-slate-500">· ${sale ? "For sale" : "For rent"}</span></p>
+      <div class="mt-2 flex flex-wrap items-center gap-1.5">${freshnessChips(L)}</div>
+      <div class="inv-actions">
+        ${status}
+        <button type="button" class="btn-outline" data-action="share-card" data-id="${esc(L.id)}" aria-label="Make a share card image for ${esc(what)}">${icon("image", "w-4 h-4")} Share card</button>
+      </div>
     </li>`;
 }
 
@@ -1951,21 +1920,19 @@ function listingTitle(L) {
 }
 
 function showUpdateCard(html) {
+  showTab("inventory");
   const card = $("#update-card");
   card.innerHTML = html;
   card.hidden = false;
-  if (window.matchMedia("(max-width: 1023px)").matches) card.scrollIntoView({ behavior: "smooth", block: "start" });
+  if (window.matchMedia("(max-width: 1023px)").matches) scrollToEl(card, "center");
 }
 
 function updateShell(inner) {
   return `
-    <article class="card p-5 sm:p-7">
+    <article class="rounded-2xl bg-bone p-4">
       <div class="flex items-center justify-between gap-2">
-        <p class="eyebrow">Inventory update</p>
-        <button type="button" class="tap -mr-2 rounded-full text-slate-500 hover:bg-slate-100 hover:text-ink flex items-center justify-center"
-                data-action="update-close" aria-label="Close the update">
-          <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-        </button>
+        <p class="eyebrow">What changed</p>
+        <button type="button" class="icon-btn -mr-2" data-action="update-close" aria-label="Close the update">${icon("close", "w-5 h-5")}</button>
       </div>
       ${inner}
     </article>`;
@@ -1983,7 +1950,7 @@ function showUpdateError(message, retry) {
       <p class="text-sm font-semibold">${esc(friendly(message))}</p>
       <div class="mt-3 flex flex-wrap gap-2">
         <button type="button" class="btn-outline" data-action="update-retry">${icon("retry", "w-4 h-4")} Retry</button>
-        <button type="button" class="btn-outline" data-action="update-close">Try a sample instead</button>
+        <button type="button" class="btn-outline" data-action="update-example">Try an example</button>
       </div>
     </div>`));
 }
@@ -2012,7 +1979,7 @@ function updateHTML(out) {
         <b>${esc(o.id)}</b> <span class="font-normal">${esc(o.title)}</span></button>`).join("")}</div>` : "";
   const say = out.say || {};
   return updateShell(`
-    <h2 class="font-display text-[1.8rem] leading-none mt-2">${esc(head)}</h2>
+    <h4 class="font-display text-[1.6rem] leading-none mt-1">${esc(head)}</h4>
     ${which}
     ${changes}
     <p class="mt-3 text-sm text-slate-700">${esc(say.en || "")}</p>
@@ -2037,6 +2004,9 @@ function runCommand(text, alt = null) {
     if (!res.ok) { showUpdateError(res.error, () => runCommand(text, alt)); return; }
     state.update = res.data;
     showUpdateCard(updateHTML(res.data));
+    const changedSomething = ["closed", "reopened"].includes(res.data.action)
+      || (res.data.action === "amended" && (res.data.changes || []).length);
+    if (changedSomething) toast(UPDATE_HEAD[res.data.action](res.data.listing, res.data).replace("✓ ", ""));
     if (["closed", "reopened", "amended"].includes(res.data.action)) loadLists();
   });
 }
@@ -2046,15 +2016,17 @@ async function commandByVoice(blob, name) {
   let heard = null;
   await guarded(async () => {
     showUpdateCard(updateSkeleton());
-    $("#mic-live").textContent = "Sarvam is listening…";
+    const box = $("#update-input");
+    box.value = "";
+    box.placeholder = "Sarvam is listening…";
     const form = new FormData();
     form.append("file", blob, name);
     const res = await api("/api/stt", { method: "POST", form, timeout: VOICE_UPLOAD_MS });
-    $("#mic-live").textContent = "";
+    box.placeholder = "Kondapur 2BHK rented out";
     if (!res.ok) { showUpdateError(res.error, () => commandByVoice(blob, name)); return; }
     const en = String((res.data && res.data.transcript_en) || "").trim();
-    if (!en) { showUpdateError(VOICE_ERRORS.empty, () => listen("main")); return; }
-    $("#text-input").value = en;
+    if (!en) { showUpdateError(VOICE_ERRORS.empty, () => listen("update")); return; }
+    box.value = en;
     heard = { en, original: String(res.data.transcript_original || "").trim() };
   });
   if (heard) runCommand(heard.en, heard.original);
@@ -2101,7 +2073,7 @@ function briefChips(s) {
   const chip = (text, cls) => `<span class="${CHIP} ${cls}">${esc(text)}</span>`;
   return [
     chip(`${s.active} active`, "border-ink bg-saffron text-ink"),
-    chip(`${s.new_today} new today`, "border-slate-200 text-slate-600"),
+    chip(`${s.new_today} new today`, "border-paper bg-paper text-ink"),
     s.stale ? chip(`${s.stale} stale — still free?`, "border-amber-300 bg-amber-100 text-amber-800") : "",
     s.closed ? chip(`${s.closed} closed`, "border-slate-300 bg-slate-100 text-slate-600") : "",
   ].join("");
@@ -2172,10 +2144,11 @@ const CLOSE_ICON = '<svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke=
 
 function inboxEmpty() {
   return `
-    <div class="rounded-2xl border-2 border-dashed border-ink/40 p-6 text-center">
-      ${CHIT_DRAWING.replace("w-40 h-28", "w-24 h-16")}
-      <p class="mt-2 text-sm font-medium">Listings from the group chat show up here, one card per flat.</p>
-      <button type="button" class="btn-outline mt-3" data-action="inbox-sample">Try a group chat (sample)</button>
+    <div class="guide">
+      <p class="eyebrow">No chat imported yet</p>
+      <p class="guide-say">Forty messages of “2BHK available, DM” become a handful of clean cards.</p>
+      <p class="mt-3 text-sm text-slate-600">One card per flat — reposts of the same flat merge into one, with “Seen 3×”. Client requirements are matched against your clients.</p>
+      <button type="button" class="btn-solid mt-5" data-action="inbox-sample">Try a sample group chat</button>
     </div>`;
 }
 
@@ -2191,12 +2164,12 @@ function inboxSkeleton() {
 
 function inboxError(message) {
   return `
-    <div class="rounded-2xl border-2 border-ink bg-paper p-4" role="alert">
-      <p class="font-display text-2xl leading-none uppercase">That chat didn't land</p>
-      <p class="mt-1 text-sm text-slate-600">${esc(message)}</p>
-      <div class="mt-3 flex flex-wrap gap-2">
+    <div class="guide" role="alert">
+      <p class="eyebrow">That chat didn't go through</p>
+      <p class="guide-say">${esc(message)}</p>
+      <div class="mt-5 flex flex-wrap gap-2">
         <button type="button" class="btn-solid" data-action="inbox-retry">${icon("retry", "w-4 h-4")} Retry</button>
-        <button type="button" class="btn-outline" data-action="inbox-sample">Try a group chat (sample)</button>
+        <button type="button" class="btn-outline" data-action="inbox-sample">Try a sample group chat</button>
       </div>
     </div>`;
 }
@@ -2242,23 +2215,23 @@ function inboxListingHTML(item) {
   const h = headline(item);
   const checks = (item.fields || []).filter((f) => f.status === "yellow" || f.status === "red").length;
   return `
-    <li class="rounded-2xl border-2 border-ink bg-paper p-4 flex flex-col min-w-0">
+    <li class="inv-slip flex flex-col" data-seen="${esc(item.seen_count || 1)}">
       <div class="flex flex-wrap items-center gap-1.5">
-        <span class="text-xs font-semibold text-slate-500">${esc(item.id || "")}</span>
         ${seenBadge(item)}
         ${checks ? `<span class="${CHIP} border-amber-300 bg-amber-100 text-amber-800">${checks} to check</span>` : ""}
+        <span class="id-tag ml-auto">${esc(item.id || "")}</span>
       </div>
       <div class="mt-2 flex items-start justify-between gap-2">
         <div class="min-w-0">
           <p class="eyebrow">${esc(h.pill)}</p>
-          <h4 class="font-display text-[1.5rem] leading-[1.05] uppercase break-words">${esc(h.title)}</h4>
+          <h4 class="inv-title break-words">${esc(h.title)}</h4>
         </div>
-        <p class="font-num text-xl leading-none flex-none text-right">${esc(h.big)}${h.small ? `<span class="block font-sans text-xs text-slate-500 mt-0.5">${esc(h.small)}</span>` : ""}</p>
+        <p class="inv-price flex-none text-right">${esc(h.big)}${h.small ? `<span class="block text-xs font-normal text-slate-500 mt-0.5">${esc(h.small)}</span>` : ""}</p>
       </div>
       ${inboxTopMatch(item)}
       <div class="mt-auto pt-3 grid grid-cols-2 gap-2">
-        <button type="button" class="btn-ink !px-3 text-sm" data-action="inbox-open" data-id="${esc(item.id)}" aria-label="Open ${esc(h.title)}">Open</button>
-        <button type="button" class="btn-outline !px-3 text-sm" data-action="share-card" data-id="${esc(item.id)}" aria-label="Share card image for ${esc(h.title)}">🖼️ Share card</button>
+        <button type="button" class="btn-ink !px-3 text-sm" data-action="inbox-open" data-id="${esc(item.id)}" aria-label="Open ${esc(h.title)} as a full listing">Open listing</button>
+        <button type="button" class="btn-outline !px-3 text-sm" data-action="share-card" data-id="${esc(item.id)}" aria-label="Share card image for ${esc(h.title)}">${icon("image", "w-4 h-4")} Share card</button>
       </div>
     </li>`;
 }
@@ -2277,13 +2250,13 @@ function inboxRequirementHTML(r, i) {
          data-toast="Opening WhatsApp" aria-label="Send ${esc(m.title)} on WhatsApp">${icon("chat", "w-5 h-5")}</a>
     </li>`).join("");
   return `
-    <li class="rounded-2xl border-2 border-ink bg-saffron/30 p-4 min-w-0">
+    <li class="rounded-2xl border border-saffron bg-saffron/15 p-4 min-w-0">
       <p class="eyebrow">${esc(h.pill)}</p>
-      <h4 class="font-display text-[1.5rem] leading-[1.05] uppercase break-words">${esc(h.title)}</h4>
+      <h4 class="inv-title break-words">${esc(h.title)}</h4>
       <p class="font-num text-xl leading-none mt-1">${esc(h.big)} <span class="font-sans text-xs text-slate-600">${esc(h.small)}</span></p>
       ${rows ? `<p class="eyebrow mt-3">${esc(plural(matches.length, "flat"))} fit</p><ul class="divide-y divide-ink/10">${rows}</ul>`
         : '<p class="mt-3 text-sm">No listing fits yet (score 50+).</p>'}
-      <button type="button" class="btn-outline w-full mt-3 text-sm" data-action="inbox-ask" data-index="${i}">Open in Ask your inventory</button>
+      <button type="button" class="btn-outline w-full mt-3 text-sm" data-action="inbox-ask" data-index="${i}">Open in Find for a client</button>
     </li>`;
 }
 
@@ -2292,15 +2265,16 @@ function inboxHTML(d) {
   const listings = (d.listings || []).map(inboxListingHTML).join("");
   const reqs = (d.requirements || []).map(inboxRequirementHTML).join("");
   return `
-    <div class="flex items-start justify-between gap-2">
-      <div class="flex flex-wrap gap-1.5" aria-label="Import summary">${inboxSummary(d.summary || {}, d.timings_ms)}</div>
-      <button type="button" class="tap -mr-2 -mt-2 rounded-full text-slate-500 hover:bg-slate-100 hover:text-ink flex items-center justify-center flex-none"
-              data-action="inbox-close" aria-label="Close the group inbox">${CLOSE_ICON}</button>
-    </div>
-    ${notes ? `<ul class="mt-2 space-y-0.5 text-xs text-slate-600 list-disc pl-4">${notes}</ul>` : ""}
-    ${listings ? `<p class="eyebrow mt-5">${esc(plural(d.listings.length, "unique listing"))} · saved to My listings</p>
-      <ul class="mt-2 grid gap-3 sm:grid-cols-2">${listings}</ul>` : ""}
-    ${reqs ? `<p class="eyebrow mt-5">Client requirements</p><ul class="mt-2 grid gap-3 sm:grid-cols-2">${reqs}</ul>` : ""}`;
+    <div class="guide">
+      <div class="flex items-start justify-between gap-2">
+        <div class="flex flex-wrap gap-1.5" aria-label="Import summary">${inboxSummary(d.summary || {}, d.timings_ms)}</div>
+        <button type="button" class="icon-btn -mr-2 -mt-2 flex-none" data-action="inbox-close" aria-label="Close the group inbox">${CLOSE_ICON}</button>
+      </div>
+      ${notes ? `<ul class="mt-2 space-y-0.5 text-xs text-slate-600 list-disc pl-4">${notes}</ul>` : ""}
+      ${listings ? `<p class="eyebrow mt-6">${esc(plural(d.listings.length, "unique listing"))} · saved to My inventory</p>
+        <ul class="mt-4 grid gap-4 sm:grid-cols-2">${listings}</ul>` : ""}
+      ${reqs ? `<p class="eyebrow mt-6">Client requirements</p><ul class="mt-3 grid gap-3 sm:grid-cols-2">${reqs}</ul>` : ""}
+    </div>`;
 }
 
 /** Run one import into the inbox card: skeleton -> cards, or an error with Retry. */
@@ -2317,6 +2291,9 @@ async function inboxRequest(request, retry) {
     if (!res.ok) { slot.innerHTML = inboxError(res.error); return; }
     state.inbox = res.data;
     slot.innerHTML = inboxHTML(res.data);
+    rendered(slot, { fresh: true, inbox: true });
+    const n = (res.data.listings || []).length;
+    if (n) toast(`${plural(n, "listing")} saved`, { tab: "inventory", label: "Saved to My inventory →" });
     loadLists();
   } finally {
     state.inboxBusy = false;
@@ -2324,7 +2301,8 @@ async function inboxRequest(request, retry) {
 }
 
 function runInboxSample() {
-  $("#group-inbox").scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
+  showTab("inbox");
+  if (window.matchMedia("(max-width: 1023px)").matches) scrollToEl($("#inbox-results"));
   return inboxRequest(() => api("/api/samples/group/run", { method: "POST", timeout: INBOX_TIMEOUT_MS }), runInboxSample);
 }
 
@@ -2353,9 +2331,8 @@ function openInboxListing(id) {
   state.epoch += 1;            // a request still in flight must not replace this card
   state.via = "group message";
   state.lastAction = null;
-  setMode("listing");
-  accept({ ok: true, data: item });
-  $("#result-card").scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
+  accept({ ok: true, data: item }, { announce: false });
+  scrollToEl($("#story"));
 }
 
 function openInboxRequirement(index) {
@@ -2383,16 +2360,15 @@ function syncInbox(result) {
 // A 1080×1080 PNG drawn on <canvas>. Only listing facts: never the owner name or a phone number.
 const CARD_PX = 1080;
 const CARD_FIELDS = ["area_sqft", "floor", "furnishing", "parking", "tenant", "facing", "available_from", "deposit"];
-const CARD_INK = "#1C1410";
-const CARD_CREAM = "#FFF3E3";
-const CARD_PAPER = "#FFF9F1";
-const CARD_TOMATO = "#FF4D2E";
-const CARD_SAFFRON = "#FFB627";
-const CARD_DISPLAY = '"Anton", Impact, "Arial Narrow Bold", sans-serif';
-const CARD_SANS = '"Space Grotesk", "Segoe UI", Roboto, Arial, sans-serif';
+const CARD_INK = "#16130F";
+const CARD_CREAM = "#F3EDE3";
+const CARD_PAPER = "#FFFDF8";
+const CARD_TOMATO = "#FF4A1C";
+const CARD_SAFFRON = "#FFB21E";
+const CARD_DISPLAY = '"Bricolage Grotesque", "Arial Black", Impact, sans-serif';
+const CARD_SANS = '"Geist", "Segoe UI", Roboto, Arial, sans-serif';
 const LOGO_PATHS = [
-  ["M6 4h15l7 7v11a3 3 0 0 1-3 3H14l-6 5v-5H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z", CARD_TOMATO],
-  ["M21 4v5a2 2 0 0 0 2 2h5z", CARD_SAFFRON],
+  ["M7 3h18v24l-3-2-3 2-3-2-3 2-3-2-3 2z", CARD_PAPER],   // the paper slip
 ];
 
 /** The listing behind a share-card button: open chit, group inbox, or My listings. */
@@ -2429,10 +2405,10 @@ function cardText(L) {
 /** Largest font size (down to `min`) at which the text fits the width. */
 function fitFont(ctx, text, maxWidth, size, family, min = 48) {
   let s = size;
-  ctx.font = `${s}px ${family}`;
+  ctx.font = `800 ${s}px ${family}`;
   while (s > min && ctx.measureText(text).width > maxWidth) {
     s -= 4;
-    ctx.font = `${s}px ${family}`;
+    ctx.font = `800 ${s}px ${family}`;
   }
   return s;
 }
@@ -2460,9 +2436,13 @@ function drawLogo(ctx, x, y, scale) {
     ctx.fill(p);
     ctx.stroke(p);
   }
-  ctx.lineWidth = 2.4;
+  ctx.lineWidth = 2;
   ctx.lineCap = "round";
-  ctx.stroke(new Path2D("M9 13h9M9 17h11"));
+  ctx.stroke(new Path2D("M11 10h10M11 14h10M11 18h6"));
+  ctx.fillStyle = CARD_TOMATO;
+  ctx.beginPath();
+  ctx.arc(22, 21, 4, 0, Math.PI * 2);
+  ctx.fill();
   ctx.restore();
 }
 
@@ -2495,7 +2475,7 @@ function drawChips(ctx, chips, left, top, maxRight) {
 /** Draw the card on a new canvas. */
 async function drawShareCard(L) {
   try {
-    await Promise.all([document.fonts.load(`200px ${CARD_DISPLAY}`), document.fonts.load(`700 32px ${CARD_SANS}`)]);
+    await Promise.all([document.fonts.load(`800 200px ${CARD_DISPLAY}`), document.fonts.load(`700 32px ${CARD_SANS}`)]);
   } catch (_) { /* fallback fonts are fine */ }
   const canvas = document.createElement("canvas");
   canvas.width = CARD_PX;
@@ -2560,10 +2540,10 @@ async function drawShareCard(L) {
   ctx.font = `700 36px ${CARD_SANS}`;
   ctx.fillStyle = CARD_CREAM;
   ctx.fillText("Listed by voice on Cheeti", left, 968);
-  ctx.font = `56px ${CARD_DISPLAY}`;
+  ctx.font = `800 56px ${CARD_DISPLAY}`;
   ctx.fillStyle = CARD_SAFFRON;
   ctx.textAlign = "right";
-  ctx.fillText("CHEETI", left + width, 974);
+  ctx.fillText("Cheeti", left + width, 974);
   ctx.textAlign = "left";
   return canvas;
 }
@@ -2610,24 +2590,217 @@ async function shareCard(id) {
   toast("Share card saved");
 }
 
+// ------------------------------------------------------------------ workspace tabs
+
+/** Show one workspace tab. Panels stay in the DOM (hidden), so every tab keeps its state. */
+function showTab(name, { focus = false, hash = true } = {}) {
+  const tab = TABS.includes(name) ? name : "new";
+  const changed = tab !== state.tab;
+  state.tab = tab;
+  TABS.forEach((t) => {
+    const button = $(`#tab-${t}`);
+    const panel = $(`#panel-${t}`);
+    const on = t === tab;
+    button.setAttribute("aria-selected", String(on));
+    button.tabIndex = on ? 0 : -1;
+    panel.hidden = !on;
+  });
+  if (focus) $(`#tab-${tab}`).focus();
+  if (hash && changed && location.hash !== `#${tab}`) {
+    try { history.replaceState(null, "", `#${tab}`); } catch (_) { /* file:// or sandbox */ }
+  }
+  syncBottomBar();
+  if (changed) document.dispatchEvent(new CustomEvent("cheeti:tab", { detail: { tab } }));
+}
+
+/** Open a tab from a link, button or toast, and bring it into view. */
+function gotoTab(name) {
+  showTab(name);
+  scrollToEl($("#app"));
+}
+
+/** Arrow keys / Home / End move between tabs (WAI-ARIA tabs pattern, automatic activation). */
+function onTabKey(event) {
+  const current = event.target.closest('[role="tab"]');
+  if (!current) return;
+  const i = TABS.indexOf(current.dataset.tab);
+  const moves = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: TABS.length - 1 };
+  if (!(event.key in moves)) return;
+  event.preventDefault();
+  showTab(TABS[(moves[event.key] + TABS.length) % TABS.length], { focus: true });
+}
+
+/** Deep links: #new #ask #inbox #inventory. */
+function tabFromHash() {
+  const name = location.hash.replace("#", "");
+  return TABS.includes(name) ? name : null;
+}
+
+// ------------------------------------------------------------------ 1 Speak → 2 Check → 3 Send
+
+/** Fields the broker still has to look at (yellow = ask, red = unknown area). */
+function pendingChecks(r) {
+  return (r && r.fields ? r.fields : []).filter((f) => f.status === "yellow" || f.status === "red").length;
+}
+
+/** Light up the current step. `activity` = "listening" | "working" while that is happening. */
+function updateSteps(activity) {
+  const r = state.result;
+  const drawn = Boolean($("#result-card [data-story]"));
+  const todo = drawn && r && r.kind === "listing" ? pendingChecks(r) : 0;
+  let now = 1;
+  if (!activity && drawn && r && r.kind === "listing") now = state.sent ? 4 : (todo ? 2 : 3);
+  const notes = {
+    1: activity === "listening" ? "Listening… tap to stop" : (activity === "working" ? "Reading it…" : "Mic, sample or type"),
+    2: now >= 2 ? (todo ? `${todo} thing${todo === 1 ? "" : "s"} to check` : "All good") : "Fix anything yellow",
+    3: now === 4 ? "Sent ✓" : (now === 3 ? "Ready — pick a client" : "WhatsApp in one tap"),
+  };
+  document.querySelectorAll("#steps [data-step]").forEach((li) => {
+    const n = Number(li.dataset.step);
+    li.classList.toggle("is-done", n < now);
+    li.classList.toggle("is-now", n === now);
+    if (n === now) li.setAttribute("aria-current", "step"); else li.removeAttribute("aria-current");
+    const note = li.querySelector("[data-step-note]");
+    if (note) note.textContent = notes[n];
+  });
+}
+
+/** Tapping a step jumps to its part of the New listing tab. */
+function gotoStep(n) {
+  showTab("new");
+  const target = { 1: "#input-card", 2: "#sec-listing", 3: "#sec-send" }[n];
+  const el = $(target) || $("#story");
+  scrollToEl(el, n === 1 ? "start" : "start");
+  if (n === 1 && window.matchMedia("(min-width: 1024px)").matches) scrollToEl($("#app"));
+}
+
+// ------------------------------------------------------------------ first-visit coach marks
+
+const COACH_STEPS = [
+  { title: "Speak here", text: "Tap the big mic and say the flat the way you'd tell another broker — Telugu-English or English. No mic? Tap a sample.", target: () => $("#mic-wrap") },
+  { title: "Check here", text: "Cheeti fills the listing. Green is heard, yellow needs you: say or type the fix. Grey means not said.", target: () => $("#story") },
+  { title: "Send here", text: "Clients who fit appear with reasons. One tap sends the WhatsApp — the phone number is never shared.", target: () => $("#sec-send") || $("#ghost-send") || $("#story") },
+];
+const coach = { index: -1, raf: 0 };
+
+function storageGet(key) {
+  try { return window.localStorage.getItem(key); } catch (_) { return null; }
+}
+
+function storageSet(key, value) {
+  try { window.localStorage.setItem(key, value); } catch (_) { /* private mode */ }
+}
+
+function startCoach() {
+  showTab("new");
+  coach.index = 0;
+  $("#coach").hidden = false;
+  showCoachStep();
+}
+
+function showCoachStep() {
+  const step = COACH_STEPS[coach.index];
+  if (!step) { endCoach(); return; }
+  $("#coach-count").textContent = `${coach.index + 1} of ${COACH_STEPS.length}`;
+  $("#coach-title").textContent = step.title;
+  $("#coach-text").textContent = step.text;
+  $("#coach-next").textContent = coach.index === COACH_STEPS.length - 1 ? "Got it" : "Next";
+  const el = step.target();
+  if (el) {
+    const r = el.getBoundingClientRect();
+    if (r.top < 70 || r.bottom > window.innerHeight - 80) el.scrollIntoView({ block: "center", behavior: "auto" });
+  }
+  placeCoach();
+  $("#coach-next").focus({ preventScroll: true });
+}
+
+/** Spotlight + card follow the target (on scroll/resize). Transform only: no layout shift. */
+function placeCoach() {
+  if (coach.index < 0) return;
+  const el = COACH_STEPS[coach.index].target();
+  const spot = $("#coach .coach-spot");
+  const card = $("#coach .coach-card");
+  if (!el) return;
+  const r = el.getBoundingClientRect();
+  const pad = 10;
+  const w = Math.min(r.width + pad * 2, window.innerWidth - 8);
+  const h = Math.min(r.height + pad * 2, window.innerHeight - 8);
+  spot.style.width = `${w}px`;
+  spot.style.height = `${h}px`;
+  spot.style.transform = `translate(${Math.max(4, r.left - pad)}px, ${Math.max(4, r.top - pad)}px)`;
+  const cw = card.offsetWidth;
+  const ch = card.offsetHeight;
+  const gap = pad + 14;
+  let left;
+  let top;
+  if (r.right + gap + cw < window.innerWidth - 16) {            // room on the right (desktop)
+    left = r.right + gap;
+    top = r.top + Math.min(r.height, 240) / 2 - ch / 2;
+  } else if (r.left - gap - cw > 16) {                          // room on the left
+    left = r.left - gap - cw;
+    top = r.top + Math.min(r.height, 240) / 2 - ch / 2;
+  } else {                                                      // phone: below, else above
+    left = Math.min(Math.max(16, r.left), window.innerWidth - cw - 16);
+    const below = r.bottom + gap;
+    top = below + ch < window.innerHeight - 16 ? below : r.top - gap - ch;
+  }
+  top = Math.min(Math.max(top, 72), window.innerHeight - ch - 16);
+  card.style.transform = `translate(${left}px, ${top}px)`;
+}
+
+function nextCoach() {
+  coach.index += 1;
+  if (coach.index >= COACH_STEPS.length) endCoach(); else showCoachStep();
+}
+
+function endCoach() {
+  coach.index = -1;
+  $("#coach").hidden = true;
+  storageSet(COACH_KEY, "done");
+  $("#help-btn").focus({ preventScroll: true });
+}
+
+/** First visit only: show the tips once the workspace is on screen. */
+function initCoach() {
+  const onMove = () => {
+    if (coach.index < 0 || coach.raf) return;
+    coach.raf = requestAnimationFrame(() => { coach.raf = 0; placeCoach(); });
+  };
+  window.addEventListener("scroll", onMove, { passive: true });
+  window.addEventListener("resize", onMove);
+  if (storageGet(COACH_KEY) || !("IntersectionObserver" in window)) return;
+  const io = new IntersectionObserver(([entry]) => {
+    if (!entry.isIntersecting) return;
+    io.disconnect();
+    if (coach.index < 0 && !storageGet(COACH_KEY) && state.tab === "new") setTimeout(startCoach, 400);
+  }, { threshold: 0.35 });
+  io.observe($("#panel-new"));
+}
+
 // ------------------------------------------------------------------ boot
 
+function sampleChip(s) {
+  const tag = s.language === "en" ? "EN" : "TE-EN";
+  const play = s.audio_url ? icon("speaker", "w-3.5 h-3.5 flex-none opacity-70") : "";
+  const label = s.title;
+  const title = s.audio_url ? `${s.title} · plays the recording` : s.title;
+  return `<button type="button" class="sample-chip" data-action="sample" data-id="${esc(s.id)}" title="${esc(title)}">
+            <span class="tag">${tag}</span><span>${esc(label)}</span>${play}
+          </button>`;
+}
+
+/** Listing samples under the big mic; the client-requirement sample in "Find for a client". */
 function renderSamples() {
   const box = $("#samples");
+  const askBox = $("#ask-samples");
   if (!state.samples.length) {
     box.innerHTML = '<p class="text-sm text-slate-500">Samples unavailable right now.</p>';
+    askBox.innerHTML = "";
     return;
   }
-  box.innerHTML = state.samples.map((s) => {
-    const parts = s.title.split(" · ");
-    const label = s.kind === "requirement" ? `Client: ${parts.slice(1).join(" · ") || s.title}` : (parts.slice(1).join(" · ") || s.title);
-    const tag = s.language === "en" ? "EN" : "TE-EN";
-    const play = s.audio_url ? icon("speaker", "w-3.5 h-3.5 flex-none opacity-70") : "";
-    const title = s.audio_url ? `${s.title} · plays the recording` : s.title;
-    return `<button type="button" class="sample-chip" data-action="sample" data-id="${esc(s.id)}" title="${esc(title)}">
-              <span class="tag">${tag}</span>${esc(label)}${play}
-            </button>`;
-  }).join("");
+  box.innerHTML = state.samples.filter((s) => s.kind !== "requirement").map(sampleChip).join("");
+  askBox.innerHTML = state.samples.filter((s) => s.kind === "requirement").map(sampleChip).join("")
+    || '<p class="text-sm text-slate-500">No client sample right now.</p>';
 }
 
 async function loadHealth() {
@@ -2653,14 +2826,26 @@ async function loadSamples() {
 }
 
 function onClick(event) {
+  const tabButton = event.target.closest('[role="tab"]');
+  if (tabButton) { showTab(tabButton.dataset.tab); return; }
   const el = event.target.closest("[data-action], [data-toast]");
   if (!el) return;
-  if (el.dataset.toast && !el.dataset.action) { toast(el.dataset.toast); return; }
   const action = el.dataset.action;
+  if (el.hasAttribute("data-sent") && el.closest("#matches-card")) { state.sent = true; updateSteps(); }
+  if (el.dataset.toast) toast(el.dataset.toast);
+  if (!action) return;
   if (action === "sample") runSample(el.dataset.id);
-  else if (action === "mode") setMode(el.dataset.mode);
-  else if (action === "mic") listen("main");
+  else if (action === "mic") { showTab("new"); listen("main"); }
   else if (action === "ask-mic") listen("ask");
+  else if (action === "update-mic") listen("update");
+  else if (action === "goto-tab") { event.preventDefault(); gotoTab(el.dataset.tab); }
+  else if (action === "goto-step") gotoStep(Number(el.dataset.step));
+  else if (action === "coach") startCoach();
+  else if (action === "coach-next") nextCoach();
+  else if (action === "coach-skip") endCoach();
+  else if (action === "focus-type") { scrollToEl($("#text-form"), "center"); $("#text-input").focus({ preventScroll: true }); }
+  else if (action === "inv-status") runCommand(`${el.dataset.id} ${el.dataset.cmd}`);
+  else if (action === "update-example") { $("#update-input").value = "Kondapur 2BHK rented out"; $("#update-input").focus(); }
   else if (action === "say-fix") listen("fix");
   else if (action === "hear") hear(state.result, "hear");
   else if (action === "ask-hear") hear(state.ask, "ask-hear");
@@ -2673,13 +2858,6 @@ function onClick(event) {
   else if (action === "cancel-edit") { state.editing = null; renderResult(state.result, { chitOnly: true }); }
   else if (action === "close-result" || action === "new-listing") {
     clearResults();
-    if (action === "new-listing") setMode("listing");
-  } else if (action === "close-matches") {
-    state.matchesHidden = true;
-    $("#matches-card").innerHTML = state.result ? hiddenMatches() : emptyMatches();
-  } else if (action === "show-matches") {
-    state.matchesHidden = false;
-    if (state.result) { $("#matches-card").innerHTML = matchesHTML(state.result); fillRings(); }
   } else if (action === "hero-mic") {
     heroMic();
   } else if (action === "hero-sample") {
@@ -2721,7 +2899,12 @@ function onSubmit(event) {
     event.preventDefault();
     const text = $("#text-input").value.trim();
     if (!text) { toast("Type what the broker said first"); return; }
-    runText(text, state.mode);
+    runText(text, "listing", "typed note");
+  } else if (form.id === "update-form") {
+    event.preventDefault();
+    const text = $("#update-input").value.trim();
+    if (!text) { toast("Type an update first, e.g. Kondapur 2BHK rented out"); return; }
+    runCommand(text);
   } else if (form.id === "ask-form") {
     event.preventDefault();
     const text = $("#ask-input").value.trim();
@@ -2753,6 +2936,8 @@ function onChange(event) {
 }
 
 function onKey(event) {
+  if (event.target.closest && event.target.closest('[role="tab"]')) onTabKey(event);
+  if (event.key === "Escape" && coach.index >= 0) { endCoach(); return; }
   if (event.key === "Escape" && state.editing) {
     state.editing = null;
     renderResult(state.result, { chitOnly: true });
@@ -2764,7 +2949,7 @@ function onKey(event) {
 
 function boot() {
   $("#result-card").innerHTML = emptyChit();
-  $("#matches-card").innerHTML = emptyMatches();
+  showTail(false);
   $("#ask-results").innerHTML = askEmpty();
   $("#inbox-results").innerHTML = inboxEmpty();
   document.addEventListener("click", onClick);
@@ -2775,12 +2960,14 @@ function boot() {
     if (document.hidden && session) stopListening(session);
     if (document.hidden && recording) stopRecording(recording);
   });
+  window.addEventListener("hashchange", () => { const t = tabFromHash(); if (t) gotoTab(t); });
   if ("speechSynthesis" in window) window.speechSynthesis.getVoices();
-  initReveals();
-  initMagnets();
-  initGlow();
-  initCursor();
+  const linked = tabFromHash();
+  showTab(linked || "new", { hash: false });
+  if (linked) requestAnimationFrame(() => $("#app").scrollIntoView({ block: "start" }));
+  updateSteps();
   initBottomBar();
+  initCoach();
   loadHealth();
   loadSamples();
   loadLists();
