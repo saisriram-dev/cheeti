@@ -56,7 +56,7 @@ const NUMBER_FIELDS = ["bhk", "area_sqft", "floor", ...MONEY_FIELDS];
 const LISTING_KEYS = ["deal", "property_type", "bhk", "locality", "area_sqft", "floor", "rent", "price",
   "deposit", "maintenance", "furnishing", "facing", "parking", "tenant", "available_from",
   "owner_name", "notes"];
-const AVATAR_COLOURS = ["#3730A3", "#6D28D9", "#0369A1", "#334155", "#A21CAF", "#1E1B4B", "#4F46E5", "#0E7490"];
+const AVATAR_COLOURS = ["#FF4D2E", "#FFB627", "#FF8A00", "#FFF3E3"];   // warm palette; initials are ink
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 const SVG = {
@@ -107,6 +107,10 @@ const state = {
   batch: null,              // several uploaded voice notes: one RESULT (or {error}) each
   batchIndex: 0,
   hearing: false,           // Sarvam read-back is loading
+  ask: null,                // last "Ask your inventory" RESULT (kind=requirement)
+  askEpoch: 0,              // bumps when the Ask card is cleared; late responses are ignored
+  askRetry: null,           // Retry for the Ask card
+  autoplay: false,          // play the sample's recording once its card is drawn
 };
 
 // ------------------------------------------------------------------ small helpers
@@ -224,7 +228,7 @@ async function api(path, { method = "GET", body, form, timeout = REQUEST_TIMEOUT
 function toast(message) {
   const box = $("#toasts");
   const el = document.createElement("div");
-  el.className = "toast pointer-events-auto rounded-xl bg-ink text-white text-sm font-medium px-4 py-2.5 shadow-lg";
+  el.className = "toast";
   el.textContent = message;
   box.appendChild(el);
   setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 250); }, 2200);
@@ -250,27 +254,28 @@ async function copyText(text) {
 // ------------------------------------------------------------------ empty / loading / error states
 
 const CHIT_DRAWING = `
-  <svg viewBox="0 0 160 110" class="w-40 h-28 mx-auto text-slate-300" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+  <svg viewBox="0 0 160 110" class="w-40 h-28 mx-auto text-slate-400" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
     <path d="M22 14h116v82a6 6 0 0 1-6 6H28a6 6 0 0 1-6-6z"/>
     <path d="M22 14c5 0 5 4 10 4s5-4 10-4 5 4 10 4 5-4 10-4 5 4 10 4 5-4 10-4 5 4 10 4 5-4 10-4 5 4 10 4 5-4 10-4 4 4 8 4"/>
-    <path d="M36 38h56M36 54h88M36 68h70M36 82h40"/><path d="M28 30v62" stroke="#A5B4FC"/>
+    <path d="M36 38h56M36 54h88M36 68h70M36 82h40"/><path d="M28 30v62" stroke="#FF4D2E" stroke-width="4"/>
   </svg>`;
 
 function emptyChit() {
   return `
-    <div class="card p-8 text-center">
+    <div class="card glow p-8 text-center">
       ${CHIT_DRAWING}
-      <p class="mt-3 text-slate-600">Speak a flat and it becomes a verified chit.</p>
-      <button type="button" class="btn-outline mt-4" data-action="sample" data-id="s1">Try a sample</button>
+      <p class="mt-4 font-display text-[2rem] leading-none">Nothing yet.</p>
+      <p class="mt-1 text-slate-600 font-medium">Say something, Anna. It becomes a verified chit.</p>
+      <button type="button" class="btn-solid mt-5" data-action="sample" data-id="s1">Try a sample</button>
     </div>`;
 }
 
-function emptyMatches(text = "Matching clients appear here.") {
+function emptyMatches(text = "Clients are waiting. Give them a flat.") {
   return `
-    <h2 class="font-display text-xl">Matches</h2>
+    <h2 class="font-display text-3xl leading-none">Matches</h2>
     <div class="py-8 text-center">
       ${CHIT_DRAWING.replace("w-40 h-28", "w-24 h-16")}
-      <p class="mt-2 text-sm text-slate-500">${esc(text)}</p>
+      <p class="mt-2 text-sm text-slate-600 font-medium">${esc(text)}</p>
       <button type="button" class="btn-outline mt-3" data-action="sample" data-id="s1">Try a sample</button>
     </div>`;
 }
@@ -288,13 +293,13 @@ function chitSkeleton() {
 
 function matchesSkeleton() {
   const row = '<div class="flex gap-3 items-center py-3"><div class="sk w-11 h-11 rounded-full"></div><div class="flex-1"><div class="sk h-4 w-1/2"></div><div class="sk h-3 w-3/4 mt-2"></div></div><div class="sk w-12 h-12 rounded-full"></div></div>';
-  return `<h2 class="font-display text-xl">Matches</h2>${row}${row}${row}`;
+  return `<h2 class="font-display text-3xl leading-none">Matches</h2>${row}${row}${row}`;
 }
 
 function errorCard(message) {
   return `
-    <div class="card p-6" role="alert">
-      <p class="font-display text-xl">That didn't work</p>
+    <div class="card glow p-6 sm:p-7" role="alert">
+      <p class="font-display text-3xl leading-none">Oops. That didn't land.</p>
       <p class="mt-1 text-slate-600">${esc(message)}</p>
       <div class="mt-4 flex flex-wrap gap-2">
         <button type="button" class="btn-solid" data-action="retry">${icon("retry", "w-4 h-4")} Retry</button>
@@ -380,10 +385,10 @@ function chipHTML(result, f, i, opts) {
     const options = (f.options || state.localities).map((name) => `<option value="${esc(name)}">${esc(name)}</option>`).join("");
     const q = splitQuestion(f.question);
     body = `
-      <p class="text-sm font-semibold text-[#991B1B]">${esc(q.en)}</p>
+      <p class="text-sm font-bold text-chilli">${esc(q.en)}</p>
       <p class="text-xs text-slate-600">${esc(q.te)}</p>
       ${editable ? `<label class="sr-only" for="loc-pick-${i}">Pick the area</label>
-        <select id="loc-pick-${i}" data-fix="${esc(f.name)}" class="mt-2 w-full h-11 rounded-lg border border-[#DC2626] bg-white px-2 text-sm">
+        <select id="loc-pick-${i}" data-fix="${esc(f.name)}" class="mt-2 w-full h-11 rounded-xl border-2 border-chilli bg-white px-2 text-sm">
           <option value="">Pick the area…</option>${options}</select>` : ""}`;
   } else if (f.status === "grey") {
     body = editable
@@ -421,8 +426,9 @@ function transcriptHTML(r) {
   const original = r.transcript_original || "";
   const english = r.transcript_en || "";
   const sameLine = original.trim() === english.trim();
+  const autoplay = state.autoplay && r.source === "sample" ? "data-autoplay" : "";
   const audio = r.audio_url
-    ? `<audio controls preload="none" src="${esc(r.audio_url)}" class="w-full mt-2 h-10" aria-label="Play the voice note"></audio>` : "";
+    ? `<audio controls preload="none" ${autoplay} src="${esc(r.audio_url)}" class="w-full mt-2 h-10" aria-label="Play the voice note"></audio>` : "";
   return `
     <div class="mt-5 rounded-xl bg-paper/80 border border-slate-100 p-3">
       <div class="flex items-center justify-between gap-2">
@@ -439,7 +445,7 @@ function timingHTML(t) {
   const chips = [["Speech", t.stt], ["Read", t.parse], ["Match", t.match], ["Total", t.total]];
   if (t.convert !== undefined) chips.unshift(["Audio", t.convert]);
   return `<div class="mt-3 flex flex-wrap gap-1.5" aria-label="Timings">
-    ${chips.map(([k, v]) => `<span class="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-600"><span class="text-slate-400">${k}</span> ${ms(v)}</span>`).join("")}
+    ${chips.map(([k, v]) => `<span class="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-600"><span class="text-slate-500">${k}</span> ${ms(v)}</span>`).join("")}
   </div>`;
 }
 
@@ -451,7 +457,7 @@ function headline(r) {
     const big = q.budget ? `₹${money(q.budget)}` : "Budget?";
     const small = q.budget ? (q.deal === "sale" ? "budget" : "/month budget") : "";
     const who = q.name ? `Client · ${display("name", q.name)}` : "Client requirement";
-    return { title: `${bhk} · ${where}`, pill: who, big, small };
+    return { title: `${bhk} · ${where}`, pill: who, big, small, amount: q.budget };
   }
   const L = r.listing;
   const type = (L.property_type || "flat") === "flat" ? "Flat" : choiceLabel("property_type", L.property_type);
@@ -459,7 +465,13 @@ function headline(r) {
   const sale = L.deal === "sale";
   const amount = sale ? L.price : L.rent;
   const big = amount ? (sale ? `₹${money(amount)}` : `₹${inr(amount)}`) : (sale ? "Price?" : "Rent?");
-  return { title, pill: sale ? "For sale" : "For rent", big, small: !sale && amount ? "/month" : "" };
+  return { title, pill: sale ? "For sale" : "For rent", big, small: !sale && amount ? "/month" : "", amount };
+}
+
+/** data-count attribute for the big number (count-up), only for plain rupee amounts. */
+function countAttr(h) {
+  const n = Number(h.amount);
+  return n > 0 && n < 1e6 && h.big === `₹${inr(n)}` ? `data-count="${n}"` : "";
 }
 
 function chitHTML(r, opts) {
@@ -472,17 +484,17 @@ function chitHTML(r, opts) {
   const fixBox = isListing ? `
     <form id="fix-text-form" class="mt-3 flex gap-2">
       <label for="fix-text" class="sr-only">Type a fix</label>
-      <input id="fix-text" type="text" class="flex-1 min-w-0 h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30"
+      <input id="fix-text" type="text" class="field flex-1 min-w-0 h-12 !py-0 !rounded-full !text-sm"
              placeholder="Type a fix, e.g. rent 27 thousand">
       <button type="submit" class="btn-outline">Fix</button>
     </form>` : "";
-  const idTag = r.id ? `<span class="text-xs text-slate-400 font-medium">${esc(r.id)}</span>` : "";
+  const idTag = r.id ? `<span class="text-xs text-slate-500 font-medium">${esc(r.id)}</span>` : "";
   const newLabel = isListing ? "New listing" : "New search";
   return `
-    <article class="chit" aria-label="${esc(h.title)}">
+    <article class="chit glow" aria-label="${esc(h.title)}">
       <div class="flex items-center justify-between gap-2 -mt-1">
         <div class="flex items-center gap-2 min-w-0">
-          <span class="rounded-full bg-ink text-white text-[11px] font-semibold uppercase tracking-wider px-2.5 py-1">${esc(h.pill)}</span>
+          <span class="rounded-full bg-ink text-cream text-[11px] font-bold uppercase tracking-wider px-3 py-1">${esc(h.pill)}</span>
           ${idTag}
         </div>
         <button type="button" class="tap -mr-2 rounded-full text-slate-500 hover:bg-slate-100 hover:text-ink flex items-center justify-center"
@@ -492,10 +504,10 @@ function chitHTML(r, opts) {
       </div>
       <div class="flex items-start justify-between gap-3 mt-1">
         <div class="min-w-0">
-          <h2 class="font-display text-2xl sm:text-[1.7rem] leading-tight break-words">${esc(h.title)}</h2>
+          <h2 class="font-display text-[2rem] sm:text-[2.4rem] leading-[1.02] break-words">${esc(h.title)}</h2>
         </div>
         <div class="text-right flex-none">
-          <p class="font-display text-[1.9rem] sm:text-4xl leading-none">${esc(h.big)}</p>
+          <p class="font-num text-[1.9rem] sm:text-4xl leading-none" ${opts.fresh ? countAttr(h) : ""}>${esc(h.big)}</p>
           ${h.small ? `<p class="text-xs text-slate-500 mt-1">${esc(h.small)}</p>` : ""}
         </div>
       </div>
@@ -541,24 +553,20 @@ function clearChitAlert() {
 
 // ------------------------------------------------------------------ matches
 
-function scoreRing(score, best) {
-  const r = 20;
-  const c = 2 * Math.PI * r;
-  const offset = c * (1 - Math.max(0, Math.min(100, score)) / 100);
-  const colour = best ? "#F59E0B" : "#3730A3";
+/** Big score number + a chunky bar that fills to the score (see fillRings). */
+function scoreBar(score) {
+  const share = Math.max(0, Math.min(100, Number(score) || 0)) / 100;
   return `
-    <svg viewBox="0 0 48 48" class="w-12 h-12 flex-none" role="img" aria-label="Match score ${score} out of 100">
-      <circle cx="24" cy="24" r="${r}" fill="none" stroke="#E0E7FF" stroke-width="4"/>
-      <circle class="ring-fill" cx="24" cy="24" r="${r}" fill="none" stroke="${colour}" stroke-width="4" stroke-linecap="round"
-              stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}" transform="rotate(-90 24 24)"/>
-      <text x="24" y="28" text-anchor="middle" font-size="13" font-weight="700" fill="#1E1B4B" font-family="Inter, sans-serif">${score}</text>
-    </svg>`;
+    <div class="flex-none w-20 text-right" role="img" aria-label="Match score ${score} out of 100">
+      <p class="font-num text-[2rem] leading-none" aria-hidden="true">${score}</p>
+      <div class="score mt-1" aria-hidden="true"><i class="score-fill" data-to="${share.toFixed(2)}"></i></div>
+    </div>`;
 }
 
 function reasonHTML(reason) {
   const mark = reason.charAt(0);
   const text = reason.slice(1).trim();
-  const style = { "✓": "text-brand", "~": "text-slate-500", "✗": "text-ink", "?": "text-slate-400" }[mark] || "text-slate-500";
+  const style = { "✓": "text-ink", "~": "text-slate-500", "✗": "text-chilli", "?": "text-slate-500" }[mark] || "text-slate-500";
   return `<li class="flex gap-1.5"><span class="${style} font-bold w-3 flex-none" aria-hidden="true">${esc(mark)}</span><span>${esc(text)}</span></li>`;
 }
 
@@ -568,17 +576,17 @@ function matchRow(r, m, i) {
   const name = isListing ? m.name : m.title;
   const label = isListing ? display("name", m.name) : m.title;
   const avatar = isListing ? initials(m.name) : esc(m.listing_id);
-  const sample = isListing && /\(sample\)/i.test(m.name) ? '<span class="text-xs text-slate-400"> (sample)</span>' : "";
+  const sample = isListing && /\(sample\)/i.test(m.name) ? '<span class="text-xs text-slate-500"> (sample)</span>' : "";
   return `
-    <li class="relative rounded-xl border ${best ? "border-saffron/60" : "border-slate-200"} bg-white p-3.5 ink" style="--d:${120 + i * 80}ms">
+    <li class="match ${best ? "best" : ""} ink" style="--d:${120 + i * 80}ms">
       ${best ? '<span class="ribbon">Best match</span>' : ""}
       <div class="flex items-center gap-3">
-        <span class="w-11 h-11 rounded-full flex items-center justify-center text-white text-xs font-bold flex-none" style="background:${colourFor(name)}" aria-hidden="true">${avatar}</span>
+        <span class="avatar w-11 h-11 rounded-full flex items-center justify-center text-xs font-bold flex-none" style="background:${colourFor(name)}" aria-hidden="true">${avatar}</span>
         <div class="min-w-0 flex-1">
-          <p class="font-semibold leading-tight truncate">${esc(label)}${sample}</p>
+          <p class="font-bold leading-tight truncate">${esc(label)}${sample}</p>
           ${isListing ? "" : `<p class="text-xs text-slate-500">${esc(m.listing_id)}</p>`}
         </div>
-        ${scoreRing(m.score, best)}
+        ${scoreBar(m.score)}
       </div>
       <ul class="mt-2.5 space-y-1 text-sm text-slate-700">${(m.reasons || []).map(reasonHTML).join("")}</ul>
       <a href="${esc(m.whatsapp_url)}" target="_blank" rel="noopener" class="btn-outline w-full mt-3" data-toast="Opening WhatsApp">
@@ -615,7 +623,7 @@ function matchesHTML(r) {
   return `
     <div class="flex items-center justify-between gap-2 -mt-1">
       <div class="min-w-0">
-        <h2 class="font-display text-xl">Matches</h2>
+        <h2 class="font-display text-3xl leading-none">Matches</h2>
         <p class="text-xs text-slate-500">${esc(sub)}</p>
       </div>
       <button type="button" class="tap -mr-2 rounded-full text-slate-500 hover:bg-slate-100 hover:text-ink flex items-center justify-center"
@@ -629,11 +637,175 @@ function matchesHTML(r) {
 
 function hiddenMatches() {
   return `
-    <h2 class="font-display text-xl">Matches</h2>
+    <h2 class="font-display text-3xl leading-none">Matches</h2>
     <div class="py-6 text-center">
       <p class="text-sm text-slate-500">Matches closed. Your listing is still saved.</p>
       <button type="button" class="btn-outline mt-3" data-action="show-matches">Show matches again</button>
     </div>`;
+}
+
+// ------------------------------------------------------------------ ask your inventory (client requirement -> listings)
+
+/** The saved client-requirement sample (s5). */
+function askSampleId() {
+  const hit = state.samples.find((s) => s.kind === "requirement");
+  return hit ? hit.id : "s5";
+}
+
+function askEmpty() {
+  return `
+    <div class="mt-5 rounded-2xl border-2 border-dashed border-ink/40 p-5 text-center">
+      ${CHIT_DRAWING.replace("w-40 h-28", "w-20 h-14").replace("text-slate-400", "text-ink/40")}
+      <p class="mt-2 text-sm font-medium">Matching flats from your listings show up here.</p>
+      <button type="button" class="btn-outline mt-3" data-action="sample" data-id="${esc(askSampleId())}">Try a sample</button>
+    </div>`;
+}
+
+function askSkeleton() {
+  const row = `
+    <div class="rounded-2xl border-2 border-ink/20 bg-paper p-3">
+      <div class="flex gap-3 items-center"><div class="sk w-11 h-11 rounded-full"></div>
+        <div class="flex-1"><div class="sk h-4 w-2/3"></div><div class="sk h-3 w-1/2 mt-2"></div></div>
+        <div class="sk w-14 h-8"></div></div>
+      <div class="sk h-11 w-full mt-3"></div>
+    </div>`;
+  return `
+    <div class="mt-5 space-y-3" aria-busy="true" aria-label="Searching your listings">
+      <div class="sk h-7 w-3/4"></div><div class="sk h-4 w-1/2"></div>${row}${row}
+    </div>`;
+}
+
+function askError(message) {
+  return `
+    <div class="mt-5 rounded-2xl border-2 border-ink bg-paper p-4" role="alert">
+      <p class="font-display text-2xl leading-none uppercase">That search didn't land</p>
+      <p class="mt-1 text-sm text-slate-600">${esc(message)}</p>
+      <div class="mt-3 flex flex-wrap gap-2">
+        <button type="button" class="btn-solid" data-action="ask-retry">${icon("retry", "w-4 h-4")} Retry</button>
+        <button type="button" class="btn-outline" data-action="sample" data-id="${esc(askSampleId())}">Try a sample</button>
+      </div>
+    </div>`;
+}
+
+/** What the client asked for: neutral pills for heard fields, questions for missing ones. */
+function askNeedsHTML(r) {
+  const fields = r.fields || [];
+  const pills = fields
+    .filter((f) => f.status === "green" && !["deal", "name", "bhk", "localities", "budget"].includes(f.name))
+    .map((f) => `<span class="inline-flex items-center gap-1 rounded-full border-2 border-ink bg-paper px-2.5 py-1 text-xs font-semibold">${icon(FIELD_ICON[f.name] || "note", "w-3.5 h-3.5")}${esc(display(f.name, f.value))}</span>`)
+    .join("");
+  const asks = fields.filter((f) => f.status === "yellow" || f.status === "red").map((f) => {
+    const q = splitQuestion(f.question);
+    return `<div class="chip st-${f.status} col-span-2"><p class="text-sm font-semibold">${esc(q.te || q.en)}</p>${q.te ? `<p class="text-xs text-slate-600">${esc(q.en)}</p>` : ""}</div>`;
+  }).join("");
+  return `${pills ? `<div class="mt-3 flex flex-wrap gap-1.5">${pills}</div>` : ""}
+    ${asks ? `<div class="mt-3 grid gap-2">${asks}</div>` : ""}`;
+}
+
+function askHTML(r) {
+  const h = headline(r);
+  const matches = r.matches || [];
+  const rows = matches.map((m, i) => matchRow(r, m, i)).join("");
+  const s = r.share || {};
+  const count = matches.length ? `${matches.length} flat${matches.length === 1 ? "" : "s"} fit` : "No flat fits yet";
+  const none = `
+    <div class="mt-3 rounded-2xl border-2 border-dashed border-ink/40 p-4 text-center">
+      <p class="text-sm font-medium">No listing scores 50+ for this client yet.</p>
+      <p class="text-xs text-slate-600 mt-0.5">Post the requirement to your broker group instead.</p>
+    </div>`;
+  return `
+    <article class="mt-5" aria-label="Matches for ${esc(h.title)}">
+      <div class="flex items-start justify-between gap-2">
+        <div class="min-w-0">
+          <p class="eyebrow">${esc(h.pill)}</p>
+          <h3 class="font-display text-[1.7rem] leading-none uppercase mt-1 break-words">${esc(h.title)}</h3>
+          <p class="font-num text-2xl leading-none mt-1.5">${esc(h.big)} <span class="font-sans text-xs text-slate-600">${esc(h.small)}</span></p>
+        </div>
+        <button type="button" class="tap -mr-2 rounded-full hover:bg-ink/10 flex items-center justify-center flex-none"
+                data-action="ask-close" aria-label="Close this search">
+          <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      ${askNeedsHTML(r)}
+      <div class="mt-4 rounded-2xl bg-ink text-cream p-3.5">
+        <p class="text-[11px] font-bold uppercase tracking-wider text-cream/70">Spoken summary</p>
+        <p class="mt-1 text-sm leading-relaxed">“${esc(r.readback ? r.readback.te : "")}”</p>
+        <button type="button" class="btn-solid mt-3 w-full" data-action="ask-hear" aria-label="Hear the summary of matches">${icon("speaker", "w-4 h-4")} <span>Hear it</span></button>
+      </div>
+      <p class="eyebrow mt-5">${esc(count)}</p>
+      ${rows ? `<ul class="mt-4 space-y-4">${rows}</ul>` : none}
+      <div class="mt-4 grid gap-2">
+        ${s.group_whatsapp_url ? `<a href="${esc(s.group_whatsapp_url)}" target="_blank" rel="noopener" class="btn-outline" data-toast="Opening WhatsApp">${icon("group", "w-4 h-4")} Post to broker group</a>` : ""}
+        ${s.text ? `<button type="button" class="btn-outline" data-action="ask-copy">${icon("copy", "w-4 h-4")} Copy requirement</button>` : ""}
+      </div>
+      ${transcriptHTML(r)}
+      ${timingHTML(r.timings_ms || {})}
+    </article>`;
+}
+
+/** Bring the Ask card into view (results land there, wherever the request started). */
+function scrollToAsk() {
+  const card = $("#ask-card");
+  const top = card.getBoundingClientRect().top;
+  if (top < 0 || top > window.innerHeight * 0.5) {
+    card.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
+  }
+}
+
+function acceptAsk(res) {
+  const slot = $("#ask-results");
+  if (!res.ok) { state.autoplay = false; slot.innerHTML = askError(res.error); return false; }
+  state.ask = res.data;
+  slot.innerHTML = askHTML(res.data);
+  fillRings();
+  playPending();
+  return true;
+}
+
+/** Run one requirement request into the Ask card: skeleton -> matches, or an error with Retry. */
+function askRequest(request, retry) {
+  state.askRetry = retry;
+  return guarded(async () => {
+    const epoch = state.askEpoch;
+    $("#ask-results").innerHTML = askSkeleton();
+    scrollToAsk();
+    const res = await request();
+    if (epoch === state.askEpoch) acceptAsk(res);
+  });
+}
+
+function clearAsk() {
+  if (recording && recording.target === "ask") finishRecording(recording, null, { silent: true });
+  if (session && session.target === "ask") endSession(session, { silent: true });
+  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  stopPlayer();
+  state.askEpoch += 1;
+  state.ask = null;
+  state.askRetry = null;
+  $("#ask-input").value = "";
+  $("#ask-results").innerHTML = askEmpty();
+}
+
+// ------------------------------------------------------------------ sample recordings
+
+/** Pause every <audio> on the page except one (so recordings and read-backs never overlap). */
+function pauseAudio(except = null) {
+  document.querySelectorAll("audio").forEach((a) => { if (a !== except) { try { a.pause(); } catch (_) { /* gone */ } } });
+}
+
+/** A sample was tapped: play its recording once the card is drawn (if the browser allows). */
+function playPending() {
+  if (!state.autoplay) return;
+  state.autoplay = false;
+  const el = document.querySelector("audio[data-autoplay]");
+  if (!el) return;
+  el.removeAttribute("data-autoplay");
+  pauseAudio(el);
+  stopPlayer();
+  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  el.preload = "auto";
+  const played = el.play();
+  if (played && played.catch) played.catch((err) => console.info("[cheeti] sample audio needs a tap:", err && err.name));
 }
 
 // ------------------------------------------------------------------ render a RESULT
@@ -662,17 +834,189 @@ function learnLocalities(r) {
 
 function renderResult(r, opts = {}) {
   learnLocalities(r);
-  if (!opts.keepChit) $("#result-card").innerHTML = chitHTML(r, opts);
-  if (!opts.chitOnly) $("#matches-card").innerHTML = state.matchesHidden ? hiddenMatches() : matchesHTML(r);
-  const focusMe = $("[data-autofocus]");
-  if (focusMe) {
-    const input = focusMe.parentElement.querySelector("input, select");
-    if (input) input.focus();
+  const paint = () => {
+    if (!opts.keepChit) $("#result-card").innerHTML = chitHTML(r, opts);
+    if (!opts.chitOnly) $("#matches-card").innerHTML = state.matchesHidden ? hiddenMatches() : matchesHTML(r);
+    const focusMe = $("[data-autofocus]");
+    if (focusMe) {
+      const input = focusMe.parentElement.querySelector("input, select");
+      if (input) input.focus();
+    }
+    if (opts.changed) {
+      setTimeout(() => document.querySelectorAll(".old").forEach((el) => { el.style.opacity = "0"; }), 1500);
+      setTimeout(() => document.querySelectorAll(".old").forEach((el) => el.remove()), 1800);
+    }
+    if (opts.fresh) countUp($("#result-card"));
+    fillRings();
+    playPending();
+  };
+  // A brand-new chit cross-fades in (View Transitions) where the browser supports it.
+  if (opts.fresh && document.startViewTransition && !reducedMotion()) {
+    try { document.startViewTransition(paint); return; } catch (_) { /* fall through */ }
   }
-  if (opts.changed) {
-    setTimeout(() => document.querySelectorAll(".old").forEach((el) => { el.style.opacity = "0"; }), 1500);
-    setTimeout(() => document.querySelectorAll(".old").forEach((el) => el.remove()), 1800);
+  paint();
+}
+
+// ------------------------------------------------------------------ motion helpers
+
+function reducedMotion() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function finePointer() {
+  return window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+}
+
+/** Rent / price / budget counts up to its value (width fixed first: no layout shift). */
+function countUp(root) {
+  if (!root || reducedMotion()) return;
+  root.querySelectorAll("[data-count]").forEach((el) => {
+    const target = Number(el.dataset.count);
+    const final = el.textContent;
+    el.removeAttribute("data-count");
+    if (!(target > 0)) return;
+    el.style.minWidth = `${Math.ceil(el.getBoundingClientRect().width)}px`;
+    const start = performance.now();
+    const step = (now) => {
+      if (!el.isConnected) return;
+      const t = Math.min(1, (now - start) / 700);
+      const eased = 1 - (1 - t) ** 3;
+      el.textContent = t < 1 ? `₹${inr(target * eased)}` : final;
+      if (t < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
+}
+
+/** Score bars (and any older rings) start empty and fill to their score. */
+function fillRings() {
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    document.querySelectorAll(".score-fill[data-to]").forEach((bar, i) => {
+      bar.style.transitionDelay = `${180 + i * 110}ms`;
+      bar.style.transform = `scaleX(${bar.dataset.to})`;
+      bar.removeAttribute("data-to");
+    });
+    document.querySelectorAll(".ring-fill[data-to]").forEach((ring, i) => {
+      ring.style.transitionDelay = `${120 + i * 90}ms`;
+      ring.style.strokeDashoffset = ring.dataset.to;
+      ring.removeAttribute("data-to");
+    });
+  }));
+}
+
+/** Desktop + motion on: a small tomato dot follows the pointer and grows over anything clickable. */
+function initCursor() {
+  if (!finePointer() || reducedMotion()) return;
+  const dot = document.createElement("div");
+  dot.id = "cursor";
+  dot.setAttribute("aria-hidden", "true");
+  document.body.appendChild(dot);
+  document.documentElement.classList.add("has-cursor");
+  const CLICKABLE = "a, button, summary, label, select, [data-action], [role='button']";
+  let raf = 0;
+  let last = null;
+  document.addEventListener("pointermove", (e) => {
+    if (e.pointerType && e.pointerType !== "mouse") return;
+    last = e;
+    if (raf) return;
+    raf = requestAnimationFrame(() => {
+      raf = 0;
+      dot.style.setProperty("--cx", `${last.clientX}px`);
+      dot.style.setProperty("--cy", `${last.clientY}px`);
+      dot.classList.add("on");
+      const over = last.target instanceof Element ? last.target.closest(CLICKABLE) : null;
+      dot.classList.toggle("grow", Boolean(over));
+    });
+  }, { passive: true });
+  document.documentElement.addEventListener("pointerleave", () => dot.classList.remove("on"));
+  window.addEventListener("blur", () => dot.classList.remove("on"));
+}
+
+/** Fade + 12px rise once per element as it scrolls into view. */
+function initReveals() {
+  const items = document.querySelectorAll("[data-reveal]");
+  if (reducedMotion() || !("IntersectionObserver" in window)) {
+    items.forEach((el) => el.classList.add("revealed"));
+    return;
   }
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (!entry.isIntersecting) return;
+      entry.target.classList.add("revealed");
+      io.unobserve(entry.target);
+    });
+  }, { threshold: 0.08, rootMargin: "0px 0px -40px 0px" });
+  items.forEach((el) => io.observe(el));
+}
+
+/** Desktop: mic buttons lean a few px towards the cursor. */
+function initMagnets() {
+  if (!finePointer() || reducedMotion()) return;
+  document.querySelectorAll("[data-magnet]").forEach((zone) => {
+    const btn = zone.querySelector("[data-magnet-target]");
+    if (!btn) return;
+    const move = { x: 0, y: 0 };
+    zone.addEventListener("pointermove", (e) => {
+      const r = btn.getBoundingClientRect();
+      const cx = r.left + r.width / 2 - move.x;
+      const cy = r.top + r.height / 2 - move.y;
+      move.x = Math.max(-10, Math.min(10, (e.clientX - cx) * 0.18));
+      move.y = Math.max(-10, Math.min(10, (e.clientY - cy) * 0.18));
+      btn.style.setProperty("--mx", `${move.x.toFixed(1)}px`);
+      btn.style.setProperty("--my", `${move.y.toFixed(1)}px`);
+    });
+    zone.addEventListener("pointerleave", () => {
+      move.x = 0; move.y = 0;
+      btn.style.setProperty("--mx", "0px");
+      btn.style.setProperty("--my", "0px");
+    });
+  });
+}
+
+/** Desktop: a soft highlight follows the cursor across cards (.glow). */
+function initGlow() {
+  if (!finePointer() || reducedMotion()) return;
+  let last = null;
+  let pending = null;
+  let raf = 0;
+  document.addEventListener("pointermove", (e) => {
+    pending = e;
+    if (raf) return;
+    raf = requestAnimationFrame(() => {
+      raf = 0;
+      const card = pending.target instanceof Element ? pending.target.closest(".glow") : null;
+      if (last && last !== card) last.style.setProperty("--gy", "-999px");
+      last = card;
+      if (!card) return;
+      const r = card.getBoundingClientRect();
+      card.style.setProperty("--gx", `${(pending.clientX - r.left).toFixed(0)}px`);
+      card.style.setProperty("--gy", `${(pending.clientY - r.top).toFixed(0)}px`);
+    });
+  }, { passive: true });
+}
+
+/** Phone: the frosted mic bar appears once the hero is scrolled past. */
+function initBottomBar() {
+  const bar = $("#bottom-bar");
+  const hero = $("#top");
+  if (!bar) return;
+  if (!hero || !("IntersectionObserver" in window)) { bar.classList.remove("away"); return; }
+  new IntersectionObserver(([entry]) => {
+    bar.classList.toggle("away", entry.isIntersecting && !session && !recording);
+  }, { threshold: 0.3 }).observe(hero);
+}
+
+/** Hero mic: scroll to the app and start listening (same tap, so the browser allows the mic). */
+function heroMic() {
+  $("#input-card").scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
+  listen("main");
+}
+
+/** Hero "Try a sample": scroll to the app and run the first sample. */
+function heroSample() {
+  $("#app").scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
+  const first = state.samples.find((s) => s.kind !== "requirement") || state.samples[0];
+  runSample(first ? first.id : "s1");
 }
 
 // ------------------------------------------------------------------ several voice notes
@@ -681,7 +1025,7 @@ function batchItemHTML(item, i) {
   if (item.error) {
     return `
       <li class="rounded-xl border border-slate-200 bg-paper p-3" role="alert">
-        <p class="text-xs text-slate-400 truncate">${esc(item.filename || `Voice note ${i + 1}`)}</p>
+        <p class="text-xs text-slate-500 truncate">${esc(item.filename || `Voice note ${i + 1}`)}</p>
         <p class="text-sm font-semibold mt-0.5">That note didn't work</p>
         <p class="text-xs text-slate-600 mt-0.5">${esc(item.error)}</p>
         <button type="button" class="btn-outline mt-2" data-action="sample" data-id="s1">Try a sample</button>
@@ -694,9 +1038,9 @@ function batchItemHTML(item, i) {
     <li>
       <button type="button" data-action="open-note" data-index="${i}" aria-pressed="${active}"
               class="w-full min-h-[44px] text-left rounded-xl border ${active ? "border-brand ring-2 ring-brand/20" : "border-slate-200"} bg-white p-3 hover:border-brand">
-        <span class="block text-xs text-slate-400 truncate">${esc(item.id || "")}${item.filename ? ` · ${esc(item.filename)}` : ""}</span>
+        <span class="block text-xs text-slate-500 truncate">${esc(item.id || "")}${item.filename ? ` · ${esc(item.filename)}` : ""}</span>
         <span class="block font-semibold truncate">${esc(h.title)}</span>
-        <span class="block text-sm text-slate-600">${esc(h.big)}${esc(h.small)}${checks ? ` · <span class="text-[#92400E]">${checks} to check</span>` : ""}</span>
+        <span class="block text-sm text-slate-600">${esc(h.big)}${esc(h.small)}${checks ? ` · <span class="font-bold text-ink">${checks} to check</span>` : ""}</span>
       </button>
     </li>`;
 }
@@ -756,8 +1100,14 @@ function syncBatch(result) {
 /** Show a new or updated RESULT. */
 function accept(response, { fresh = true, prev = null, savedToast = null, keepBatch = false } = {}) {
   if (!response.ok) {
+    state.autoplay = false;
     showError(response.error);
     return false;
+  }
+  if (response.data && response.data.kind === "requirement") {
+    // Safety net: client requirements always belong in the Ask card, never the chit.
+    restoreMain();
+    return acceptAsk(response);
   }
   state.editing = null;
   if (fresh && !keepBatch) clearBatch();
@@ -791,20 +1141,45 @@ function stale(epoch) {
   return epoch !== state.epoch;
 }
 
+/** Put the chit and matches back as they were (after a skeleton that turned out not to be needed). */
+function restoreMain() {
+  if (state.result) {
+    renderResult(state.result);
+  } else {
+    $("#result-card").innerHTML = emptyChit();
+    $("#matches-card").innerHTML = emptyMatches();
+  }
+}
+
+/** Sample button: run its saved transcript; its recording plays (if the file exists). */
 function runSample(id) {
   const sample = state.samples.find((s) => s.id === id);
+  const path = `/api/samples/${encodeURIComponent(id)}/run`;
+  if (sample && sample.kind === "requirement") {
+    return askRequest(async () => {
+      const res = await api(path, { method: "POST" });
+      state.autoplay = res.ok;
+      return res;
+    }, () => runSample(id));
+  }
   state.lastAction = () => runSample(id);
   return guarded(async () => {
     const epoch = state.epoch;
     state.via = "voice note";
-    if (sample) setMode(sample.kind === "requirement" ? "requirement" : "listing");
+    setMode("listing");
     showLoading();
-    const res = await api(`/api/samples/${encodeURIComponent(id)}/run`, { method: "POST" });
-    if (!stale(epoch)) accept(res);
+    const res = await api(path, { method: "POST" });
+    if (stale(epoch)) return;
+    state.autoplay = res.ok;
+    accept(res);
   });
 }
 
 function runText(text, kind, via = "typed note") {
+  if (kind === "requirement") {
+    return askRequest(() => api("/api/text", { method: "POST", body: { text, kind } }),
+      () => runText(text, kind, via));
+  }
   state.lastAction = () => runText(text, kind, via);
   return guarded(async () => {
     const epoch = state.epoch;
@@ -927,39 +1302,44 @@ async function playUrl(url) {
   }
 }
 
-/** Hear it: Sarvam Telugu read-back, else Sarvam English, else the device voice. */
-async function hear() {
-  if (!live()) { deviceVoice(); return; }
-  const r = state.result;
+/** True while this RESULT is still on screen (the chit or the Ask card). */
+function shown(r) {
+  return r === state.result || r === state.ask;
+}
+
+/** Hear it: Sarvam Telugu read-back, else Sarvam English, else the device voice.
+ *  `r` is the chit's RESULT or the Ask card's; `action` names its button. */
+async function hear(r = state.result, action = "hear") {
   if (!r || !r.readback) return;
+  pauseAudio();
+  if (!live()) { deviceVoice(r); return; }
   if (player) { stopPlayer(); return; }
   if ("speechSynthesis" in window && window.speechSynthesis.speaking) { window.speechSynthesis.cancel(); return; }
   if (state.hearing) return;
   state.hearing = true;
-  const button = $('[data-action="hear"] span');
+  const button = $(`[data-action="${action}"] span`);
   if (button) button.textContent = "Loading…";
   try {
     const tries = [[r.readback.te, "te"], [r.readback.en, "en"]].filter(([text]) => text && text.trim());
     for (const [text, language] of tries) {
       const url = await ttsUrl(text, language);
-      if (!url || state.result !== r) continue;
+      if (!url || !shown(r)) continue;
       const played = await playUrl(url);
       if (played === true) return;
       if (played === "blocked") { toast("Tap Hear it again to play"); return; }
     }
-    if (state.result !== r) return;
+    if (!shown(r)) return;
     toast("Sarvam voice isn't available — using the device voice");
-    deviceVoice();
+    deviceVoice(r);
   } finally {
     state.hearing = false;
-    const label = $('[data-action="hear"] span');
+    const label = $(`[data-action="${action}"] span`);
     if (label) label.textContent = "Hear it";
   }
 }
 
 /** The device's own voice (speechSynthesis) — demo mode and the last fallback. */
-function deviceVoice() {
-  const r = state.result;
+function deviceVoice(r = state.result) {
   if (!r || !r.readback) return;
   if (!("speechSynthesis" in window)) return toast("Voice playback isn't available in this browser");
   const synth = window.speechSynthesis;
@@ -995,6 +1375,7 @@ function listen(target) {
   if (!Recognition) { voiceFailed(target, live() ? LIVE_ERRORS.unsupported : NO_VOICE); return; }
   if (session) { vlog("stop tapped"); stopListening(session); return; }
   if (target === "fix") clearChitAlert();
+  pauseAudio();
   const s = {
     recognition: null, target, final: "", interim: "", error: null, done: false,
     heard: false, restarts: 0, stopping: false, timer: 0, grace: 0, silence: 0,
@@ -1116,6 +1497,12 @@ function endSession(s, { silent = false } = {}) {
 function voiceFailed(target, message) {
   if (target === "fix" && state.result) {
     showChitAlert(message, "say-fix");
+    return;
+  }
+  if (target === "ask" || (target === "main" && state.mode === "requirement")) {
+    state.askRetry = () => listen(target);
+    $("#ask-results").innerHTML = askError(message);
+    scrollToAsk();
     return;
   }
   state.lastAction = () => listen(target);
@@ -1258,6 +1645,7 @@ function micError(err) {
 async function record(target) {
   if (target === "fix") clearChitAlert();
   stopPlayer();
+  pauseAudio();
   const r = { target, stream: null, recorder: null, parts: [], started: 0, done: false, timer: 0, grace: 0 };
   recording = r;
   setListening(target, true);
@@ -1339,6 +1727,7 @@ function finishRecording(r, errorMessage = null, { silent = false } = {}) {
 
 /** Voice notes -> /api/notes -> one RESULT each. Failures -> card with "Try a sample". */
 function sendNotes(notes, kind, target = "main") {
+  if (kind === "requirement") return sendRequirementNote(notes, target);
   state.lastAction = () => sendNotes(notes, kind, target);
   return guarded(async () => {
     const epoch = state.epoch;
@@ -1358,9 +1747,30 @@ function sendNotes(notes, kind, target = "main") {
     const list = (Array.isArray(res.data) ? res.data : [res.data]).map((item, i) => (
       item && !item.error && notes[i] ? { ...item, audio_url: notes[i].audioUrl, filename: notes[i].file ? notes[i].name : null }
         : { ...item, filename: (item && item.filename) || (notes[i] && notes[i].name) }));
-    if (target === "ask" && list[0] && !list[0].error) $("#ask-input").value = list[0].transcript_en || "";
     showNotes(list);
   });
+}
+
+/** A spoken (or uploaded) client requirement -> /api/notes -> the Ask card. One client at a time. */
+function sendRequirementNote(notes, target) {
+  return askRequest(async () => {
+    stopPlayer();
+    if (target === "main") $("#mic-live").textContent = "Sarvam is listening…";
+    const form = new FormData();
+    notes.forEach((n) => form.append("files", n.blob, n.name));
+    form.append("kind", "requirement");
+    const res = await api("/api/notes", {
+      method: "POST", form, timeout: VOICE_UPLOAD_MS + (notes.length - 1) * PER_NOTE_MS,
+    });
+    if (target === "main") $("#mic-live").textContent = "";
+    if (!res.ok) return res;
+    const list = Array.isArray(res.data) ? res.data : [res.data];
+    const i = list.findIndex((item) => item && !item.error);
+    if (i < 0) return { ok: false, error: friendly(list[0] && list[0].error) };
+    if (list.length > 1) toast("Showing the first client — ask for one client at a time");
+    $("#ask-input").value = list[i].transcript_en || "";
+    return { ok: true, data: { ...list[i], audio_url: notes[i].audioUrl } };
+  }, () => sendNotes(notes, "requirement", target));
 }
 
 /** Say a fix (live): recording -> /api/stt -> the English words -> /amend. */
@@ -1442,12 +1852,12 @@ function listingRow(L) {
   const closed = L.status === "closed";
   return `
     <li class="py-2.5 flex items-center gap-3">
-      <span class="text-xs font-semibold text-slate-400 w-10 flex-none">${esc(L.id)}</span>
+      <span class="text-xs font-semibold text-slate-500 w-10 flex-none">${esc(L.id)}</span>
       <div class="min-w-0 flex-1">
         <p class="text-sm font-semibold truncate">${esc(L.bhk ? `${L.bhk}BHK` : "Flat")} · ${esc(L.locality || "Area?")} <span class="font-normal text-slate-500">${esc(price)}</span></p>
         <p class="text-xs text-slate-500">${sale ? "For sale" : "For rent"} · listed ${esc(shortDate(L.listed_on) || "")}</p>
       </div>
-      <span class="text-[11px] rounded-full px-2 py-0.5 ${closed ? "bg-slate-100 text-slate-500" : "bg-indigo-50 text-brand"}">${closed ? "closed" : "active"}</span>
+      <span class="text-[11px] font-bold rounded-full px-2 py-0.5 border-2 ${closed ? "border-slate-300 text-slate-500" : "border-ink bg-saffron text-ink"}">${closed ? "closed" : "active"}</span>
     </li>`;
 }
 
@@ -1460,7 +1870,7 @@ function clientRow(c) {
   ].filter(Boolean).join(" · ");
   return `
     <li class="py-2.5 flex items-center gap-3">
-      <span class="w-9 h-9 rounded-full flex items-center justify-center text-white text-[11px] font-bold flex-none" style="background:${colourFor(c.name)}" aria-hidden="true">${esc(initials(c.name))}</span>
+      <span class="avatar w-9 h-9 rounded-full flex items-center justify-center text-[11px] font-bold flex-none" style="background:${colourFor(c.name)}" aria-hidden="true">${esc(initials(c.name))}</span>
       <div class="min-w-0">
         <p class="text-sm font-semibold truncate">${esc(c.name)}</p>
         <p class="text-xs text-slate-500 truncate">${c.deal === "sale" ? "Buy" : "Rent"} · ${esc(need)}</p>
@@ -1494,9 +1904,10 @@ function renderSamples() {
     const parts = s.title.split(" · ");
     const label = s.kind === "requirement" ? `Client: ${parts.slice(1).join(" · ") || s.title}` : (parts.slice(1).join(" · ") || s.title);
     const tag = s.language === "en" ? "EN" : "TE-EN";
-    return `<button type="button" class="tap inline-flex items-center gap-2 rounded-full border border-slate-300 bg-white px-3.5 text-sm font-medium hover:border-brand"
-              data-action="sample" data-id="${esc(s.id)}" title="${esc(s.title)}">
-              <span class="text-[10px] font-bold tracking-wider text-slate-500 border border-slate-200 rounded px-1">${tag}</span>${esc(label)}
+    const play = s.audio_url ? icon("speaker", "w-3.5 h-3.5 flex-none opacity-70") : "";
+    const title = s.audio_url ? `${s.title} · plays the recording` : s.title;
+    return `<button type="button" class="sample-chip" data-action="sample" data-id="${esc(s.id)}" title="${esc(title)}">
+              <span class="tag">${tag}</span>${esc(label)}${play}
             </button>`;
   }).join("");
 }
@@ -1533,9 +1944,13 @@ function onClick(event) {
   else if (action === "mic") listen("main");
   else if (action === "ask-mic") listen("ask");
   else if (action === "say-fix") listen("fix");
-  else if (action === "hear") hear();
+  else if (action === "hear") hear(state.result, "hear");
+  else if (action === "ask-hear") hear(state.ask, "ask-hear");
   else if (action === "copy") copyText((state.result && state.result.share && state.result.share.text) || "");
+  else if (action === "ask-copy") copyText((state.ask && state.ask.share && state.ask.share.text) || "");
   else if (action === "retry") { if (state.lastAction) state.lastAction(); }
+  else if (action === "ask-retry") { if (state.askRetry) state.askRetry(); else clearAsk(); }
+  else if (action === "ask-close") clearAsk();
   else if (action === "edit") { state.editing = el.dataset.field; renderResult(state.result, { chitOnly: true }); }
   else if (action === "cancel-edit") { state.editing = null; renderResult(state.result, { chitOnly: true }); }
   else if (action === "close-result" || action === "new-listing") {
@@ -1546,7 +1961,11 @@ function onClick(event) {
     $("#matches-card").innerHTML = state.result ? hiddenMatches() : emptyMatches();
   } else if (action === "show-matches") {
     state.matchesHidden = false;
-    if (state.result) $("#matches-card").innerHTML = matchesHTML(state.result);
+    if (state.result) { $("#matches-card").innerHTML = matchesHTML(state.result); fillRings(); }
+  } else if (action === "hero-mic") {
+    heroMic();
+  } else if (action === "hero-sample") {
+    heroSample();
   } else if (action === "open-note") {
     openNote(Number(el.dataset.index));
   } else if (action === "fix-text-retry") {
@@ -1601,6 +2020,7 @@ function onKey(event) {
 function boot() {
   $("#result-card").innerHTML = emptyChit();
   $("#matches-card").innerHTML = emptyMatches();
+  $("#ask-results").innerHTML = askEmpty();
   document.addEventListener("click", onClick);
   document.addEventListener("submit", onSubmit);
   document.addEventListener("change", onChange);
@@ -1610,6 +2030,11 @@ function boot() {
     if (document.hidden && recording) stopRecording(recording);
   });
   if ("speechSynthesis" in window) window.speechSynthesis.getVoices();
+  initReveals();
+  initMagnets();
+  initGlow();
+  initCursor();
+  initBottomBar();
   loadHealth();
   loadSamples();
   loadLists();
