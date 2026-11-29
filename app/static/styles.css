@@ -573,3 +573,74 @@ html.has-cursor input, html.has-cursor textarea, html.has-cursor select { cursor
 /* Group inbox: reposts of one flat stack up, then merge into the card. */
 .inv-slip { isolation: isolate; }
 .dup-slip { position: absolute; inset: 0; z-index: -1; border-radius: 6px 6px 18px 18px; background: var(--paper); border: 1px solid var(--line-2); box-shadow: var(--shadow); pointer-events: none; }
+
+/* ------------------------------------------------------------ what's next — Round 3 (future: dashed, dust-tagged, never clickable) */
+.how-score { margin-top: 4px; font-size: 13.5px; padding-top: 10px; border-top: 1px dashed color-mix(in srgb, var(--ink) 30%, transparent); }
+.how-score b { font-family: var(--f-display); font-weight: 800; font-size: 26px; letter-spacing: -.03em; margin-right: 4px; }
+.next { padding-block: 96px 104px; background: var(--paper); border-top: 1px solid var(--line); }
+.next-sub { margin-top: 18px; max-width: 38rem; font-size: 17px; color: var(--ink-2); }
+.next-grid { margin-top: 44px; display: grid; gap: 18px; }
+@media (min-width: 640px) { .next-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1100px) { .next-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.next-card { position: relative; display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 24px 22px 22px; cursor: default;
+  background: var(--bone); border: 1.5px dashed color-mix(in srgb, var(--dust) 75%, transparent); border-radius: 6px 6px 20px 20px; }
+.next-card:nth-child(even) { margin-top: 0; }
+@media (min-width: 1100px) { .next-card:nth-child(even) { margin-top: 36px; } }   /* editorial stagger */
+.next-tag { align-self: flex-start; font-size: 10.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; line-height: 1.3;
+  color: color-mix(in srgb, var(--dust) 55%, var(--ink)); background: color-mix(in srgb, var(--dust) 14%, var(--bone));
+  border: 1px solid color-mix(in srgb, var(--dust) 50%, transparent); border-radius: 6px; padding: 4px 8px; }
+.next-no { margin-top: 18px; font-family: var(--f-serif); font-style: italic; font-size: 52px; line-height: 1; color: var(--terracotta-ink); }
+.next-card:nth-child(2) .next-no { color: var(--chai-ink); }
+.next-card:nth-child(3) .next-no { color: var(--henna); }
+.next-card:nth-child(4) .next-no { color: var(--turmeric-ink); }
+.next-card h3 { font-family: var(--f-display); font-weight: 800; letter-spacing: -.035em; font-size: 26px; line-height: 1.02; }
+.next-card p { font-size: 14.5px; }
+.next-why { margin-top: auto; padding-top: 12px; border-top: 1px dashed var(--line-2); font-size: 13.5px !important; color: var(--ink-2); }
+.next-why b { color: var(--ink); }
+
+/* ------------------------------------------------------------ the honest number (held-out accuracy) */
+.honest { padding-block: 104px 112px; }
+.honest .eyebrow { color: color-mix(in srgb, var(--bone) 70%, transparent); }
+.honest .sec-title { color: var(--bone); text-wrap: balance; }
+.honest .sec-title em { color: var(--saffron); }
+.honest-grid { margin-top: 48px; display: grid; gap: 48px; align-items: start; }
+@media (min-width: 1024px) { .honest-grid { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 24px; } .honest-left { grid-column: 1 / span 5; } .acc-chart { grid-column: 7 / span 6; } }
+.honest-big { font-family: var(--f-display); font-weight: 800; letter-spacing: -.05em; line-height: .82; font-size: clamp(120px, 19vw, 280px); color: var(--saffron); font-variant-numeric: tabular-nums; }
+.honest-big .pct { font-family: var(--f-serif); font-style: italic; font-weight: 400; letter-spacing: 0; font-size: .42em; color: var(--bone); margin-left: .04em; }
+.honest-lede { margin-top: 18px; max-width: 26rem; font-size: 18px; line-height: 1.45; color: color-mix(in srgb, var(--bone) 82%, transparent); }
+.honest-lede b { color: var(--bone); font-weight: 600; }
+.measured { margin-top: 28px; display: grid; gap: 10px; counter-reset: m; max-width: 28rem; }
+.measured li { counter-increment: m; display: flex; gap: 12px; align-items: baseline; font-size: 14.5px; color: color-mix(in srgb, var(--bone) 82%, transparent); }
+.measured li::before { content: counter(m); flex: none; width: 24px; height: 24px; border-radius: 9999px; display: grid; place-items: center; font-size: 11px; font-weight: 700;
+  border: 1px solid color-mix(in srgb, var(--bone) 35%, transparent); color: var(--bone); transform: translateY(-1px); }
+
+/* One-series bar chart: one warm hue (validated on the night surface), recessive track, values in text ink, never colour alone. */
+.acc-chart { --bar: #D98A0B; margin: 0; }
+.acc-chart figcaption { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid color-mix(in srgb, var(--bone) 14%, transparent); }
+.acc-chart figcaption b { font-family: var(--f-display); font-weight: 800; letter-spacing: -.03em; font-size: 22px; color: var(--bone); }
+.acc-chart figcaption span { font-size: 12px; color: color-mix(in srgb, var(--bone) 62%, transparent); }
+.acc-rows { margin-top: 6px; }
+.acc-row { position: relative; display: grid; grid-template-columns: minmax(7.5rem, 11rem) 1fr 3.2rem; align-items: center; gap: 14px; min-height: 44px; border-radius: 10px; padding-inline: 6px; outline-offset: 2px; }
+.acc-row:hover, .acc-row:focus-visible { background: color-mix(in srgb, var(--bone) 6%, transparent); }
+.acc-name { font-size: 14px; color: color-mix(in srgb, var(--bone) 88%, transparent); }
+.acc-track { height: 10px; border-radius: 4px; background: color-mix(in srgb, var(--bone) 9%, transparent); overflow: hidden; }
+.acc-bar { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--bar); transform-origin: left center; transform: scaleX(var(--v)); }
+.acc-val { text-align: right; font-size: 14px; font-weight: 600; color: var(--bone); font-variant-numeric: tabular-nums; }
+.acc-row:hover::after, .acc-row:focus-visible::after { content: attr(data-tip); position: absolute; right: 0; bottom: calc(100% - 4px); z-index: 5; pointer-events: none; white-space: nowrap;
+  background: var(--paper); color: var(--ink); font-size: 12px; font-weight: 600; padding: 6px 10px; border-radius: 9999px; box-shadow: var(--shadow-up); }
+@media (max-width: 480px) { .acc-row { grid-template-columns: 6.6rem 1fr 2.8rem; gap: 10px; } .acc-name { font-size: 13px; } .acc-row:hover::after, .acc-row:focus-visible::after { white-space: normal; max-width: 15rem; } }
+.acc-note { margin-top: 14px; font-size: 12.5px; line-height: 1.5; color: color-mix(in srgb, var(--bone) 62%, transparent); }
+
+.honest-cards { margin-top: 64px; display: grid; gap: 16px; }
+@media (min-width: 640px) { .honest-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1100px) { .honest-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.honest-card { padding: 22px 20px; border-radius: 6px 6px 20px 20px; background: color-mix(in srgb, var(--bone) 5%, var(--night)); border: 1px solid color-mix(in srgb, var(--bone) 12%, transparent); cursor: default; }
+.honest-card h3 { font-family: var(--f-display); font-weight: 800; letter-spacing: -.03em; font-size: 21px; line-height: 1.08; color: var(--bone); }
+.honest-card p { margin-top: 10px; font-size: 14px; line-height: 1.55; color: color-mix(in srgb, var(--bone) 78%, transparent); }
+.honest-card b { color: var(--saffron); }
+.honest-card i { font-family: var(--f-serif); font-size: 1.12em; color: var(--blush); }
+.honest-own { margin-top: 28px; display: grid; gap: 8px; padding: 18px 20px; border-radius: 16px; border: 1px dashed color-mix(in srgb, var(--blush) 45%, transparent); }
+@media (min-width: 900px) { .honest-own { grid-template-columns: 12rem 1fr 1fr; gap: 24px; align-items: baseline; } }
+.honest-own p { font-size: 14px; line-height: 1.55; color: color-mix(in srgb, var(--bone) 78%, transparent); }
+.honest-own b { color: var(--bone); }
+.honest-own-label { font-size: 11px !important; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--blush) !important; }

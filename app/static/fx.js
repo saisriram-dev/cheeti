@@ -544,6 +544,43 @@
     }
   }
 
+  /** Round 3 cards rise in one after another (clip-path from the bottom up, then the dashed tag fades in). */
+  function nextCards() {
+    const cards = $$(".next-card");
+    if (!cards.length) return;
+    g.fromTo(cards, { clipPath: "inset(100% 0% 0% 0%)", y: 40 }, {
+      clipPath: "inset(-4% -4% -4% -4%)", y: 0, duration: 1, stagger: 0.12, ease: "expo.out", clearProps: "clipPath",
+      scrollTrigger: { trigger: ".next-grid", start: "top 85%", once: true },
+    });
+    g.from($$(".next-tag"), { opacity: 0, y: 6, duration: 0.5, stagger: 0.12, delay: 0.35,
+      scrollTrigger: { trigger: ".next-grid", start: "top 85%", once: true } });
+  }
+
+  /** The honest number: 74 counts up, the big figure wipes up, bars grow from zero, cards rise in. */
+  function honestNumber() {
+    const section = $("#accuracy");
+    if (!section) return;
+    const big = $(".honest-big", section);
+    const num = $("[data-n]", big);
+    const to = Number(num.dataset.n) || 0;
+    const st = { trigger: section, start: "top 70%", once: true };
+    num.style.display = "inline-block";
+    num.style.minWidth = `${Math.ceil(num.getBoundingClientRect().width)}px`;
+    const n = { v: 0 };
+    g.fromTo(big, { clipPath: "inset(100% 0% -10% 0%)" }, { clipPath: "inset(-10% 0% -10% 0%)", duration: 1, ease: "expo.out", clearProps: "clipPath", scrollTrigger: st });
+    g.to(n, { v: to, duration: 1.4, ease: "power3.out", scrollTrigger: st,
+      onStart: () => { num.textContent = "0"; },
+      onUpdate: () => { num.textContent = String(Math.round(n.v)); },
+      onComplete: () => { num.style.removeProperty("min-width"); num.style.removeProperty("display"); } });
+    const bars = $$(".acc-bar", section);
+    if (bars.length) g.from(bars, { scaleX: 0, duration: 1.1, ease: "expo.out", stagger: 0.06,
+      scrollTrigger: { trigger: ".acc-chart", start: "top 75%", once: true } });
+    const cards = $$(".honest-card, .honest-own", section);
+    if (cards.length) g.fromTo(cards, { clipPath: "inset(100% 0% 0% 0%)", y: 30 }, {
+      clipPath: "inset(-4% -4% -4% -4%)", y: 0, duration: 0.9, stagger: 0.1, ease: "expo.out", clearProps: "clipPath",
+      scrollTrigger: { trigger: ".honest-cards", start: "top 85%", once: true } });
+  }
+
   // ---------------------------------------------------------------- app events
 
   let refreshTimer = 0;
@@ -612,6 +649,8 @@
         whyLines();
         footerFill();
         heroLines();
+        nextCards();
+        honestNumber();
         cursor();
         magnets();
       });

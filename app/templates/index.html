@@ -349,8 +349,120 @@
           <li class="how-panel"><span class="how-no">02</span><h3>Two readers</h3><p>The English translation and the romanized Telugu are both read. If they disagree on rent or BHK, the field turns yellow and Cheeti asks.</p></li>
           <li class="how-panel"><span class="how-no">03</span><h3>Rules parser</h3><p>“iravai enimidi velu” = ₹28,000. Plain Python rules and a word list, so every field can be explained.</p></li>
           <li class="how-panel"><span class="how-no">04</span><h3>Matcher</h3><p>Budget, area (and nearby areas), parking, family or bachelors, move-in date. Reasons are spelled out with every score.</p></li>
-          <li class="how-panel"><span class="how-no">05</span><h3>WhatsApp</h3><p>Client message and broker-group post, never a phone number. Read back with <b>bulbul:v3</b>. Field accuracy: <b>[X]%</b> <small>(placeholder)</small>.</p></li>
+          <li class="how-panel"><span class="how-no">05</span><h3>WhatsApp</h3><p>Client message and broker-group post, never a phone number. Read back with <b>bulbul:v3</b>.</p><p class="how-score"><b>74%</b> of fields right on 10 held-out notes it never saw (48 of 65) — written by a teammate after the parser was frozen.</p></li>
         </ol>
+      </div>
+    </section>
+
+
+    <!-- The honest number: held-out accuracy and how it was measured (RESULTS.md) -->
+    <section id="accuracy" class="honest dark" aria-labelledby="honest-title">
+      <div class="wrap">
+        <p class="eyebrow">The honest number</p>
+        <h2 id="honest-title" class="sec-title">Tested on notes it <em>never saw</em>.</h2>
+        <div class="honest-grid">
+          <div class="honest-left">
+            <p class="honest-big" aria-label="74 percent"><span data-n="74">74</span><span class="pct">%</span></p>
+            <p class="honest-lede">of fields exactly right on <b>10 voice notes Cheeti had never seen</b> — 48 of 65 fields.</p>
+            <ol class="measured">
+              <li>A teammate wrote 10 new broker notes, in Telugu-English and English.</li>
+              <li>They were kept hidden from the coding agent while the parser was built.</li>
+              <li>The parser was frozen before they were added.</li>
+              <li>Nothing was changed after seeing the results.</li>
+            </ol>
+          </div>
+          <figure class="acc-chart" aria-labelledby="acc-title">
+            <figcaption id="acc-title"><b>Every field, on the unseen notes</b><span>right / tested</span></figcaption>
+            <ol class="acc-rows">
+            <li class="acc-row" tabindex="0" data-tip="BHK: right in 10 of 10 held-out notes (100%)">
+              <span class="acc-name">BHK</span>
+              <span class="acc-track" aria-hidden="true"><i class="acc-bar" style="--v:1.000"></i></span>
+              <span class="acc-val">10/10<span class="sr-only"> right, 100%</span></span>
+            </li>
+            <li class="acc-row" tabindex="0" data-tip="Floor: right in 8 of 8 held-out notes (100%)">
+              <span class="acc-name">Floor</span>
+              <span class="acc-track" aria-hidden="true"><i class="acc-bar" style="--v:1.000"></i></span>
+              <span class="acc-val">8/8<span class="sr-only"> right, 100%</span></span>
+            </li>
+            <li class="acc-row" tabindex="0" data-tip="Parking: right in 6 of 6 held-out notes (100%)">
+              <span class="acc-name">Parking</span>
+              <span class="acc-track" aria-hidden="true"><i class="acc-bar" style="--v:1.000"></i></span>
+              <span class="acc-val">6/6<span class="sr-only"> right, 100%</span></span>
+            </li>
+            <li class="acc-row" tabindex="0" data-tip="Facing: right in 2 of 2 held-out notes (100%)">
+              <span class="acc-name">Facing</span>
+              <span class="acc-track" aria-hidden="true"><i class="acc-bar" style="--v:1.000"></i></span>
+              <span class="acc-val">2/2<span class="sr-only"> right, 100%</span></span>
+            </li>
+            <li class="acc-row" tabindex="0" data-tip="Price: right in 1 of 1 held-out note (100%)">
+              <span class="acc-name">Price</span>
+              <span class="acc-track" aria-hidden="true"><i class="acc-bar" style="--v:1.000"></i></span>
+              <span class="acc-val">1/1<span class="sr-only"> right, 100%</span></span>
+            </li>
+            <li class="acc-row" tabindex="0" data-tip="Area (sq ft): right in 1 of 1 held-out note (100%)">
+              <span class="acc-name">Area (sq ft)</span>
+              <span class="acc-track" aria-hidden="true"><i class="acc-bar" style="--v:1.000"></i></span>
+              <span class="acc-val">1/1<span class="sr-only"> right, 100%</span></span>
+            </li>
+            <li class="acc-row" tabindex="0" data-tip="Maintenance: right in 4 of 5 held-out notes (80%)">
+              <span class="acc-name">Maintenance</span>
+              <span class="acc-track" aria-hidden="true"><i class="acc-bar" style="--v:0.800"></i></span>
+              <span class="acc-val">4/5<span class="sr-only"> right, 80%</span></span>
+            </li>
+            <li class="acc-row" tabindex="0" data-tip="Rent: right in 6 of 9 held-out notes (67%)">
+              <span class="acc-name">Rent</span>
+              <span class="acc-track" aria-hidden="true"><i class="acc-bar" style="--v:0.667"></i></span>
+              <span class="acc-val">6/9<span class="sr-only"> right, 67%</span></span>
+            </li>
+            <li class="acc-row" tabindex="0" data-tip="Furnishing: right in 3 of 5 held-out notes (60%)">
+              <span class="acc-name">Furnishing</span>
+              <span class="acc-track" aria-hidden="true"><i class="acc-bar" style="--v:0.600"></i></span>
+              <span class="acc-val">3/5<span class="sr-only"> right, 60%</span></span>
+            </li>
+            <li class="acc-row" tabindex="0" data-tip="Tenant (family / bachelors): right in 4 of 7 held-out notes (57%)">
+              <span class="acc-name">Tenant (family / bachelors)</span>
+              <span class="acc-track" aria-hidden="true"><i class="acc-bar" style="--v:0.571"></i></span>
+              <span class="acc-val">4/7<span class="sr-only"> right, 57%</span></span>
+            </li>
+            <li class="acc-row" tabindex="0" data-tip="Locality: right in 3 of 10 held-out notes (30%)">
+              <span class="acc-name">Locality</span>
+              <span class="acc-track" aria-hidden="true"><i class="acc-bar" style="--v:0.300"></i></span>
+              <span class="acc-val">3/10<span class="sr-only"> right, 30%</span></span>
+            </li>
+            <li class="acc-row" tabindex="0" data-tip="Deposit: right in 0 of 1 held-out note (0%)">
+              <span class="acc-name">Deposit</span>
+              <span class="acc-track" aria-hidden="true"><i class="acc-bar" style="--v:0.000"></i></span>
+              <span class="acc-val">0/1<span class="sr-only"> right, 0%</span></span>
+            </li>
+            </ol>
+            <p class="acc-note">Each count is how many held-out notes contained that field. Price and area appeared in just one note each, so read those as “1 of 1”, not a guarantee.</p>
+          </figure>
+        </div>
+
+        <ul class="honest-cards">
+          <li class="honest-card">
+            <h3>A test score, not a practice score.</h3>
+            <p>On the notes we built with, Cheeti scores <b>100%</b>. That only proves we studied them. On unseen notes it scores <b>74%</b> — we put the harder number on the page.</p>
+          </li>
+          <li class="honest-card">
+            <h3>Hard input, on purpose.</h3>
+            <p>Code-mixed Telugu-English voice, the way brokers really talk: <i>“iravai enimidi velu”</i> = ₹28,000, <i>“moodo floor”</i> = 3rd floor, <i>“bachelors ki matrame”</i>. Every field has to come out exactly right.</p>
+          </li>
+          <li class="honest-card">
+            <h3>The biggest miss is a word list.</h3>
+            <p>Locality was right in 3 of 10: those neighbourhoods aren't in our area list yet. The sentence was read fine — the place was new. That's fixed by adding names, not by rebuilding the parser.</p>
+          </li>
+          <li class="honest-card">
+            <h3>74% is the floor, not what ships.</h3>
+            <p>Missing fields turn yellow with a question, unknown areas turn red with a picker, two readers that disagree are flagged, and every listing is read back — one spoken fix corrects it.</p>
+          </li>
+        </ul>
+
+        <div class="honest-own">
+          <p class="honest-own-label">What we're fixing next</p>
+          <p><b>10 of 65 fields (15%) were shown green but wrong.</b> That's the number we care about most. Next: “flag, don't guess” — uncertain fields go yellow instead of green.</p>
+          <p><b>10 notes is a small test.</b> Next is a larger held-out set from real broker voice notes, with consent and anonymised.</p>
+        </div>
       </div>
     </section>
 
@@ -363,6 +475,45 @@
           <li><span class="why-big">Allergic to <em>typing</em>.</span><span class="why-sub">Talk like you talk on the phone. One voice note fills a dozen fields.</span></li>
           <li><span class="why-big">Remembers every <em>flat</em>.</span><span class="why-sub">Every listing saved, every client matched, stale ones flagged.</span></li>
           <li><span class="why-big">Replies before the other broker <em>does</em>.</span><span class="why-sub">The WhatsApp is written before the call ends.</span></li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- What's next — Round 3 (not built: nothing here is clickable) -->
+    <section id="next" class="next" aria-labelledby="next-title">
+      <div class="wrap">
+        <p class="eyebrow">What's next — Round 3</p>
+        <h2 id="next-title" class="sec-title">Where Cheeti <em>goes next</em>.</h2>
+        <p class="next-sub">Four upgrades that turn a voice notebook into a broker's whole back office. None of them exist in this demo yet.</p>
+        <ul class="next-grid">
+          <li class="next-card">
+            <span class="next-tag">Coming in Round 3 · not built yet</span>
+            <span class="next-no" aria-hidden="true">01</span>
+            <h3>Real WhatsApp sending</h3>
+            <p>Today Cheeti writes the message and opens WhatsApp. Next: send it for real through the WhatsApp Business Platform — approved templates from the broker's own business number, only to clients who opted in.</p>
+            <p class="next-why"><b>Why it matters:</b> delivered and read ticks come back to the listing, so the broker calls the client who actually opened it first.</p>
+          </li>
+          <li class="next-card">
+            <span class="next-tag">Coming in Round 3 · not built yet</span>
+            <span class="next-no" aria-hidden="true">02</span>
+            <h3>Hindi + Tamil voice</h3>
+            <p>The parser already learns a language from a word list (Telugu lives in one file). Add Hindi and Tamil lists — “pachchees hazaar” = ₹25,000 — plus area names for Delhi NCR, Chennai and Bengaluru.</p>
+            <p class="next-why"><b>Why it matters:</b> the same app works for brokers in three of India's largest rental markets, in the language they already talk in.</p>
+          </li>
+          <li class="next-card">
+            <span class="next-tag">Coming in Round 3 · not built yet</span>
+            <span class="next-no" aria-hidden="true">03</span>
+            <h3>Co-broking, opt-in</h3>
+            <p>Two brokers choose to share listings with each other. Your client is matched against their flats too; owner details and phone numbers stay hidden until both brokers say yes.</p>
+            <p class="next-why"><b>Why it matters:</b> the chaotic broker WhatsApp group becomes a private, structured deal network — more matches, no leaked contacts.</p>
+          </li>
+          <li class="next-card">
+            <span class="next-tag">Coming in Round 3 · not built yet</span>
+            <span class="next-no" aria-hidden="true">04</span>
+            <h3>Photos + a broker phone app</h3>
+            <p>Snap the flat during the site visit and speak over it: photos join the slip and the best one leads the share card. An installable phone app queues voice notes offline and sends them when signal returns.</p>
+            <p class="next-why"><b>Why it matters:</b> listings with photos get the reply; and basements and lifts never lose a note again.</p>
+          </li>
         </ul>
       </div>
     </section>
