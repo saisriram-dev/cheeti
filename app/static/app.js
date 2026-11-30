@@ -2951,6 +2951,122 @@ function onKey(event) {
   }
 }
 
+// ---------------------------------------------------------------- carousels (How it works + Where Cheeti goes next)
+
+const CAROUSEL_RESUME_MS = 8000;   // after a swipe, auto-advance waits this long before it starts again
+
+/** Every [data-carousel] becomes a scroll-snap carousel. A broken carousel never breaks the rest of the app. */
+function initCarousels() {
+  document.querySelectorAll("[data-carousel]").forEach((root) => {
+    try { initCarousel(root); } catch (err) { console.warn("[cheeti] carousel off:", err); }
+  });
+}
+
+/** Wire one carousel: dots (which cards are in view), arrows, arrow keys and the optional auto-advance. */
+function initCarousel(root) {
+  const track = root.querySelector(".crsl-track");
+  const slides = Array.from(track.children);
+  const noun = root.dataset.noun || "card";
+  const ctl = { track, slides, current: 0, visible: new Set([0]) };
+  ctl.dots = slides.map((_, i) => carouselDot(root, ctl, i, `Go to ${noun} ${i + 1} of ${slides.length}`));
+  watchCarousel(ctl);
+  const prev = root.querySelector(".crsl-prev");
+  const next = root.querySelector(".crsl-next");
+  if (prev) prev.addEventListener("click", () => carouselStep(ctl, -1));
+  if (next) next.addEventListener("click", () => carouselStep(ctl, 1));
+  root.addEventListener("keydown", (event) => carouselKey(ctl, event));
+  const every = Number(root.dataset.autoplay) || 0;
+  if (every > 0) autoAdvance(root, ctl, every);
+}
+
+/** One 44px dot button; clicking it scrolls that card to the start. */
+function carouselDot(root, ctl, index, label) {
+  const dot = document.createElement("button");
+  dot.type = "button";
+  dot.className = "crsl-dot";
+  dot.setAttribute("aria-label", label);
+  dot.addEventListener("click", () => carouselGo(ctl, index));
+  root.querySelector(".crsl-dots").appendChild(dot);
+  return dot;
+}
+
+/** Light the dots of the cards that are (mostly) in view; the first one is the current card. */
+function watchCarousel(ctl) {
+  const paint = () => ctl.dots.forEach((dot, i) => {
+    dot.classList.toggle("is-on", ctl.visible.has(i));
+    if (i === ctl.current) dot.setAttribute("aria-current", "true");
+    else dot.removeAttribute("aria-current");
+  });
+  paint();
+  if (!("IntersectionObserver" in window)) return;
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      const i = ctl.slides.indexOf(entry.target);
+      if (entry.isIntersecting && entry.intersectionRatio >= 0.55) ctl.visible.add(i);
+      else ctl.visible.delete(i);
+    });
+    if (ctl.visible.size) ctl.current = Math.min(...ctl.visible);
+    paint();
+  }, { root: ctl.track, threshold: [0, 0.6, 1] });
+  ctl.slides.forEach((slide) => io.observe(slide));
+}
+
+/** True when the row actually overflows (on wide screens the roadmap is a plain grid). */
+function carouselScrollable(ctl) {
+  return ctl.track.scrollWidth > ctl.track.clientWidth + 2;
+}
+
+/** Scroll card `index` to the start of the row. */
+function carouselGo(ctl, index) {
+  const i = Math.max(0, Math.min(ctl.slides.length - 1, index));
+  const left = ctl.slides[i].offsetLeft - ctl.slides[0].offsetLeft;
+  ctl.track.scrollTo({ left, behavior: reducedMotion() ? "auto" : "smooth" });
+}
+
+/** One card forward or back; wraps around at either end. */
+function carouselStep(ctl, dir) {
+  const t = ctl.track;
+  const atEnd = t.scrollLeft + t.clientWidth >= t.scrollWidth - 4;
+  const atStart = t.scrollLeft <= 4;
+  if (dir > 0 && atEnd) carouselGo(ctl, 0);
+  else if (dir < 0 && atStart) carouselGo(ctl, ctl.slides.length - 1);
+  else carouselGo(ctl, ctl.current + dir);
+}
+
+/** Left / Right / Home / End while focus is anywhere inside the carousel. */
+function carouselKey(ctl, event) {
+  if (event.altKey || event.ctrlKey || event.metaKey || !carouselScrollable(ctl)) return;
+  const moves = {
+    ArrowRight: () => carouselStep(ctl, 1), ArrowLeft: () => carouselStep(ctl, -1),
+    Home: () => carouselGo(ctl, 0), End: () => carouselGo(ctl, ctl.slides.length - 1),
+  };
+  if (!moves[event.key]) return;
+  event.preventDefault();
+  moves[event.key]();
+}
+
+/** Gentle auto-advance: paused on hover, focus and touch, only while on screen, never with reduced motion. */
+function autoAdvance(root, ctl, every) {
+  const hold = { hover: false, focus: false, touch: false };
+  let onScreen = false;
+  let resume = 0;
+  const later = () => { clearTimeout(resume); resume = setTimeout(() => { hold.touch = false; }, CAROUSEL_RESUME_MS); };
+  root.addEventListener("mouseenter", () => { hold.hover = true; });
+  root.addEventListener("mouseleave", () => { hold.hover = false; });
+  root.addEventListener("focusin", () => { hold.focus = true; });
+  root.addEventListener("focusout", (event) => { if (!root.contains(event.relatedTarget)) hold.focus = false; });
+  root.addEventListener("touchstart", () => { hold.touch = true; clearTimeout(resume); }, { passive: true });
+  root.addEventListener("touchend", later, { passive: true });
+  root.addEventListener("wheel", (event) => { if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) { hold.touch = true; later(); } }, { passive: true });
+  if ("IntersectionObserver" in window) {
+    new IntersectionObserver(([entry]) => { onScreen = entry.isIntersecting; }, { threshold: 0.3 }).observe(root);
+  }
+  setInterval(() => {
+    const held = hold.hover || hold.focus || hold.touch;
+    if (onScreen && !held && !document.hidden && !reducedMotion() && carouselScrollable(ctl)) carouselStep(ctl, 1);
+  }, every);
+}
+
 function boot() {
   $("#result-card").innerHTML = emptyChit();
   showTail(false);
@@ -2972,6 +3088,7 @@ function boot() {
   updateSteps();
   initBottomBar();
   initCoach();
+  initCarousels();
   loadHealth();
   loadSamples();
   loadLists();

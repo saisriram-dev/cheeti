@@ -112,6 +112,23 @@ Accuracy on the recorded samples, field by field, and the timings are in **[RESU
 
 ---
 
+## Where Cheeti goes next
+
+> **Roadmap: none of this is built yet.** Today Cheeti works in Telugu-English and English only.
+
+**Every language Sarvam supports.** Next comes every language Sarvam Saaras understands: Assamese, Bengali, Bodo, Dogri, Gujarati, Hindi, Kannada, Kashmiri, Konkani, Maithili, Malayalam, Manipuri, Marathi, Nepali, Odia, Punjabi, Sanskrit, Santali, Sindhi, Tamil, Telugu and Urdu (+ English). Sarvam Bulbul can also speak Hindi, Bengali, Tamil, Telugu, Kannada, Malayalam, Marathi, Gujarati, Punjabi, Odia and English, so Cheeti can talk back in those too. Each new language needs one word file and 20 test clips.
+
+**More features on the way:**
+- 📸 Photos in listings
+- 💬 Real WhatsApp sending (Business API)
+- 🤝 Co-broking between brokers
+- 👥 Team inventory for small agencies
+- 📄 Rent agreements in one tap
+- 📊 Weekly broker insights
+- ✨ Your idea here: when 3 or more pilot brokers ask for the same thing, it goes on the roadmap.
+
+---
+
 ## Team
 
 - Sai Sri Ram Pitta — [@saisriram-dev](https://github.com/saisriram-dev)
