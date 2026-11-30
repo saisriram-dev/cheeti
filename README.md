@@ -10,11 +10,15 @@
 
 Built for **India Runs on Voice — Round 2 (Livelihoods and small business)**.
 
-🎬 **Demo video:** _<video link goes here>_
+🌐 **Live app:** [cheeti-0ijz.onrender.com](https://cheeti-0ijz.onrender.com/) (free Render instance — first load may take ~30 s to wake up)
+
+🎬 **Demo video:** [youtu.be/4Y2sUTBV9JU](https://youtu.be/4Y2sUTBV9JU)
 
 ---
 
 ## Run in 2 minutes
+
+No setup? Try the hosted version at **https://cheeti-0ijz.onrender.com/**. To run it yourself:
 
 ```bash
 docker compose up --build

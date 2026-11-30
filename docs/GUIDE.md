@@ -18,7 +18,9 @@ This guide explains the app in plain words. Read it once before you demo.
 
 ## 2. How to run it
 
-You need **Docker Desktop** running.
+Want to just try it? The hosted app is at **https://cheeti-0ijz.onrender.com/** and the demo video is at **https://youtu.be/4Y2sUTBV9JU**.
+
+To run it locally you need **Docker Desktop** running.
 
 ### Without keys (demo mode, like a judge)
 

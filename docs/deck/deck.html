@@ -17,105 +17,108 @@
   @page { size: 1280px 720px; margin: 0; }
   * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   html, body { margin: 0; padding: 0; background: #555; }
-  body { font-family: "Geist", "Segoe UI", system-ui, sans-serif; color: var(--ink); }
+  body { font-family: "Geist", "Segoe UI", system-ui, sans-serif; color: var(--ink); font-kerning: none; }
   .slide {
     width: 1280px; height: 720px; position: relative; overflow: hidden;
-    padding: 56px 80px 64px; background: var(--bone);
+    padding: 50px 76px 60px; background: var(--bone);
     page-break-after: always; break-after: page; margin: 0 auto;
   }
   .slide:last-child { page-break-after: auto; break-after: auto; }
   @media screen { .slide { margin: 24px auto; box-shadow: 0 8px 30px rgba(0,0,0,.35); } }
   .dark { background: var(--night); color: var(--bone); }
-  .kicker { font: 700 15px/1 "Geist", sans-serif; letter-spacing: .16em; text-transform: uppercase; color: var(--tomato); margin: 0 0 14px; }
+  .kicker { font: 700 15px/1 "Geist", sans-serif; letter-spacing: .16em; text-transform: uppercase; color: var(--tomato); margin: 0 0 12px; }
   h1, h2 { font-family: "Bricolage Grotesque", "Geist", sans-serif; font-weight: 800; letter-spacing: -0.02em; margin: 0; }
-  h2 { font-size: 50px; line-height: 1.04; margin-bottom: 26px; }
+  h2 { font-size: 46px; line-height: 1.04; margin-bottom: 22px; }
   h2 em, h1 em { font-family: "Instrument Serif", Georgia, serif; font-style: italic; font-weight: 400; color: var(--tomato); letter-spacing: 0; }
-  p, li { font-size: 23px; line-height: 1.38; }
+  p, li { font-size: 21px; line-height: 1.36; }
+  p { margin: 0; }
   ul { margin: 0; padding: 0; list-style: none; }
-  ul.b li { position: relative; padding-left: 30px; margin: 0 0 12px; }
-  ul.b li::before { content: ""; position: absolute; left: 4px; top: 12px; width: 10px; height: 10px; border-radius: 50%; background: var(--tomato); }
+  ul.b li { position: relative; padding-left: 28px; margin: 0 0 11px; }
+  ul.b li::before { content: ""; position: absolute; left: 4px; top: 11px; width: 10px; height: 10px; border-radius: 50%; background: var(--tomato); }
   b, strong { font-weight: 700; }
   .muted { color: var(--soft); }
   .dark .muted { color: #BDB3A4; }
   .small { font-size: 18px; line-height: 1.4; }
   .tiny { font-size: 15px; line-height: 1.4; color: var(--soft); }
-  .src { position: absolute; left: 80px; bottom: 26px; right: 200px; font-size: 13px; color: var(--dust); }
-  .foot { position: absolute; right: 40px; bottom: 24px; font: 600 14px/1 "Geist", sans-serif; color: var(--dust); }
+  .src { position: absolute; left: 76px; bottom: 24px; right: 200px; font-size: 13px; color: var(--dust); }
+  .foot { position: absolute; right: 40px; bottom: 22px; font: 600 14px/1 "Geist", sans-serif; color: var(--dust); }
   .foot b { color: var(--ink); font-size: 16px; margin-left: 10px; }
   .dark .foot b { color: var(--bone); }
-  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; }
-  .cols-3-2 { display: grid; grid-template-columns: 1.35fr 1fr; gap: 48px; align-items: start; }
-  .card { background: var(--paper); border: 2px solid var(--ink); border-radius: 18px; padding: 22px 26px; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 44px; }
+  .cols-3-2 { display: grid; grid-template-columns: 1.35fr 1fr; gap: 44px; align-items: start; }
+  .card { background: var(--paper); border: 2px solid var(--ink); border-radius: 16px; padding: 18px 22px; }
   .dark .card { background: #1A1714; border-color: #3D372F; }
-  .card h3 { font: 800 24px/1.15 "Bricolage Grotesque", sans-serif; margin: 0 0 8px; }
-  .card p, .card li { font-size: 19px; line-height: 1.38; margin: 0; }
-  .tag { display: inline-block; font: 700 13px/1 "Geist", sans-serif; letter-spacing: .08em; text-transform: uppercase;
-         padding: 7px 10px; border-radius: 999px; background: var(--saffron); color: var(--ink); }
+  .card h3 { font: 800 22px/1.15 "Bricolage Grotesque", sans-serif; margin: 0 0 6px; }
+  .card p, .card li { font-size: 17.5px; line-height: 1.36; margin: 0; }
+  .tag { display: inline-block; font: 700 12px/1 "Geist", sans-serif; letter-spacing: .08em; text-transform: uppercase;
+         padding: 6px 9px; border-radius: 999px; background: var(--saffron); color: var(--ink); }
   .fill { background: #FFF2C9; padding: 0 6px; border-radius: 4px; color: var(--brick); font-weight: 700; }
-  .big { font: 800 88px/1 "Bricolage Grotesque", sans-serif; letter-spacing: -0.03em; }
-  .big small { font-size: 40px; }
+  .big { font: 800 84px/1 "Bricolage Grotesque", sans-serif; letter-spacing: -0.03em; }
+  .big small { font-size: 38px; }
 
   /* Title slide */
-  .title h1 { font-size: 92px; line-height: .98; margin: 18px 0 26px; }
-  .title .te { font-family: "Anek Telugu", sans-serif; color: var(--saffron); font-size: 46px; margin-left: 10px; }
-  .title .lede { font-size: 28px; max-width: 900px; color: #E9E2D6; margin: 0 0 40px; }
-  .meta { display: grid; grid-template-columns: auto 1fr; gap: 10px 26px; font-size: 21px; }
+  .title h1 { font-size: 88px; line-height: .98; margin: 16px 0 24px; }
+  .title .te { font-family: "Anek Telugu", sans-serif; color: var(--saffron); font-size: 44px; margin-left: 10px; }
+  .title .lede { font-size: 25px; max-width: 900px; color: #E9E2D6; margin: 0 0 30px; }
+  .meta { display: grid; grid-template-columns: auto 1fr; gap: 9px 26px; font-size: 20px; }
   .meta span:nth-child(odd) { color: #9D9385; font-weight: 600; }
+  .meta a { color: inherit; text-decoration: none; }
   .bars { position: absolute; right: 0; top: 0; bottom: 0; width: 230px; z-index: 0; display: flex; align-items: center; gap: 7px; padding-right: 40px; opacity: .45; }
   .title > *:not(.bars):not(.foot) { position: relative; z-index: 1; }
   .bars i { display: block; width: 7px; border-radius: 4px; background: linear-gradient(var(--saffron), var(--tomato)); }
 
-  /* Slip (listing card mock, real text) */
-  .slip { background: var(--paper); border: 2px solid var(--ink); border-radius: 16px; padding: 22px 24px; box-shadow: 8px 8px 0 var(--ink); }
-  .slip .hd { display: flex; justify-content: space-between; font: 700 14px/1 "Geist"; letter-spacing: .1em; text-transform: uppercase; color: var(--dust); margin-bottom: 12px; }
-  .slip .ttl { display: flex; justify-content: space-between; align-items: baseline; font: 800 34px/1 "Bricolage Grotesque"; margin-bottom: 12px; }
-  .slip .ttl span:last-child { color: var(--tomato); }
-  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-  .chip { font: 600 16px/1 "Geist"; padding: 9px 12px; border-radius: 999px; border: 2px solid; }
-  .g { border-color: var(--leaf); background: #E3F4EA; color: #145C37; }
-  .y { border-color: var(--turmeric); background: #FBEBC4; color: #5C4000; }
-  .n { border-color: #CFC5B5; background: #F3EDE3; color: var(--soft); }
-  .r { border-color: var(--brick); background: #FBE3DF; color: #8A2216; }
-  .match { display: flex; justify-content: space-between; align-items: center; border-top: 1px dashed #CFC5B5; padding-top: 10px; margin-top: 12px; font-size: 18px; }
-  .match b.s { font: 800 28px/1 "Bricolage Grotesque"; }
-
   /* Flow (how it works) */
-  .flow { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; margin: 6px 0 26px; }
-  .step { background: var(--paper); border: 2px solid var(--ink); border-radius: 16px; padding: 16px 16px 18px; position: relative; }
+  .flow { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; margin: 4px 0 22px; }
+  .step { background: var(--paper); border: 2px solid var(--ink); border-radius: 16px; padding: 14px 15px 16px; position: relative; }
   .step .no { font: 800 15px/1 "Geist"; color: var(--tomato); letter-spacing: .1em; }
-  .step h3 { font: 800 23px/1.1 "Bricolage Grotesque"; margin: 8px 0 8px; }
-  .step p { font-size: 16.5px; line-height: 1.35; margin: 0; }
+  .step h3 { font: 800 22px/1.1 "Bricolage Grotesque"; margin: 8px 0 8px; }
+  .step p { font-size: 16px; line-height: 1.35; margin: 0; }
   .step:not(:last-child)::after { content: "→"; position: absolute; right: -14px; top: 40%; font: 800 22px/1 "Geist"; color: var(--tomato); background: var(--bone); }
 
   /* Stats */
-  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 22px; }
-  .stat { background: var(--paper); border: 2px solid var(--ink); border-radius: 16px; padding: 18px 20px; }
-  .stat .v { font: 800 54px/1 "Bricolage Grotesque"; letter-spacing: -0.02em; }
-  .stat .v small { font-size: 26px; }
-  .stat .l { font-size: 16.5px; line-height: 1.35; margin-top: 8px; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 20px; }
+  .stat { background: var(--paper); border: 2px solid var(--ink); border-radius: 16px; padding: 16px 18px; }
+  .stat .v { font: 800 52px/1 "Bricolage Grotesque"; letter-spacing: -0.02em; }
+  .stat .v small { font-size: 25px; }
+  .stat .l { font-size: 16px; line-height: 1.35; margin-top: 8px; }
   .stat.hot { background: var(--ink); color: var(--bone); }
   .stat.hot .v { color: var(--saffron); }
 
   table { border-collapse: collapse; width: 100%; }
-  th, td { text-align: left; padding: 11px 14px; font-size: 18.5px; line-height: 1.32; vertical-align: top; border-bottom: 1px solid #D9CFBF; }
-  th { font: 700 14px/1.2 "Geist"; letter-spacing: .1em; text-transform: uppercase; color: var(--dust); }
-  td:first-child { font-weight: 700; white-space: nowrap; }
+  th, td { text-align: left; padding: 9px 12px; font-size: 17px; line-height: 1.3; vertical-align: top; border-bottom: 1px solid #D9CFBF; }
+  th { font: 700 13px/1.2 "Geist"; letter-spacing: .1em; text-transform: uppercase; color: var(--dust); }
+  td:first-child { font-weight: 700; }
   tr.us td { background: #FFF2C9; }
-  .price { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 22px; }
-  .price .card { padding: 18px 20px; }
-  .price .amt { font: 800 34px/1.05 "Bricolage Grotesque"; margin: 6px 0 6px; }
+  .dark th, .dark td { border-bottom-color: #3D372F; }
+  .price { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 20px; }
+  .price .card { padding: 16px 18px; }
+  .price .amt { font: 800 32px/1.05 "Bricolage Grotesque"; margin: 6px 0 6px; }
   .price .card.pro { background: var(--ink); color: var(--bone); }
   .price .card.pro .amt { color: var(--saffron); }
-  .phase { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 22px; }
-  .phase .card h3 { font-size: 22px; }
+  .phase { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 18px; }
   .bracket { background: #FFE0D6; color: var(--brick); font-weight: 700; padding: 0 6px; border-radius: 4px; }
-  .results h2 { margin-bottom: 20px; }
-  .results li { font-size: 19.5px; margin-bottom: 8px; }
-  .compete h2 { margin-bottom: 16px; }
-  .compete td, .compete th { padding: 8px 14px; font-size: 17.5px; }
-  .compete th { font-size: 13px; }
+  .g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .g3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .g4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .g4 .card { padding: 14px 16px; }
+  .g4 .card h3 { font-size: 19px; }
+  .g4 .card p { font-size: 15.5px; }
+  .ps td:first-child { width: 36%; }
+  .ps td { font-size: 18px; }
+  .deps td, .deps th { padding: 6px 10px; font-size: 14.5px; line-height: 1.28; }
+  .deps th { font-size: 12px; }
+  .deps td:first-child { width: 19%; }
+  .compete td, .compete th { padding: 8px 12px; font-size: 16.5px; }
+  .compete th { font-size: 12.5px; }
+  .compete td:first-child { white-space: nowrap; }
   ol.srcs { margin: 0; padding-left: 26px; }
-  ol.srcs li { font-size: 19px; margin-bottom: 9px; }
+  ol.srcs li { font-size: 18px; margin-bottom: 8px; }
+  .strip { margin-top: 16px; padding: 14px 18px; border-radius: 14px; background: var(--ink); color: var(--bone); font-size: 19px; line-height: 1.4; }
+  .strip b { color: var(--saffron); }
+  .dark .strip { background: #2A241E; }
+  .r3 .card h3 { font-size: 20px; }
+  .r3 .card p { font-size: 15.5px; }
+  .r3 .card .goal { margin-top: 8px; font-size: 15px; color: var(--brick); font-weight: 700; }
 </style>
 </head>
 <body>
@@ -126,256 +129,281 @@
     <i style="height:22%"></i><i style="height:48%"></i><i style="height:30%"></i><i style="height:66%"></i><i style="height:40%"></i><i style="height:80%"></i><i style="height:52%"></i><i style="height:34%"></i><i style="height:70%"></i><i style="height:44%"></i><i style="height:26%"></i><i style="height:58%"></i><i style="height:36%"></i><i style="height:62%"></i><i style="height:28%"></i><i style="height:46%"></i><i style="height:20%"></i><i style="height:38%"></i><i style="height:54%"></i><i style="height:24%"></i>
   </div>
   <p class="kicker">India Runs on Voice · Round 2 · Livelihoods and small business</p>
-  <h1>Cheeti<span class="te">చీటీ</span><br>Speak a property.<br><em>Get it listed, matched, shared.</em></h1>
-  <p class="lede">Voice-first inventory and matching for India's property brokers. Telugu-English + English.</p>
+  <h1>Cheeti <span class="te">చీటీ</span> <br>Speak a property. <br><em>Get it listed, matched, shared.</em></h1>
+  <p class="lede">A voice-first inventory and matching tool for India's property brokers, in Telugu-English and English. A broker speaks a flat once. Cheeti writes the listing, finds the clients who fit, and writes the WhatsApp message. No typing.</p>
   <div class="meta">
     <span>Team</span><span>Sai Sri Ram Pitta · Ashwin Konakalla</span>
-    <span>Demo</span><span><span class="bracket">[YouTube link]</span></span>
-    <span>Code</span><span>github.com/saisriram-dev/cheeti</span>
+    <span>Live</span><span><a href="https://cheeti-0ijz.onrender.com/">cheeti-0ijz.onrender.com</a></span>
+    <span>Demo</span><span><a href="https://youtu.be/4Y2sUTBV9JU">youtu.be/4Y2sUTBV9JU</a></span>
+    <span>Code</span><span>github.com/saisriram-dev/cheeti (runs with one command, no keys needed)</span>
+    <span>Proof</span><span>74% field accuracy on 10 held-out voice notes · 133 tests passing · 3.4 s median voice note → listing</span>
   </div>
   <div class="foot"><b>1</b></div>
 </section>
 
 <!-- 2. Problem -->
 <section class="slide">
-  <p class="kicker">The problem</p>
+  <p class="kicker">The problem · who has it</p>
   <h2>A broker's inventory lives in <em>voice notes</em> and memory.</h2>
   <div class="cols-3-2">
     <ul class="b">
-      <li><b>Who:</b> independent property brokers and small agencies in Indian cities. We start in Hyderabad's IT corridor.</li>
-      <li>Flats live in memory, diaries and WhatsApp voice notes. <b>Text tools can't search a voice note.</b></li>
-      <li>One portal listing = a long typed form: BHK, area, floor, rent, deposit, facing, furnishing, parking, availability.</li>
-      <li>A client calls with a need, the broker scrolls WhatsApp. <b>A slow reply loses the deal.</b></li>
+      <li><b>Who has the problem:</b> independent property brokers and small agencies in Indian cities. We start with rental brokers in Hyderabad's IT corridor (Kondapur, Gachibowli, Madhapur, Kukatpally).</li>
+      <li>Their flats live in memory, notebooks, paper slips and WhatsApp voice notes. <b>Text tools cannot search a voice note.</b></li>
+      <li>Putting one flat on a portal means a long typed form: BHK, area, floor, rent, deposit, facing, furnishing, parking, move-in date. On a phone, on a bike, between site visits. So most flats never get written down.</li>
+      <li>The same flat is posted again and again in broker WhatsApp groups. Nobody knows which posts are the same flat.</li>
+      <li>A client calls with a need and the broker scrolls WhatsApp. <b>A slow reply loses the deal.</b></li>
     </ul>
     <div class="card">
       <h3>What one lost deal costs</h3>
-      <p>Brokers usually charge at least <b>one month's rent from both tenant and landlord</b>, up to three months in some cities.<sup>1</sup></p>
-      <p style="margin-top:12px">A 2BHK in Gachibowli averaged about <b>₹36,600/month</b> in 2025.<sup>2</sup></p>
-      <p style="margin-top:16px" class="small"><b>What brokers told us:</b> <span class="bracket">[only real lines from the call log, with permission]</span></p>
+      <p>Brokers usually charge at least <b>one month's rent from both tenant and landlord</b>, and up to three months in some cities.<sup>1</sup></p>
+      <p style="margin-top:12px">A 2BHK in Gachibowli averaged about <b>₹36,600 a month</b> in 2025.<sup>2</sup> One lost deal can mean <b>₹70,000 or more</b> in lost fees (both sides).</p>
+      <p style="margin-top:12px">The tools they have (portals, CRMs) all assume the broker will <b>type</b>. They don't.</p>
     </div>
   </div>
   <p class="src">1 Housing.com (rental brokerage norms) · 2 BizzBuzz, Aug 2025</p>
   <div class="foot">Cheeti<b>2</b></div>
 </section>
 
-<!-- 3. Why voice -->
+<!-- 3. Solution -->
+<section class="slide">
+  <p class="kicker">The solution · how Cheeti solves it</p>
+  <h2>Every pain point has a <em>voice</em> answer.</h2>
+  <table class="ps">
+    <tr><th>The broker's problem</th><th>What Cheeti does (all built and working today)</th></tr>
+    <tr><td>Flats live in voice notes</td><td>Speak a flat, or upload WhatsApp voice notes. Cheeti turns each one into a structured listing card in a median <b>3.4 seconds</b>.</td></tr>
+    <tr><td>Long typed forms</td><td><b>Zero typing.</b> One spoken sentence fills a dozen or more fields: BHK, area, rent, deposit, floor, facing, furnishing, parking, tenant type, move-in date and more.</td></tr>
+    <tr><td>Wrong details cost deals</td><td>Cheeti <b>reads the card back in a Telugu voice</b>. Missing details turn yellow with a question. Fix any field by voice: “rent 27 thousand”.</td></tr>
+    <tr><td>Slow reply to a client</td><td>New flats are matched to saved clients, with a score and reasons. <b>Ask your inventory</b> by voice: “2BHK under 30k in Kondapur?” gives instant matches.</td></tr>
+    <tr><td>Duplicate posts in broker groups</td><td><b>Group inbox:</b> drop in a WhatsApp group export. Every listing is found, reposts of the same flat are merged, client requirements are matched.</td></tr>
+    <tr><td>Stale inventory</td><td><b>Voice updates</b> (“Kondapur 2BHK rented out”) and a spoken <b>morning brief</b> of active, new and stale flats.</td></tr>
+    <tr><td>Sending it out</td><td>One tap: a WhatsApp message to the client, a broker-group post or a share-card image. <b>Phone numbers are never shared.</b></td></tr>
+  </table>
+  <div class="foot">Cheeti<b>3</b></div>
+</section>
+
+<!-- 4. Why voice -->
 <section class="slide dark">
   <p class="kicker">Why voice</p>
   <h2>Brokers already <em>speak</em> their listings. All day.</h2>
   <div class="cols">
     <ul class="b">
-      <li>They work on the move: site visits, bikes, calls. Voice notes are the habit.</li>
-      <li>Typing long forms on a phone is the bottleneck, and many brokers <b>think in Telugu</b>, not in English forms.</li>
-      <li>Cheeti keeps the habit (speaking) and removes the typing.</li>
+      <li>They work on the move: site visits, bikes, phone calls. Voice notes are already the habit.</li>
+      <li>Many brokers <b>think and speak in Telugu-English</b>, with Telugu number words: “iravai enimidi velu” means ₹28,000. English forms and English-only voice tools miss this.</li>
+      <li>Cheeti keeps the habit (speaking) and removes the work (typing).</li>
+      <li><b>Voice in and voice out:</b> the broker speaks, hears the listing back, fixes it by voice and sends it. Hands-free.</li>
     </ul>
     <div>
       <div class="card">
-        <p class="muted small" style="margin-bottom:8px">How a Hyderabad broker really says it (sample s1)</p>
-        <p style="font-family:'Instrument Serif',serif;font-size:30px;line-height:1.25">“Kondapur lo oka 2BHK undi… moodo floor… Rent <span class="fill">iravai enimidi velu</span>… Advance rendu nelalu. Family ki matrame.”</p>
-        <p class="small" style="margin-top:14px;color:#E9E2D6">→ 2BHK · Kondapur · 3rd floor · <b style="color:var(--saffron)">₹28,000</b>/month · deposit ₹56,000 · family only</p>
-      </div>
-      <p class="small" style="margin-top:18px;color:#E9E2D6"><b>Voice in and voice out:</b> hear it, fix it, send it. Hands-free.</p>
-    </div>
-  </div>
-  <div class="foot">Cheeti<b>3</b></div>
-</section>
-
-<!-- 4. Solution -->
-<section class="slide">
-  <p class="kicker">The solution</p>
-  <h2>One voice note → a listing, a match, a <em>WhatsApp</em>.</h2>
-  <div class="cols-3-2">
-    <ul class="b">
-      <li>Speak a listing or upload WhatsApp voice notes (Telugu-English or English).</li>
-      <li>Cheeti fills a structured listing. Missing must-haves turn <b>yellow with a question</b>.</li>
-      <li>It reads the card back in a Telugu voice; fix any field by voice: “rent 27 thousand”.</li>
-      <li>Matches to saved clients with reasons: budget, area + nearby areas, parking, move-in.</li>
-      <li>One tap: WhatsApp to the client, a broker-group post or a share-card image. <b>Phone numbers are never shared.</b></li>
-      <li><b>Ask your inventory:</b> “2BHK under 30k in Kondapur?” → instant matches + a spoken answer.</li>
-    </ul>
-    <div class="slip">
-      <div class="hd"><span>Sample s1 · For rent</span><span>L009</span></div>
-      <div class="ttl"><span>2BHK · Kondapur</span><span>₹28,000</span></div>
-      <div class="chips">
-        <span class="chip g">Deposit ₹56,000</span><span class="chip g">1200 sq ft</span><span class="chip g">3rd floor</span>
-        <span class="chip g">Semi-furnished</span><span class="chip g">Car parking</span><span class="chip g">Family only</span>
-        <span class="chip g">East facing</span>
-      </div>
-      <div class="match"><span>Priya (sample) · ✓ budget ✓ Kondapur ✓ car</span><b class="s">90</b></div>
-      <div class="match"><span>Rahul (sample)</span><b class="s">85</b></div>
-      <div class="chips" style="margin-top:14px;border-top:1px dashed #CFC5B5;padding-top:12px">
-        <span class="chip g">Heard</span><span class="chip y">Rent enta? (ask)</span><span class="chip n">Not said</span><span class="chip r">Area? (pick)</span>
+        <p class="muted small" style="margin-bottom:8px">How a Hyderabad broker really says it (sample s1, recorded by our team)</p>
+        <p style="font-family:'Instrument Serif',serif;font-size:28px;line-height:1.25">“Kondapur lo oka 2BHK undi… moodo floor… Rent <span class="fill">iravai enimidi velu</span>… Advance rendu nelalu. Family ki matrame.”</p>
+        <p class="small" style="margin-top:14px;color:#E9E2D6">What Cheeti writes: 2BHK · Kondapur · 3rd floor · <b style="color:var(--saffron)">rent ₹28,000 a month</b> · deposit ₹56,000 (two months) · family only. Then it matches 3 saved clients: Priya 90, Rahul 85, Anjali 65 (sample clients).</p>
       </div>
     </div>
   </div>
   <div class="foot">Cheeti<b>4</b></div>
 </section>
 
-<!-- 5. New in Round 2 -->
+<!-- 5. Features -->
 <section class="slide">
-  <p class="kicker">New in Round 2</p>
-  <h2>From one note to the <em>whole inbox</em>.</h2>
-  <div class="cols">
-    <div class="card">
-      <span class="tag">Group inbox</span>
-      <h3 style="margin-top:12px">Drop in a WhatsApp group export</h3>
-      <p>Every listing found, reposts of the same flat merged, client requirements matched. Android + iPhone formats, .txt or .zip.</p>
-      <p style="margin-top:10px"><b>Sample chat:</b> 13 messages → 7 listings → <b>5 unique</b> (2 reposts merged) + 1 client requirement.</p>
-    </div>
-    <div class="card">
-      <span class="tag">Voice updates</span>
-      <h3 style="margin-top:12px">Keep inventory fresh by voice</h3>
-      <p>“Kondapur 2BHK rented out” → closed, never matched again. Two listings fit? Cheeti asks which one. “L02 rent reduced to 29 thousand” changes only the rent.</p>
-    </div>
-    <div class="card">
-      <span class="tag">🔊 Today's brief</span>
-      <h3 style="margin-top:12px">A spoken morning brief</h3>
-      <p>Active listings, new today, stale ones (“still free?”) and the best fresh match, in Telugu-English or English.</p>
-    </div>
-    <div class="card">
-      <span class="tag">Share card + Gemini</span>
-      <h3 style="margin-top:12px">Image card and a second reader</h3>
-      <p>A square share-card image for WhatsApp (never an owner name or phone). Optional Gemini fills only empty fields; the rules always win.</p>
-    </div>
+  <p class="kicker">What it does today</p>
+  <h2>Eight features. <em>All built, all tested.</em></h2>
+  <div class="g4">
+    <div class="card"><span class="tag">Speak</span><h3 style="margin-top:10px">Speak a listing</h3><p>Record or upload voice notes in Telugu-English or English. Get a listing card. Every field is coloured: green heard, yellow ask, grey not said, red unknown area.</p></div>
+    <div class="card"><span class="tag">Check</span><h3 style="margin-top:10px">Hear it, say a fix</h3><p>The card is read back in a Telugu voice. Say “rent 27 thousand” and only that field changes. Hover a Telugu word to see what it became.</p></div>
+    <div class="card"><span class="tag">Match</span><h3 style="margin-top:10px">Clients who fit</h3><p>Top 3 saved clients, each with a score and reasons: budget, area and nearby areas, parking, family or bachelor, move-in date.</p></div>
+    <div class="card"><span class="tag">Find</span><h3 style="margin-top:10px">Ask your inventory</h3><p>Speak a client's need. Get matching flats with reasons, a WhatsApp button each, and a spoken answer.</p></div>
+    <div class="card"><span class="tag">Import</span><h3 style="margin-top:10px">Group inbox</h3><p>WhatsApp group export (.txt or .zip, Android and iPhone). Sample: 13 messages → 7 listings → 5 unique flats (2 reposts merged) + 1 client need.</p></div>
+    <div class="card"><span class="tag">Update</span><h3 style="margin-top:10px">Voice updates</h3><p>“Kondapur 2BHK rented out” closes it, so it never matches again. Two flats fit? Cheeti asks which one. “L02 rent reduced to 29 thousand” changes only the rent.</p></div>
+    <div class="card"><span class="tag">Brief</span><h3 style="margin-top:10px">Today's brief</h3><p>A spoken morning brief: active flats, new today, stale ones (“still free?”) and the best fresh match.</p></div>
+    <div class="card"><span class="tag">Send</span><h3 style="margin-top:10px">Share by WhatsApp</h3><p>Client message, broker-group post, or a square share-card image. Never an owner name or phone number. Works as a phone home-screen app.</p></div>
   </div>
+  <p class="small" style="margin-top:16px"><b>Optional second reader:</b> if a Gemini key is set, it fills only fields that are still empty. Our rules always win. If it is slow (over 5 s) or fails, Cheeti uses the rules alone.</p>
   <div class="foot">Cheeti<b>5</b></div>
 </section>
 
-<!-- 6. How it works -->
-<section class="slide">
-  <p class="kicker">How it works</p>
-  <h2>Five honest steps. <em>Flag, don't guess.</em></h2>
-  <div class="flow">
-    <div class="step"><span class="no">01</span><h3>Voice</h3><p>Sarvam <b>saaras:v4</b>: English translation + romanized Telugu. No key? Browser speech.</p></div>
-    <div class="step"><span class="no">02</span><h3>Two readers</h3><p>Both texts are read. They disagree on rent or BHK → yellow + a question.</p></div>
-    <div class="step"><span class="no">03</span><h3>Rule parser</h3><p>“iravai enimidi velu” = ₹28,000. Word lists + fuzzy area match. Every field explainable.</p></div>
-    <div class="step"><span class="no">04</span><h3>Matcher</h3><p>Budget, area + nearby, parking, family/bachelor, move-in. Reasons with every score.</p></div>
-    <div class="step"><span class="no">05</span><h3>WhatsApp</h3><p>Client message + group post (wa.me links). Telugu read-back with <b>bulbul:v3</b>.</p></div>
+<!-- 6. One of a kind -->
+<section class="slide dark">
+  <p class="kicker">Why Cheeti is one of a kind</p>
+  <h2>Built for how brokers <em>actually talk</em>, not how forms work.</h2>
+  <div class="g3">
+    <div class="card"><h3>1. It understands Telugu money</h3><p>“iravai enimidi velu” = ₹28,000. “koti iravai laksha” = ₹1.2 crore. “advance rendu nelalu” = two months' rent. Telugu ordinals, directions and area nicknames (KPHB) too.</p></div>
+    <div class="card"><h3>2. Two readers, one truth</h3><p>Each voice note is read twice: an English translation and a romanized Telugu transcript. If they disagree on rent, BHK, price or area, Cheeti asks: “Rent 28,000 or 26,000?”</p></div>
+    <div class="card"><h3>3. Flag, don't guess</h3><p>A wrong rent can lose a deal, so Cheeti never invents a value. Missing must-haves turn yellow with a question in English and Telugu. Unknown areas turn red with a picker.</p></div>
+    <div class="card"><h3>4. Voice in and voice out</h3><p>Speak, hear it back in a Telugu voice, fix it by voice, send it. The whole loop works without touching a keyboard.</p></div>
+    <div class="card"><h3>5. It reads the group, not just the broker</h3><p>It turns a whole WhatsApp broker group into clean inventory and merges reposts of the same flat (same deal, BHK and area, price within 5%).</p></div>
+    <div class="card"><h3>6. Private and keyless by design</h3><p>Phone numbers are masked the moment they are heard. Audio is not stored. With no keys at all it still runs on browser voice. One Docker command.</p></div>
   </div>
-  <ul class="b">
-    <li><b>Group inbox:</b> WhatsApp export parser → same rules → repost merge (same deal + BHK + area, price within 5%).</li>
-    <li><b>One Docker container</b>, SQLite, no database server. No keys → browser speech + device voice + saved samples.</li>
-    <li>CI boots it exactly like a judge on every push (keyless, health check, sample run).</li>
-  </ul>
+  <div class="strip">In our competitor research (slide 11) we found <b>no other broker tool that is voice-first in Telugu</b>, reads WhatsApp broker groups, and publishes its accuracy on notes it never saw.</div>
   <div class="foot">Cheeti<b>6</b></div>
 </section>
 
-<!-- 7. Users and how many -->
-<section class="slide dark">
-  <p class="kicker">Users and how many</p>
-  <h2>The user is the <em>payer</em>: the broker.</h2>
-  <div class="cols-3-2">
-    <ul class="b">
-      <li>Independent rental and resale brokers, and small agencies (2–10 agents).</li>
-      <li>RERA-registered agents in India grew from <b>27,073 (2018) to 105,712 (2025)</b>.<sup>1</sup> Many never register; one industry estimate put the total near <b>5 lakh</b>.<sup>2</sup></li>
-      <li>Hyderabad's brokerage market alone: about <b>₹4,000 crore a year</b>.<sup>3</sup></li>
-      <li><b>Beachhead:</b> Hyderabad rental brokers (Telugu-first) → Andhra Pradesh cities → Bengaluru, Chennai (next languages).</li>
-    </ul>
-    <div class="card">
-      <p class="muted small">Addressable revenue (illustrative)</p>
-      <p class="big" style="color:var(--saffron);margin:10px 0 8px">₹50 <small>crore/yr</small></p>
-      <p class="small">1 lakh registered agents × ₹4,999/year, before unregistered brokers, team plans and add-ons.</p>
-    </div>
+<!-- 7. How it works -->
+<section class="slide">
+  <p class="kicker">How it works</p>
+  <h2>Five honest steps. <em>Every field is explainable.</em></h2>
+  <div class="flow">
+    <div class="step"><span class="no">01</span><h3>Voice</h3><p>Sarvam <b>saaras:v4</b> speech-to-text gives an English translation and a romanized Telugu transcript. No key: browser speech.</p></div>
+    <div class="step"><span class="no">02</span><h3>Two readers</h3><p>Both texts are read. If they disagree on rent, price, BHK or area, the field turns yellow with a question.</p></div>
+    <div class="step"><span class="no">03</span><h3>Rule parser</h3><p>Our own parser: digits, “28k”, English and Telugu number words, fuzzy area match. Runs in milliseconds, offline.</p></div>
+    <div class="step"><span class="no">04</span><h3>Matcher</h3><p>Budget, area and nearby areas, parking, family or bachelor, move-in date. Same rules both ways. Reasons with every score.</p></div>
+    <div class="step"><span class="no">05</span><h3>Share</h3><p>Client message and group post as WhatsApp links. Read-back in a Telugu voice with Sarvam <b>bulbul:v3</b>.</p></div>
   </div>
-  <p class="src">1 eXp Realty India analysis of MoHUA data, May 2026 · 2 BroEx via YourStory, 2015 · 3 NoBroker co-founder via Telangana Today, 2021</p>
+  <ul class="b">
+    <li><b>Group inbox:</b> a WhatsApp export parser feeds the same rules, then merges reposts of the same flat.</li>
+    <li><b>Stack:</b> Python and FastAPI, SQLite, one web page, no build step. <b>One Docker container</b>, no database server.</li>
+    <li>Our parser, matcher, inbox and share code use <b>no paid service</b>. Only speech in and speech out are rented.</li>
+    <li>Automated checks boot the app exactly like a judge would, with no keys, on every code change.</li>
+  </ul>
   <div class="foot">Cheeti<b>7</b></div>
 </section>
 
-<!-- 8. Results -->
-<section class="slide results">
-  <p class="kicker">Results · measured, not claimed</p>
-  <h2>Tested on notes it <em>never saw</em>.</h2>
-  <div class="stats">
-    <div class="stat hot"><div class="v">74<small>%</small></div><div class="l">field accuracy on <b>10 held-out notes</b> (48 of 65 fields), written by a teammate and hidden until the parser was frozen</div></div>
-    <div class="stat"><div class="v">15<small>%</small></div><div class="l"><b>wrong-but-green</b> on held-out (10 of 65). Our next fix: flag, don't guess</div></div>
-    <div class="stat"><div class="v">3.4<small> s</small></div><div class="l">voice note → listing, <b>median of 5 real clips</b> (6–19 s audio, live Sarvam + Gemini)</div></div>
-    <div class="stat"><div class="v">133</div><div class="l">offline tests passing; smoke test <b>31/31</b> on a fresh clone with no keys</div></div>
-  </div>
-  <div class="cols">
+<!-- 8. Users and how many -->
+<section class="slide dark">
+  <p class="kicker">Who it is for · how many</p>
+  <h2>The user is the <em>payer</em>: the broker.</h2>
+  <div class="cols-3-2">
     <ul class="b">
-      <li>Test set: <b>30 notes</b> (16 Telugu-English, 14 English), incl. 10 held-out.</li>
-      <li>All 30 by language: Telugu-English <b>92%</b>, English <b>90%</b> of fields. Dev rows 100% (built on them, so we don't count it).</li>
-      <li>Held-out strong: BHK, floor, parking, facing (100%). Weakest: locality 3/10 (new area names, a word-list fix).</li>
+      <li><b>Primary user:</b> the independent rental and resale broker. Works alone, from a phone, in WhatsApp groups, in a mix of Telugu and English.</li>
+      <li><b>Second user:</b> small agencies with 2 to 10 agents who need one shared inventory.</li>
+      <li><b>How many:</b> RERA-registered agents in India grew from <b>27,073 (2018) to 105,712 (2025)</b>.<sup>1</sup> Many brokers never register; one industry estimate put the total near <b>5 lakh</b>.<sup>2</sup></li>
+      <li>Hyderabad's brokerage market alone is about <b>₹4,000 crore a year</b>.<sup>3</sup></li>
+      <li><b>Beachhead:</b> Hyderabad rental brokers (Telugu-first), then Andhra Pradesh cities, then Bengaluru and Chennai with the next languages.</li>
     </ul>
     <div class="card">
-      <h3>Brokers</h3>
-      <p><span class="bracket">[C]</span> real conversations · <span class="bracket">[V]</span> voice notes received.</p>
-      <p style="margin-top:10px">Feedback: <span class="bracket">['real quote, with permission']</span></p>
+      <p class="muted small">Addressable revenue (illustrative)</p>
+      <p class="big" style="color:var(--saffron);margin:10px 0 8px">₹50 <small>crore a year</small></p>
+      <p class="small">1 lakh registered agents × ₹4,999 a year. This is before unregistered brokers, team plans and add-ons.</p>
+      <p class="small" style="margin-top:12px">Up to <b>₹250 crore a year</b> if the 5 lakh estimate is right.</p>
     </div>
   </div>
-  <p class="src">Sources: RESULTS.md (eval/run_eval.py on eval/test_set.csv) · TEST_REPORT.md (30 Nov 2026) · timings from /api/notes on the 5 sample recordings, 30 Nov 2026</p>
+  <p class="src">1 eXp Realty India analysis of MoHUA data, May 2026 · 2 BroEx via YourStory, 2015 · 3 NoBroker co-founder via Telangana Today, 2021</p>
   <div class="foot">Cheeti<b>8</b></div>
 </section>
 
-<!-- 9. Dependencies -->
+<!-- 9. Results -->
 <section class="slide">
-  <p class="kicker">What it depends on</p>
-  <h2>…and what if it gets <em>costly or stops</em>.</h2>
-  <table>
-    <tr><th>Dependency</th><th>Cost today</th><th>If it gets costly or stops</th></tr>
-    <tr><td>Sarvam speech-to-text</td><td>₹30 per hour of audio, billed per second → ~₹0.25 per 30-s note</td><td>Prices ×5 and Pro still makes money. Swap one adapter file (stt.py) for another Indian-language model; demo mode already runs on browser speech.</td></tr>
-    <tr><td>Sarvam text-to-speech</td><td>₹30 per 10K characters → ~₹0.45 per read-back, cached</td><td>Fallback: the device's own voice (already built).</td></tr>
-    <tr><td>Optional LLM (Gemini)</td><td>Off by default</td><td>Rules work alone. Any LLM error or 5-s timeout → rules only.</td></tr>
-    <tr><td>WhatsApp</td><td>Free wa.me share links (no API, no policy risk)</td><td>The Business API later adds per-message cost; share links stay as the fallback.</td></tr>
-    <tr><td>Hosting</td><td>One container, any cloud</td><td>No database server (SQLite). Moves between clouds in minutes.</td></tr>
-  </table>
-  <p class="small" style="margin-top:16px"><b>Privacy:</b> phone numbers are masked and never shared; audio is not stored after processing.</p>
-  <p class="src">Sarvam AI docs + pricing</p>
+  <p class="kicker">Results · measured, not claimed</p>
+  <h2>Tested on notes it <em>never saw</em>.</h2>
+  <div class="stats">
+    <div class="stat hot"><div class="v">74<small>%</small></div><div class="l"><b>held-out field accuracy</b> (48 of 65 fields) on 10 notes written by a teammate and hidden until the parser was frozen</div></div>
+    <div class="stat"><div class="v">3.4<small> s</small></div><div class="l">voice note → listing, <b>median of 5 real recordings</b> (6 to 19 s of audio, live Sarvam)</div></div>
+    <div class="stat"><div class="v">133</div><div class="l">automated tests passing, offline, with no keys</div></div>
+    <div class="stat"><div class="v">31<small>/31</small></div><div class="l">smoke checks pass on a <b>fresh clone</b> with no keys, the way a judge runs it</div></div>
+  </div>
+  <div class="cols">
+    <ul class="b">
+      <li>Test set: <b>30 notes</b> (16 Telugu-English, 14 English), including 10 held-out.</li>
+      <li><b>100% on held-out</b> for BHK, floor, parking, facing, price and area size.</li>
+      <li>Weakest on held-out: area names (3 of 10, new areas not yet in our list), tenant type, furnishing.</li>
+    </ul>
+    <ul class="b">
+      <li><b>Wrong-but-green is 15%</b> on held-out (10 of 65 fields shown green with a wrong value). This is our top fix for Round 3.</li>
+      <li>We report the held-out number, not the 100% on the notes we built with. <b>Honest numbers are a feature.</b></li>
+    </ul>
+  </div>
+  <p class="src">RESULTS.md (eval/run_eval.py on eval/test_set.csv) · TEST_REPORT.md (30 Nov 2026) · timings from /api/notes on the 5 sample recordings, 30 Nov 2026</p>
   <div class="foot">Cheeti<b>9</b></div>
 </section>
 
-<!-- 10. Competition -->
+<!-- 10. Dependencies -->
+<section class="slide">
+  <p class="kicker">What it depends on</p>
+  <h2 style="font-size:42px;margin-bottom:16px">Every service we use, and what if it gets <em>costly or stops</em>.</h2>
+  <table class="deps">
+    <tr><th>Service and what it does</th><th>Cost today</th><th>If it gets costly</th><th>If it stops working</th></tr>
+    <tr><td>Sarvam saaras:v4 (speech-to-text, Telugu + English)</td><td>₹30 per hour of audio, billed per second: about ₹0.25 per 30-second note. Results cached.</td><td>Even at 5× the price, Pro still makes money. Swap to another Indian-language model: all Sarvam code is in one adapter file.</td><td>Cheeti falls back to browser speech (already built). Typing and saved samples still work.</td></tr>
+    <tr><td>Sarvam bulbul:v3 (Telugu read-back voice)</td><td>₹30 per 10,000 characters: about ₹0.45 per read-back. Cached, so replays are free.</td><td>Read back only on tap (already the case), or use the device voice.</td><td>The phone's own voice reads the card (already built).</td></tr>
+    <tr><td>Gemini (optional second reader)</td><td>Off by default. Fills only empty fields.</td><td>Turn it off. Our rule parser does the full job alone.</td><td>Any error or a 5-second timeout means rules only. The broker sees no error.</td></tr>
+    <tr><td>WhatsApp share links (wa.me)</td><td>Free. No API, no policy risk.</td><td>The Business API (Round 3) adds a per-message cost, paid by Pro.</td><td>Copy the text, or share the card image through any app.</td></tr>
+    <tr><td>Hosting (one Docker container + SQLite)</td><td>Any cloud, one small server</td><td>Moves between clouds in minutes. No database server.</td><td>Restart anywhere from the same image.</td></tr>
+    <tr><td>Free extras: browser speech, Tailwind, GSAP, Google Fonts</td><td>Free</td><td>n/a</td><td>Live mode does not need browser speech. The libraries only affect looks and can be served from our own server.</td></tr>
+  </table>
+  <p class="small" style="margin-top:12px"><b>Bottom line:</b> our parser, matcher, inbox and share code have no paid dependency. If every outside service stopped tomorrow, Cheeti would still run on typing and browser voice.</p>
+  <p class="src">Sarvam AI docs + pricing</p>
+  <div class="foot">Cheeti<b>10</b></div>
+</section>
+
+<!-- 11. Competition -->
 <section class="slide compete">
   <p class="kicker">Competition, honestly</p>
   <h2>Others are text- or form-first. We are <em>voice-native</em>.</h2>
   <table>
     <tr><th>Who</th><th>What they do</th><th>Gap for a Telugu-speaking solo broker</th></tr>
     <tr><td>Broker Book</td><td>Paste WhatsApp text → AI listing</td><td>Text in, not voice</td></tr>
-    <tr><td>REVA</td><td>CRM inside WhatsApp, cross-broker matching</td><td>Text / form-first</td></tr>
-    <tr><td>Estavik</td><td>₹249–₹999/month; Tamil, Hindi, English; 1 voice note/month free</td><td>No Telugu; voice is a small add-on</td></tr>
+    <tr><td>REVA</td><td>CRM inside WhatsApp, cross-broker matching</td><td>Text and form-first</td></tr>
+    <tr><td>Estavik</td><td>₹249–₹999 a month; Tamil, Hindi, English; 1 voice note a month free</td><td>No Telugu; voice is a small add-on</td></tr>
     <tr><td>PropDesk, BrokerDost</td><td>Broker CRMs</td><td>Forms and typing</td></tr>
     <tr><td>Sell.Do and other developer CRMs</td><td>Built for developer sales teams</td><td>Not for solo brokers</td></tr>
     <tr><td>Portals</td><td>Sell leads</td><td>Brokers don't want to hand over their full inventory</td></tr>
-    <tr class="us"><td>Cheeti</td><td>Speak, hear, fix, send. Telugu-first, zero setup</td><td>WhatsApp-native, broker-owned data, honest accuracy numbers</td></tr>
+    <tr class="us"><td>Cheeti</td><td>Speak, hear, fix, send. Telugu-first, zero setup</td><td>Voice in and out, reads broker groups, broker owns the data, honest accuracy numbers</td></tr>
   </table>
-  <p class="small" style="margin-top:14px"><b>Moat later:</b> each broker's inventory + client graph → an opt-in co-broking network.</p>
+  <p class="small" style="margin-top:14px"><b>Our edge that grows:</b> every broker's voice-built inventory and client list can later join an opt-in co-broking network (Round 3). Each new broker makes it more useful for the others.</p>
   <p class="src">Broker Book, Estavik, REVA, BrokerDost websites</p>
-  <div class="foot">Cheeti<b>10</b></div>
+  <div class="foot">Cheeti<b>11</b></div>
 </section>
 
-<!-- 11. Business model -->
+<!-- 12. Business model -->
 <section class="slide">
   <p class="kicker">Business model</p>
   <h2>One extra deal pays for <em>years</em> of Cheeti.</h2>
   <div class="price">
-    <div class="card"><span class="tag" style="background:var(--bone)">Free</span><div class="amt">₹0</div><p class="small">20 voice notes / month</p></div>
-    <div class="card pro"><span class="tag">Pro</span><div class="amt">₹499<span style="font-size:18px">/mo</span></div><p class="small">or ₹4,999 / year</p></div>
-    <div class="card"><span class="tag" style="background:var(--bone)">Team</span><div class="amt">₹1,999<span style="font-size:18px">/mo</span></div><p class="small">5 brokers, shared inventory</p></div>
-    <div class="card"><span class="tag" style="background:#FFE0D6">Founding</span><div class="amt">₹299<span style="font-size:18px">/mo</span></div><p class="small">locked for life</p></div>
+    <div class="card"><span class="tag" style="background:var(--bone)">Free</span><div class="amt">₹0</div><p class="small">20 voice notes a month</p></div>
+    <div class="card pro"><span class="tag">Pro</span><div class="amt">₹499<span style="font-size:18px"> a month</span></div><p class="small">or ₹4,999 a year</p></div>
+    <div class="card"><span class="tag" style="background:var(--bone)">Team</span><div class="amt">₹1,999<span style="font-size:18px"> a month</span></div><p class="small">5 brokers, shared inventory</p></div>
+    <div class="card"><span class="tag" style="background:#FFE0D6">Founding</span><div class="amt">₹299<span style="font-size:18px"> a month</span></div><p class="small">locked for life, first brokers only</p></div>
   </div>
   <ul class="b">
-    <li><b>Unit economics (estimate):</b> cost to serve ≈ ₹60–140 per busy broker per month → roughly <b>70–88% gross margin</b> on Pro.</li>
-    <li>One extra deal ≈ one month's rent from each side, far more than a year of Pro.</li>
-    <li>Add-ons later: rent agreements, portal posting, co-broking network.</li>
+    <li><b>Unit economics (estimate):</b> cost to serve is about ₹60–140 per busy broker per month, so roughly <b>70–88% gross margin</b> on Pro.</li>
+    <li>One extra deal is about one month's rent from each side. That is more than a year of Pro.</li>
+    <li>Add-ons later: rent agreements, portal posting, co-broking network fee.</li>
   </ul>
-  <div class="foot">Cheeti<b>11</b></div>
-</section>
-
-<!-- 12. Launch plan + ask -->
-<section class="slide dark">
-  <p class="kicker">Launch plan</p>
-  <h2>Hyderabad first. <em>One channel.</em> Then grow by sharing.</h2>
-  <div class="phase">
-    <div class="card"><span class="tag">Phase 1 · December</span><h3 style="margin-top:12px">Hyderabad</h3><p>Cold calls to publicly listed brokers. Target: 50 conversations → 10 free 14-day pilots → 3 founding brokers.</p></div>
-    <div class="card"><span class="tag">Phase 2 · Jan–Mar</span><h3 style="margin-top:12px">Free reach</h3><p>Every group post and share card says “Listed by voice on Cheeti”. First hire (a telecaller) only after 20 paying brokers.</p></div>
-    <div class="card"><span class="tag">Phase 3</span><h3 style="margin-top:12px">More languages</h3><p>Hindi, Tamil, Kannada; team plans; add-ons (rent agreements, portal posting, co-broking).</p></div>
-  </div>
-  <p class="small" style="color:#E9E2D6"><b>Tracked weekly:</b> conversations, pilots, weekly active brokers, notes per broker, matches sent, paying, churn.</p>
-  <p style="margin-top:16px;font-size:26px"><b style="color:var(--saffron)">Our ask:</b> broker pilots, proptech mentors, and voice-UX feedback from the Wispr team.</p>
   <div class="foot">Cheeti<b>12</b></div>
 </section>
 
-<!-- 13. Sources -->
+<!-- 13. Launch plan -->
+<section class="slide dark">
+  <p class="kicker">Launch plan · first users, then growth</p>
+  <h2>Hyderabad first. <em>One channel.</em> Then grow by sharing.</h2>
+  <div class="phase">
+    <div class="card"><span class="tag">Phase 1 · December</span><h3 style="margin-top:10px">First 10 brokers</h3><p>We call and visit brokers who list publicly in Kondapur, Gachibowli, Madhapur and Kukatpally. We turn one of <b>their own</b> voice notes into a listing in front of them. Target: 50 conversations → 10 free 14-day pilots → 3 paying founding brokers.</p></div>
+    <div class="card"><span class="tag">Phase 2 · January to March</span><h3 style="margin-top:10px">Grow by sharing</h3><p>Every group post and share card says “Listed by voice on Cheeti”, and each one reaches a whole broker group. A free month for each broker who brings another. Short Telugu demo videos. First hire (a telecaller) only after 20 paying brokers.</p></div>
+    <div class="card"><span class="tag">Phase 3 · after 100 brokers</span><h3 style="margin-top:10px">New cities, new languages</h3><p>Andhra Pradesh cities, then Bengaluru and Chennai with Kannada and Tamil. Team plans for agencies. Add-ons: rent agreements, portal posting, co-broking.</p></div>
+  </div>
+  <p class="small" style="color:#E9E2D6"><b>Tracked every week:</b> conversations, pilots, weekly active brokers, voice notes per broker, matches sent, paying brokers, churn.</p>
+  <p class="small" style="color:#E9E2D6;margin-top:8px"><b>Rule for the roadmap:</b> when 3 or more pilot brokers ask for the same thing, it gets built next.</p>
+  <div class="foot">Cheeti<b>13</b></div>
+</section>
+
+<!-- 14. Round 3 -->
+<section class="slide r3">
+  <p class="kicker">Round 3 plans · not built yet</p>
+  <h2>From a smart tool to the broker's <em>voice network</em>.</h2>
+  <div class="g2">
+    <div class="card"><span class="tag">1 · Trust</span><h3 style="margin-top:10px">Flag, don't guess, everywhere</h3><p>Every field gets a confidence. Low confidence shows yellow, not green. Grow the area list from real broker notes. Test on a new held-out set of real broker voice notes (with permission).</p><p class="goal">Goal: wrong-but-green from 15% to under 5%; held-out accuracy from 74% to 85%+.</p></div>
+    <div class="card"><span class="tag">2 · Real brokers</span><h3 style="margin-top:10px">10 Hyderabad pilot brokers</h3><p>Cheeti used on real deals, every day. We publish usage, not opinions: notes per broker per week, matches sent, flats closed by voice.</p><p class="goal">Goal: 10 pilots, 3 paying founding brokers, weekly numbers in the repo.</p></div>
+    <div class="card"><span class="tag">3 · No app to open</span><h3 style="margin-top:10px">Forward a voice note to Cheeti on WhatsApp</h3><p>The broker forwards any voice note to a Cheeti WhatsApp number and gets the listing card and client matches back in the same chat. No new app, no new habit.</p><p class="goal">Goal: the full speak → match → send loop inside WhatsApp.</p></div>
+    <div class="card"><span class="tag">4 · Network</span><h3 style="margin-top:10px">Voice co-broking, more languages</h3><p>Opt-in: one broker's flat meets another broker's client, without sharing phone numbers. Add Hindi, Tamil and Kannada. Each new language needs one word file and 20 test clips.</p><p class="goal">Goal: first cross-broker match; first non-Telugu city.</p></div>
+  </div>
+  <div class="foot">Cheeti<b>14</b></div>
+</section>
+
+<!-- 15. Summary -->
+<section class="slide dark">
+  <p class="kicker">In one slide</p>
+  <h2>Cheeti turns a broker's <em>voice</em> into deals.</h2>
+  <ul class="b">
+    <li><b>Problem:</b> brokers' flats live in voice notes and memory. Typing forms is slow, and a slow reply loses a deal worth ₹70,000 or more.</li>
+    <li><b>Solution:</b> speak a flat once. Get a checked listing, matched clients and a ready WhatsApp message in seconds, in Telugu-English or English.</li>
+    <li><b>Users:</b> independent brokers and small agencies. 1 lakh registered agents in India, up to 5 lakh in total. Starting in Hyderabad.</li>
+    <li><b>Dependencies:</b> Sarvam for speech in and out, Gemini optional. Every service has a working fallback that is already built.</li>
+    <li><b>Launch:</b> 50 broker conversations → 10 pilots → 3 founding brokers in December, then growth through every shared post.</li>
+    <li><b>Round 3:</b> wrong-but-green under 5%, real pilot numbers, Cheeti inside WhatsApp, voice co-broking.</li>
+  </ul>
+  <div class="strip" style="font-size:21px"><b>Our ask:</b> introductions to Hyderabad brokers for pilots, proptech mentors, and voice-UX feedback.</div>
+  <div class="foot">Cheeti<b>15</b></div>
+</section>
+
+<!-- 16. Sources -->
 <section class="slide">
   <p class="kicker">Sources</p>
   <h2>Where the numbers <em>come from</em>.</h2>
@@ -399,11 +427,11 @@
         <li>TEST_REPORT.md: 133 tests, smoke test keyless / live / fresh clone</li>
         <li>Timings: /api/notes on 5 sample recordings, 30 Nov 2026</li>
       </ol>
-      <p class="small" style="margin-top:18px">Code: github.com/saisriram-dev/cheeti<br>Demo: <span class="bracket">[YouTube link]</span></p>
-      <p class="tiny" style="margin-top:12px">All sample people in the demo are fake and labelled (sample).</p>
+      <p class="small" style="margin-top:18px">Live: cheeti-0ijz.onrender.com · Demo video: youtu.be/4Y2sUTBV9JU · Code: github.com/saisriram-dev/cheeti</p>
+      <p class="tiny" style="margin-top:12px">All sample people in the demo are fake and labelled (sample). Estimates are marked as estimates.</p>
     </div>
   </div>
-  <div class="foot">Cheeti<b>13</b></div>
+  <div class="foot">Cheeti<b>16</b></div>
 </section>
 
 </body>

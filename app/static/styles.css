@@ -448,6 +448,18 @@ em { font-family: var(--f-serif); font-style: italic; font-weight: 400; letter-s
 .why-sub { font-size: 16px; color: var(--ink-2); max-width: 28rem; }
 .footer { padding-block: 80px calc(40px + var(--dock-h)); overflow: hidden; }
 .foot-te { position: relative; display: inline-block; font-family: var(--f-te); font-weight: 800; font-size: clamp(110px, 26vw, 400px); line-height: 1; }
+.foot-te { transition: opacity .32s ease; }
+.foot-te.morph { opacity: 0; }
+.footer .wrap { position: relative; }
+.foot-dust { display: none; position: absolute; left: 0; top: 0; width: 100%; height: 0; pointer-events: none; opacity: 0; transition: opacity .32s ease; }
+.foot-dust.on { display: block; }
+@supports (overflow: clip) { .footer.dark { overflow: clip; } }   /* clipped, never scrollable inside */
+.foot-te[lang="hi"] { font-family: "Anek Devanagari", "Noto Sans Devanagari", "Nirmala UI", sans-serif; }
+.foot-te[lang="ta"] { font-family: "Anek Tamil", "Noto Sans Tamil", "Nirmala UI", sans-serif; }
+.foot-te[lang="kn"] { font-family: "Anek Kannada", "Noto Sans Kannada", "Nirmala UI", sans-serif; }
+.foot-te[lang="ml"] { font-family: "Anek Malayalam", "Noto Sans Malayalam", "Nirmala UI", sans-serif; }
+.foot-te[lang="bn"] { font-family: "Anek Bangla", "Noto Sans Bengali", "Nirmala UI", sans-serif; }
+.foot-te[lang="en"] { font-family: var(--f-display); letter-spacing: -.04em; }
 .foot-outline { color: transparent; -webkit-text-stroke: 2px var(--saffron); }
 .foot-fill { position: absolute; inset: 0; color: var(--saffron); }
 .foot-row { margin-top: 32px; display: flex; flex-wrap: wrap; gap: 20px; align-items: center; justify-content: space-between; }

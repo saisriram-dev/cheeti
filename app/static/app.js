@@ -3152,6 +3152,199 @@ function wheelSwipe(w) {
   }, { passive: true });
 }
 
+// ------------------------------------------------------------------ footer word: "Cheeti" across languages
+
+const FOOT_WORDS = [
+  { lang: "te", text: "చీటీ", name: "Telugu" },
+  { lang: "hi", text: "चिट्ठी", name: "Hindi" },
+  { lang: "ta", text: "சீட்டு", name: "Tamil" },
+  { lang: "kn", text: "ಚೀಟಿ", name: "Kannada" },
+  { lang: "ml", text: "ചീട്ട്", name: "Malayalam" },
+  { lang: "bn", text: "চিঠি", name: "Bengali" },
+  { lang: "en", text: "Cheeti", name: "English" },
+];
+const FOOT_HOLD_MS = 3000;      // how long each word rests
+const FOOT_MORPH_MS = 2000;     // dissolve -> swirl -> reassemble
+const FOOT_FADE_MS = 320;       // text <-> particles crossfade
+
+/** Shrink the footer word only if it would overflow its column; keep the block height fixed. */
+function fitFootWord(el) {
+  el.style.fontSize = "";
+  const room = el.parentElement.clientWidth;
+  if (el.offsetWidth > room) {
+    const size = parseFloat(getComputedStyle(el).fontSize);
+    el.style.fontSize = `${Math.floor(size * (room / el.offsetWidth) * 0.98)}px`;
+  }
+}
+
+/** Points covering the footer word's glyphs, in canvas CSS pixels, sorted left to right. */
+function sampleFootWord(el, box) {
+  const span = el.querySelector(".foot-outline");
+  const cs = getComputedStyle(el);
+  const size = parseFloat(cs.fontSize);
+  const r = span.getBoundingClientRect();
+  const off = document.createElement("canvas");
+  off.width = Math.ceil(box.width);
+  off.height = Math.ceil(box.height);
+  const ctx = off.getContext("2d", { willReadFrequently: true });
+  ctx.font = `${cs.fontWeight} ${size}px ${cs.fontFamily}`;
+  if ("letterSpacing" in ctx && cs.letterSpacing !== "normal") ctx.letterSpacing = cs.letterSpacing;
+  const m = ctx.measureText(span.textContent);
+  const ascent = m.fontBoundingBoxAscent ?? size * 0.8;
+  const descent = m.fontBoundingBoxDescent ?? size * 0.2;
+  // CSS centres the font's ascent+descent inside the span's content box: find the baseline the same way.
+  const baseline = r.top - box.top + (r.height - ascent - descent) / 2 + ascent;
+  ctx.fillStyle = "#000";
+  ctx.fillText(span.textContent, r.left - box.left, baseline);
+  const gap = Math.max(3, Math.round(size / 48));
+  const data = ctx.getImageData(0, 0, off.width, off.height).data;
+  const pts = [];
+  for (let y = 0; y < off.height; y += gap) {
+    for (let x = 0; x < off.width; x += gap) {
+      if (data[(y * off.width + x) * 4 + 3] > 140) pts.push({ x, y });
+    }
+  }
+  pts.sort((a, b) => a.x - b.x || a.y - b.y);
+  return { pts, gap, size };
+}
+
+const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+
+/** Cycle the big footer word through Indian languages; each change dissolves into particles that
+ *  swirl and settle into the next word (still Telugu only when motion is reduced). */
+function initFootWord() {
+  const el = $("#foot-word");
+  if (!el || reducedMotion()) return;
+  const spans = [el.querySelector(".foot-outline"), el.querySelector(".foot-fill")];
+  const canvas = document.createElement("canvas");
+  canvas.className = "foot-dust";
+  canvas.setAttribute("aria-hidden", "true");
+  el.parentElement.appendChild(canvas);
+  const ctx = canvas.getContext("2d");
+
+  const lockHeight = () => { el.style.minHeight = ""; el.style.fontSize = ""; el.style.minHeight = `${el.offsetHeight}px`; fitFootWord(el); };
+  lockHeight();
+  if (document.fonts) {
+    document.fonts.ready.then(lockHeight);
+    FOOT_WORDS.forEach((w) => {   // fetch every script's font now so each morph samples the real glyphs
+      el.lang = w.lang;
+      document.fonts.load(`800 100px ${getComputedStyle(el).fontFamily}`, w.text).catch(() => {});
+    });
+    el.lang = FOOT_WORDS[0].lang;
+  }
+  let resizeTimer = 0;
+  window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(lockHeight, 150); });
+
+  /** Size the particle canvas over the word with room for the swirl; returns its box. */
+  const placeCanvas = () => {
+    const pad = parseFloat(getComputedStyle(el).fontSize) * 0.35;
+    canvas.style.top = `${el.offsetTop - pad}px`;
+    canvas.style.height = `${el.offsetHeight + pad * 2}px`;
+    canvas.classList.add("on");
+    const box = canvas.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(box.width * dpr);
+    canvas.height = Math.round(box.height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return box;
+  };
+
+  const show = (w) => {
+    el.lang = w.lang;
+    el.setAttribute("aria-label", `Cheeti in ${w.name}`);
+    spans.forEach((s) => { s.textContent = w.text; });
+    fitFootWord(el);
+  };
+
+  /** Pair every old point with a new one and give it a curved path through a scattered midpoint. */
+  const buildParticles = (from, to, box) => {
+    const n = Math.max(from.pts.length, to.pts.length);
+    if (!from.pts.length || !to.pts.length) return [];
+    const cx = box.width / 2;
+    const cy = box.height / 2;
+    const spread = Math.max(from.size, to.size) * 0.55;
+    const parts = [];
+    for (let k = 0; k < n; k++) {
+      const a = from.pts[Math.floor((k * from.pts.length) / n)];
+      const b = to.pts[Math.floor((k * to.pts.length) / n)];
+      const ang = Math.atan2(a.y - cy, a.x - cx) + (Math.random() - 0.5) * 1.6;
+      const dist = spread * (0.35 + Math.random() * 0.75);
+      parts.push({
+        ax: a.x, ay: a.y, bx: b.x, by: b.y,
+        cx: (a.x + b.x) / 2 + Math.cos(ang) * dist,
+        cy: (a.y + b.y) / 2 + Math.sin(ang) * dist - spread * 0.25,
+        delay: (a.x / box.width) * 0.28 + Math.random() * 0.06,   // a wave that runs left to right
+        spark: Math.random() < 0.14,
+        twinkle: Math.random() * Math.PI * 2,
+      });
+    }
+    return parts;
+  };
+
+  /** Run one morph; resolves when the new word is back as real text. */
+  const morph = (next) => new Promise((done) => {
+    const box = placeCanvas();
+    const from = sampleFootWord(el, box);
+    show(next);
+    const to = sampleFootWord(el, box);
+    const parts = buildParticles(from, to, box);
+    if (!parts.length) { canvas.classList.remove("on"); done(); return; }
+    const dot = Math.max(from.gap, to.gap) * 0.78;
+    const main = getComputedStyle(spans[1]).color;
+    const spark = getComputedStyle(document.documentElement).getPropertyValue("--bone").trim() || "#fff";
+    el.classList.add("morph");
+    canvas.style.opacity = "1";
+    const start = performance.now();
+    const frame = (now) => {
+      const t = Math.min(1, (now - start) / FOOT_MORPH_MS);
+      const fadeIn = Math.min(1, (now - start) / FOOT_FADE_MS);
+      ctx.clearRect(0, 0, box.width, box.height);
+      for (const p of parts) {
+        const local = Math.min(1, Math.max(0, (t - p.delay) / 0.66));
+        const e = easeInOut(local);
+        const u = 1 - e;
+        const x = u * u * p.ax + 2 * u * e * p.cx + e * e * p.bx;
+        const y = u * u * p.ay + 2 * u * e * p.cy + e * e * p.by;
+        const flight = Math.sin(Math.PI * local);              // 0 at rest, 1 mid-air
+        const s = dot * (1 - flight * 0.45);
+        ctx.globalAlpha = fadeIn * Math.min(1, 0.55 + 0.45 * (1 - flight) + 0.25 * flight * Math.sin(now / 90 + p.twinkle));
+        ctx.fillStyle = p.spark && flight > 0.15 ? spark : main;
+        ctx.fillRect(x - s / 2, y - s / 2, s, s);
+      }
+      ctx.globalAlpha = 1;
+      if (t < 1) { requestAnimationFrame(frame); return; }
+      el.classList.remove("morph");                            // real text fades back over the settled dust
+      canvas.style.opacity = "0";
+      setTimeout(() => { ctx.clearRect(0, 0, box.width, box.height); canvas.classList.remove("on"); done(); }, FOOT_FADE_MS);
+    };
+    requestAnimationFrame(frame);
+  });
+
+  let i = 0;
+  let visible = false;
+  let timer = 0;
+  const resume = () => { if (!timer && visible && !document.hidden) timer = setTimeout(tick, FOOT_HOLD_MS); };
+  const tick = async () => {
+    timer = 0;
+    if (!visible || document.hidden) return;
+    timer = -1;   // busy: a resume during the morph must not start a second cycle
+    i = (i + 1) % FOOT_WORDS.length;
+    try {
+      await morph(FOOT_WORDS[i]);
+    } catch (err) {                                            // canvas trouble: fall back to a plain swap
+      console.warn("footer morph", err);
+      el.classList.remove("morph");
+      canvas.style.opacity = "0";
+      canvas.classList.remove("on");
+      show(FOOT_WORDS[i]);
+    }
+    timer = 0;
+    resume();
+  };
+  new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; resume(); }).observe(el.closest("footer") || el);
+  document.addEventListener("visibilitychange", resume);
+}
+
 function boot() {
   $("#result-card").innerHTML = emptyChit();
   showTail(false);
@@ -3174,6 +3367,7 @@ function boot() {
   initBottomBar();
   initCoach();
   initWheel();
+  initFootWord();
   loadHealth();
   loadSamples();
   loadLists();
