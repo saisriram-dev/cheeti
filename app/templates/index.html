@@ -53,7 +53,7 @@
   <link rel="stylesheet" href="/static/styles.css">
   <style>
     /* M11: "How it works" scroll wheel + "Where Cheeti goes next" (scoped here; styles.css is untouched). */
-    :root { --indigo: #3730A3; --indigo-deep: #312E81; --indigo-ink: #1E1B4B; --indigo-50: #EEF2FF; --indigo-100: #E0E7FF; --indigo-200: #C7D2FE; --live: #15803D; }
+    :root { --live: #15803D; }
 
     /* ---- How it works. Static first (reduced motion / before JS): a plain grid of posters. */
     .wheel-head .sec-title { font-size: clamp(42px, 6.2vw, 100px); }
@@ -78,46 +78,60 @@
       margin: calc(var(--card-h, 330px) / -2) 0 0 calc(var(--card-w, 360px) / -2); will-change: transform, opacity; backface-visibility: hidden; cursor: pointer; }
     .wheel-js .wheel-card.is-center { cursor: default; }
     .wheel-js .wheel-card .poster { min-height: 0; }
-    .wheel-js .wheel-card.is-center .poster { box-shadow: 0 0 0 2px rgba(55, 48, 163, .28), 0 34px 60px -26px rgba(55, 48, 163, .7); }
-    .wheel-js .poster-no { font-size: clamp(54px, 9vh, 84px); }
+    .wheel-js .wheel-card { transform-origin: 50% 0; }   /* cards hang from the cord by their top edge */
+    .wheel-js .wheel-card::before { content: ""; position: absolute; z-index: 3; top: -11px; left: 50%; width: 30px; height: 22px; margin-left: -15px;
+      border-radius: 6px; background: var(--ink); box-shadow: 0 2px 0 color-mix(in srgb, var(--ink) 30%, transparent); }   /* the peg */
+    .wheel-js .wheel-card::after { content: ""; position: absolute; z-index: 4; top: -4px; left: 50%; width: 8px; height: 8px; margin-left: -4px;
+      border-radius: 9999px; background: var(--tomato); }
+    .wheel-js .wheel-card.is-center .poster { border-color: var(--ink); box-shadow: var(--shadow-up); }
+    .wheel-js .poster-no { font-size: clamp(56px, 9vh, 88px); }
     .wheel-js .wheel-glow { display: block; position: absolute; left: 50%; top: 46%; width: min(130vw, 980px); aspect-ratio: 1; transform: translate(-50%, -50%);
-      pointer-events: none; background: radial-gradient(closest-side, rgba(99, 102, 241, .20), rgba(99, 102, 241, .07) 55%, transparent 74%); }
+      pointer-events: none; background: radial-gradient(closest-side, color-mix(in srgb, var(--saffron) 22%, transparent), color-mix(in srgb, var(--blush) 14%, transparent) 55%, transparent 74%); }
     .wheel-js .wheel-rim { display: block; position: absolute; left: 50%; top: 46%; overflow: visible; pointer-events: none; will-change: transform; }
-    .wheel-rim .rim { fill: none; stroke: rgba(55, 48, 163, .16); stroke-width: 1.5; }
-    .wheel-rim .ticks { fill: none; stroke: rgba(55, 48, 163, .30); stroke-width: 12; stroke-dasharray: 1 5; }
-    .wheel-rim .spoke { stroke: rgba(55, 48, 163, .10); stroke-width: 1.5; }
-    .wheel-rim .spoke.main { stroke: rgba(55, 48, 163, .22); stroke-dasharray: 3 9; }
-    .wheel-rim .stop { fill: var(--paper); stroke: var(--indigo); stroke-width: 2; transition: fill .3s ease; }
-    .wheel-rim .stop.is-on { fill: var(--indigo); }
+    .wheel-rim .cord { fill: none; stroke: var(--ink); stroke-width: 2; opacity: .55; }
+    .wheel-rim .rim { fill: none; stroke: color-mix(in srgb, var(--ink) 16%, transparent); stroke-width: 1.5; }
+    .wheel-rim .ticks { fill: none; stroke: color-mix(in srgb, var(--ink) 26%, transparent); stroke-width: 12; stroke-dasharray: 1 5; }
+    .wheel-rim .spoke { stroke: color-mix(in srgb, var(--ink) 8%, transparent); stroke-width: 1.5; }
+    .wheel-rim .spoke.main { stroke: color-mix(in srgb, var(--ink) 20%, transparent); stroke-dasharray: 3 9; }
+    .wheel-rim .stop { fill: var(--paper); stroke: var(--ink); stroke-width: 2; transition: fill .3s ease; }
+    .wheel-rim .stop.is-on { fill: var(--tomato); stroke: var(--tomato); }
     .wheel-js .wheel-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-    .wheel-cap { font-family: var(--f-display); font-weight: 800; letter-spacing: -.02em; font-size: 15px; color: var(--indigo-ink); white-space: nowrap; }
-    .wheel-cap b { font-size: 22px; color: var(--indigo); }
-    .wheel-cap span { font-family: var(--f-serif); font-style: italic; font-weight: 400; font-size: 20px; letter-spacing: 0; }
+    .wheel-cap { font-family: var(--f-display); font-weight: 800; letter-spacing: -.02em; font-size: 15px; color: var(--ink-2); white-space: nowrap; }
+    .wheel-cap b { font-size: 22px; color: var(--ink); }
+    .wheel-cap span { font-family: var(--f-serif); font-style: italic; font-weight: 400; font-size: 20px; letter-spacing: 0; color: var(--henna); }
     @media (max-width: 639px) { .wheel-cap { display: none; } }
     .crsl-dots { display: flex; flex-wrap: wrap; margin-left: -12px; }
     .crsl-dot { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 9999px; background: transparent; cursor: pointer; }
-    .crsl-dot::before { content: ""; width: 10px; height: 10px; border-radius: 9999px; background: var(--indigo-200); transition: width .25s ease, background-color .25s ease; }
-    .crsl-dot[aria-current="true"]::before { width: 28px; background: var(--indigo); }
+    .crsl-dot::before { content: ""; width: 10px; height: 10px; border-radius: 9999px; background: color-mix(in srgb, var(--ink) 20%, transparent); transition: width .25s ease, background-color .25s ease; }
+    .crsl-dot[aria-current="true"]::before { width: 28px; background: var(--tomato); }
     .crsl-arrows { display: none; gap: 10px; }
     @media (min-width: 640px) { .crsl-arrows { display: flex; } }
-    .crsl-arrow { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 9999px; border: 1.5px solid var(--indigo);
-      color: var(--indigo); background: var(--paper); transition: background-color .2s ease, color .2s ease; }
-    .crsl-arrow:hover { background: var(--indigo); color: #fff; }
+    .crsl-arrow { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 9999px; border: 1.5px solid var(--ink);
+      color: var(--ink); background: var(--paper); transition: background-color .2s ease, color .2s ease; }
+    .crsl-arrow:hover { background: var(--ink); color: var(--bone); }
 
-    .poster { height: 100%; min-height: 290px; display: flex; flex-direction: column; gap: 10px; padding: 24px 22px 26px; border-radius: 28px;
-      color: var(--indigo-ink); border: 1px solid rgba(55, 48, 163, .12); background: linear-gradient(155deg, #F5F6FF 0%, var(--indigo-100) 100%);
-      box-shadow: 0 1px 0 rgba(55, 48, 163, .06), 0 20px 36px -22px rgba(55, 48, 163, .55); transition: box-shadow .35s ease; }
-    .wheel-card:nth-child(4) .poster { background: linear-gradient(155deg, #F5F3FF 0%, #DDD6FE 100%); }
-    .wheel-card:nth-child(5) .poster { background: linear-gradient(155deg, var(--indigo-50) 0%, var(--indigo-200) 100%); }
-    .wheel-card:nth-child(6) .poster { background: linear-gradient(155deg, var(--indigo-100) 0%, #EDE9FE 100%); }
-    .wheel-card:nth-child(7) .poster { background: linear-gradient(155deg, var(--indigo-50) 0%, #DBEAFE 100%); }
-    .wheel-card:nth-child(8) .poster { background: linear-gradient(155deg, #F5F3FF 0%, var(--indigo-200) 100%); }
+    /* Posters in the page's own palette, like the original How it works panels: bone, blush, night, turmeric, saffron, henna. */
+    .poster { height: 100%; min-height: 290px; display: flex; flex-direction: column; gap: 10px; padding: 26px 24px; border-radius: 10px 10px var(--radius) var(--radius);
+      color: var(--ink); background: var(--bone); border: 1.5px solid var(--line-2); box-shadow: var(--shadow); transition: box-shadow .35s ease, border-color .35s ease; }
+    .wheel-card:nth-child(4) .poster { background: var(--blush-tint); }
+    .wheel-card:nth-child(5) .poster { background: var(--night); color: var(--bone); }
+    .wheel-card:nth-child(6) .poster { background: var(--turmeric-tint); }
+    .wheel-card:nth-child(7) .poster { background: var(--saffron); }
+    .wheel-card:nth-child(8) .poster { background: var(--henna); color: var(--bone); }
     .poster-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-    .poster-no { font-family: var(--f-display); font-weight: 800; letter-spacing: -.05em; font-size: 76px; line-height: .85; color: var(--indigo); }
-    .poster-ico { flex: none; width: 58px; height: 58px; display: grid; place-items: center; border-radius: 18px; background: #fff; font-size: 28px;
-      color: var(--indigo); box-shadow: 0 8px 18px -10px rgba(55, 48, 163, .6); }
-    .poster h3 { margin-top: auto; font-family: var(--f-display); font-weight: 800; letter-spacing: -.035em; font-size: 30px; line-height: 1; }
-    .poster p { font-size: 15.5px; line-height: 1.45; color: var(--indigo-deep); }
+    .poster-no { font-family: var(--f-serif); font-style: italic; font-size: 80px; line-height: .8; color: var(--brick-ink); }
+    .wheel-card:nth-child(4) .poster-no { color: var(--terracotta-ink); }
+    .wheel-card:nth-child(5) .poster-no { color: var(--saffron); }
+    .wheel-card:nth-child(6) .poster-no { color: var(--turmeric-ink); }
+    .wheel-card:nth-child(7) .poster-no { color: var(--ink); }
+    .wheel-card:nth-child(8) .poster-no { color: var(--blush); }
+    .poster-ico { flex: none; width: 56px; height: 56px; display: grid; place-items: center; border-radius: 16px; font-size: 27px; color: var(--ink);
+      background: var(--paper); border: 1.5px dashed color-mix(in srgb, var(--dust) 70%, transparent); }
+    .wheel-card:nth-child(5) .poster-ico, .wheel-card:nth-child(8) .poster-ico { color: var(--bone); background: color-mix(in srgb, var(--bone) 12%, transparent);
+      border-color: color-mix(in srgb, var(--bone) 35%, transparent); }
+    .poster h3 { margin-top: auto; font-family: var(--f-display); font-weight: 800; letter-spacing: -.035em; font-size: 32px; line-height: 1; }
+    .poster p { font-size: 15.5px; line-height: 1.45; color: var(--ink-2); }
+    .wheel-card:nth-child(5) .poster p, .wheel-card:nth-child(8) .poster p { color: color-mix(in srgb, var(--bone) 84%, transparent); }
     @media (prefers-reduced-motion: reduce) { .crsl-dot::before, .crsl-arrow, .poster, .wheel-rim .stop { transition: none; } }
 
     /* ---- Where Cheeti goes next: same editorial language as the rest of the page (bone, dashed edges, serif numbers). */

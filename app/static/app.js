@@ -3009,17 +3009,18 @@ function layoutWheel(w) {
   const vw = document.documentElement.clientWidth;
   const cardH = Math.round(Math.max(236, Math.min(360, w.ring.clientHeight * 0.9)));
   const cardW = Math.round(Math.min(400, vw * 0.74, cardH * 1.2));
-  const radius = cardW * 2.7;
-  const step = Math.asin(Math.min(0.95, (cardW * 0.8) / radius));
-  w.geo = { cardW, cardH, radius, step };
+  const radius = cardW * 2.7;                       // pivot -> card centre
+  const cord = radius + cardH / 2;                  // pivot -> the cord the cards hang from
+  const step = Math.asin(Math.min(0.95, (cardW * 0.97) / cord));   // neighbours almost touch: one connected band
+  w.geo = { cardW, cardH, radius, cord, step };
   w.ring.style.setProperty("--card-w", `${cardW}px`);
   w.ring.style.setProperty("--card-h", `${cardH}px`);
   drawRim(w);
 }
 
-/** The wheel itself: outer rim through the card centres, a ticked inner dial, spokes and one stop per card. */
+/** The wheel itself: the cord the cards hang from, a ticked inner dial, spokes and one stop per card. */
 function drawRim(w) {
-  const { radius: R, cardH, step } = w.geo;
+  const { radius: R, cardH, cord, step } = w.geo;
   const inner = Math.max(40, R - cardH / 2 - 34);
   const at = (angle, r) => [R + r * Math.sin(angle), R - r * Math.cos(angle)].map((v) => v.toFixed(1));
   let spokes = "";
@@ -3038,7 +3039,7 @@ function drawRim(w) {
   w.rim.style.width = `${size}px`;
   w.rim.style.height = `${size}px`;
   w.rim.style.marginLeft = `${-R}px`;
-  w.rim.innerHTML = `<circle class="rim" cx="${R}" cy="${R}" r="${R}"/>${spokes}`
+  w.rim.innerHTML = `<circle class="cord" cx="${R}" cy="${R}" r="${cord}"/>${spokes}`
     + `<circle class="ticks" cx="${R}" cy="${R}" r="${inner}" pathLength="720"/>`
     + `<circle class="rim" cx="${R}" cy="${R}" r="${inner + 12}"/>${stops}`;
   w.stops = Array.from(w.rim.querySelectorAll(".stop"));
@@ -3067,20 +3068,19 @@ function tickWheel(w) {
   if (w.cur !== w.target) w.raf = requestAnimationFrame(() => tickWheel(w));
 }
 
-/** Place every card on the rim: centre card big and flat, the others smaller, tilted and faded. */
+/** Hang every card from the cord by its top edge: centre card full size, the others smaller and fainter. */
 function paintWheel(w) {
-  const { radius: R, step } = w.geo;
+  const { cord, step } = w.geo;
   const deg = 180 / Math.PI;
   w.cards.forEach((card, i) => {
     const d = i - w.cur;
     const far = Math.abs(d);
     const angle = d * step;
-    const x = R * Math.sin(angle);
-    const y = R * (1 - Math.cos(angle));
-    const scale = 1 - 0.17 * Math.min(far, 3);
-    const fade = far <= 1 ? 1 - 0.22 * far : Math.max(0, 0.78 - 0.32 * (far - 1));
-    card.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(${(angle * deg).toFixed(2)}deg) `
-      + `perspective(1000px) rotateY(${(-d * 14).toFixed(2)}deg) scale(${scale.toFixed(3)})`;
+    const x = cord * Math.sin(angle);               // top-centre of the card rides the cord
+    const y = cord * (1 - Math.cos(angle));
+    const scale = 1 - 0.14 * Math.min(far, 3);
+    const fade = far <= 1 ? 1 - 0.08 * far : Math.max(0, 0.92 - 0.38 * (far - 1));
+    card.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(${(angle * deg).toFixed(2)}deg) scale(${scale.toFixed(3)})`;
     card.style.opacity = fade.toFixed(3);
     card.style.visibility = fade < 0.02 ? "hidden" : "visible";
     card.style.zIndex = String(100 - Math.round(far * 10));
