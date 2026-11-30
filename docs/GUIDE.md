@@ -170,29 +170,7 @@ To show a **red** chip, type an area Cheeti doesn't know, e.g. `2BHK in Rampur, 
 
 ---
 
-## 5. The 2:50 demo video — click path
-
-Start keyless, or live if your keys work (live is more impressive). Before recording, run `docker compose down` then `up`, so the data is fresh. Use Chrome, and set the window to phone size or full laptop.
-
-| Time | Click | Say |
-|---|---|---|
-| 0:00–0:15 | The page is at the top (hero). | "This is Cheeti. Hyderabad property brokers live on WhatsApp and hate typing. Cheeti lets them just speak." |
-| 0:15–0:25 | Click **Play a sample**. | "Here a broker speaks a flat in Telugu-English, the way they really talk." |
-| 0:25–0:55 | Let the s1 audio play. Hover over **iravai enimidi velu**. | "Cheeti understood 'iravai enimidi velu' as 28,000 rupees, 'moodo floor' as third floor, and 'two months advance' as 56,000. Every field is green." |
-| 0:55–1:05 | Click **🔊 Hear it**. | "It reads it back in Telugu-English, so the broker can check without reading." |
-| 1:05–1:20 | In **Type a fix**, type `rent 27 thousand`, then **Fix it**. | "A wrong number? Just say the fix. Only the rent changes, and the matches update." |
-| 1:20–1:40 | Scroll to **Clients who fit**. Point at Priya's reasons. | "Three saved clients fit. Each score has reasons: within budget, wants Kondapur, car parking." |
-| 1:40–1:55 | Click **Send to Priya on WhatsApp** (WhatsApp opens; close it). Then click **Make a share card**. | "One tap writes the WhatsApp message. No phone number is ever shared. There's also an image card for status or groups." |
-| 1:55–2:10 | Click the **Find** tab, then the s5 sample. | "It works the other way too: speak what a client needs, and get the best flats from your inventory." |
-| 2:10–2:30 | Click the **Import** tab, then **Try a sample group chat**. | "Brokers drown in group chats. Drop in a WhatsApp export: 13 messages became 5 unique flats, reposts merged, and a client requirement was found." |
-| 2:30–2:45 | Click the **Inventory** tab. Type `L06 rented out`, then **Update my listings**. Click **Hear today's brief**. | "Keep it fresh by voice: 'rented out' and it never matches again. And every morning, a spoken brief." |
-| 2:45–2:50 | Scroll to **The honest number** (74%). | "We tested on notes it never saw: 74% of fields right, and anything missing is asked, not guessed. That's Cheeti." |
-
-Tip: if live voice works, replace 0:15–0:55 with a real mic recording of you saying the s1 sentence.
-
----
-
-## 6. How it works inside
+## 5. How it works inside
 
 ```
  Broker's voice / typed text / sample / WhatsApp export
@@ -240,7 +218,7 @@ Tip: if live voice works, replace 0:15–0:55 with a real mic recording of you s
 
 ---
 
-## 7. Ten likely judge questions
+## 6. Addressing General Questions
 
 1. **Why not just use ChatGPT/Gemini to read the listing?**
    Rules are fast, free, work offline and can explain every field. Gemini is optional and only fills gaps. The rules always win, so it never invents a rent.
@@ -265,7 +243,7 @@ Tip: if live voice works, replace 0:15–0:55 with a real mic recording of you s
 
 ---
 
-## 8. Troubleshooting
+## 7. Troubleshooting
 
 | Problem | Fix |
 |---|---|
