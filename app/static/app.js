@@ -2951,120 +2951,205 @@ function onKey(event) {
   }
 }
 
-// ---------------------------------------------------------------- carousels (How it works + Where Cheeti goes next)
+// ---------------------------------------------------------------- "How it works" wheel (scrolling turns it)
 
-const CAROUSEL_RESUME_MS = 8000;   // after a swipe, auto-advance waits this long before it starts again
+const WHEEL_SEG_VH = 62;     // page scroll per step, in % of the screen height
+const WHEEL_HOLD = 0.2;      // share of each step where the wheel rests on a card
+const WHEEL_EASE = 0.14;     // how fast the wheel catches up with the scroll (0..1 per frame)
 
-/** Every [data-carousel] becomes a scroll-snap carousel. A broken carousel never breaks the rest of the app. */
-function initCarousels() {
-  document.querySelectorAll("[data-carousel]").forEach((root) => {
-    try { initCarousel(root); } catch (err) { console.warn("[cheeti] carousel off:", err); }
+/** Scroll-driven wheel: the stage sticks while the page scrolls past and the posters ride a big rim.
+ *  The centre card is full size; the others shrink, tilt and fade. Reduced motion keeps the plain grid. */
+function initWheel() {
+  const wheel = document.querySelector("[data-wheel]");
+  if (!wheel || reducedMotion()) return;
+  try { startWheel(wheel); } catch (err) {
+    console.warn("[cheeti] wheel off:", err);
+    wheel.classList.remove("wheel-js");
+    wheel.style.height = "";
+  }
+}
+
+/** Switch the section into wheel mode and wire scroll, resize, dots, arrows, keys, swipe and card clicks. */
+function startWheel(wheel) {
+  const ring = wheel.querySelector(".wheel-ring");
+  const cards = Array.from(ring.querySelectorAll(".wheel-card"));
+  const w = {
+    wheel, ring, cards, n: cards.length, cur: 0, target: 0, raf: 0, shown: -1, geo: null, stops: [],
+    stage: wheel.querySelector(".wheel-stage"),
+    rim: ring.querySelector(".wheel-rim"),
+    dots: Array.from(wheel.querySelectorAll(".crsl-dot")),
+    names: cards.map((card) => card.querySelector("h3").textContent),
+  };
+  wheel.classList.add("wheel-js");
+  const section = wheel.closest("section");
+  if (section) section.classList.add("how-wheel");
+  wheel.style.height = `calc(100vh + ${(w.n - 1) * WHEEL_SEG_VH}vh)`;
+  layoutWheel(w);
+  w.cur = w.target = wheelTarget(w);
+  paintWheel(w);
+
+  const kick = () => {
+    w.target = wheelTarget(w);
+    if (!w.raf) w.raf = requestAnimationFrame(() => tickWheel(w));
+  };
+  window.addEventListener("scroll", kick, { passive: true });
+  window.addEventListener("resize", () => { layoutWheel(w); paintWheel(w); kick(); });
+  w.dots.forEach((dot, i) => dot.addEventListener("click", () => wheelGo(w, i)));
+  const prev = wheel.querySelector(".crsl-prev");
+  const next = wheel.querySelector(".crsl-next");
+  if (prev) prev.addEventListener("click", () => wheelStep(w, -1));
+  if (next) next.addEventListener("click", () => wheelStep(w, 1));
+  cards.forEach((card, i) => card.addEventListener("click", () => { if (i !== wheelIndex(w)) wheelGo(w, i); }));
+  w.stage.addEventListener("keydown", (event) => wheelKey(w, event));
+  wheelSwipe(w);
+}
+
+/** Card size, rim radius and the angle between cards, from the space the stage has. */
+function layoutWheel(w) {
+  const vw = document.documentElement.clientWidth;
+  const cardH = Math.round(Math.max(236, Math.min(360, w.ring.clientHeight * 0.9)));
+  const cardW = Math.round(Math.min(400, vw * 0.74, cardH * 1.2));
+  const radius = cardW * 2.7;
+  const step = Math.asin(Math.min(0.95, (cardW * 0.8) / radius));
+  w.geo = { cardW, cardH, radius, step };
+  w.ring.style.setProperty("--card-w", `${cardW}px`);
+  w.ring.style.setProperty("--card-h", `${cardH}px`);
+  drawRim(w);
+}
+
+/** The wheel itself: outer rim through the card centres, a ticked inner dial, spokes and one stop per card. */
+function drawRim(w) {
+  const { radius: R, cardH, step } = w.geo;
+  const inner = Math.max(40, R - cardH / 2 - 34);
+  const at = (angle, r) => [R + r * Math.sin(angle), R - r * Math.cos(angle)].map((v) => v.toFixed(1));
+  let spokes = "";
+  const count = Math.floor((2 * Math.PI) / step);
+  for (let k = 0; k < count; k++) {
+    const [x, y] = at(k * step, inner);
+    spokes += `<line class="spoke${k < w.n ? " main" : ""}" x1="${R}" y1="${R}" x2="${x}" y2="${y}"/>`;
+  }
+  let stops = "";
+  for (let i = 0; i < w.n; i++) {
+    const [x, y] = at(i * step, inner + 6);
+    stops += `<circle class="stop" cx="${x}" cy="${y}" r="7"/>`;
+  }
+  const size = 2 * R;
+  w.rim.setAttribute("viewBox", `0 0 ${size} ${size}`);
+  w.rim.style.width = `${size}px`;
+  w.rim.style.height = `${size}px`;
+  w.rim.style.marginLeft = `${-R}px`;
+  w.rim.innerHTML = `<circle class="rim" cx="${R}" cy="${R}" r="${R}"/>${spokes}`
+    + `<circle class="ticks" cx="${R}" cy="${R}" r="${inner}" pathLength="720"/>`
+    + `<circle class="rim" cx="${R}" cy="${R}" r="${inner + 12}"/>${stops}`;
+  w.stops = Array.from(w.rim.querySelectorAll(".stop"));
+  w.shown = -1;
+}
+
+/** Scroll position -> wheel position (0 .. n-1), resting on each card for a moment. */
+function wheelTarget(w) {
+  const room = Math.max(1, w.wheel.offsetHeight - w.stage.offsetHeight);
+  const done = Math.max(0, Math.min(1, -w.wheel.getBoundingClientRect().top / room));
+  const raw = done * (w.n - 1);
+  const i = Math.min(Math.floor(raw), w.n - 2);
+  const t = raw - i;
+  if (t <= WHEEL_HOLD) return i;
+  if (t >= 1 - WHEEL_HOLD) return i + 1;
+  const x = (t - WHEEL_HOLD) / (1 - 2 * WHEEL_HOLD);
+  return i + x * x * (3 - 2 * x);
+}
+
+/** One animation frame: ease the wheel towards where the scroll says it should be. */
+function tickWheel(w) {
+  w.raf = 0;
+  const diff = w.target - w.cur;
+  w.cur = Math.abs(diff) < 0.001 ? w.target : w.cur + diff * WHEEL_EASE;
+  paintWheel(w);
+  if (w.cur !== w.target) w.raf = requestAnimationFrame(() => tickWheel(w));
+}
+
+/** Place every card on the rim: centre card big and flat, the others smaller, tilted and faded. */
+function paintWheel(w) {
+  const { radius: R, step } = w.geo;
+  const deg = 180 / Math.PI;
+  w.cards.forEach((card, i) => {
+    const d = i - w.cur;
+    const far = Math.abs(d);
+    const angle = d * step;
+    const x = R * Math.sin(angle);
+    const y = R * (1 - Math.cos(angle));
+    const scale = 1 - 0.17 * Math.min(far, 3);
+    const fade = far <= 1 ? 1 - 0.22 * far : Math.max(0, 0.78 - 0.32 * (far - 1));
+    card.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(${(angle * deg).toFixed(2)}deg) `
+      + `perspective(1000px) rotateY(${(-d * 14).toFixed(2)}deg) scale(${scale.toFixed(3)})`;
+    card.style.opacity = fade.toFixed(3);
+    card.style.visibility = fade < 0.02 ? "hidden" : "visible";
+    card.style.zIndex = String(100 - Math.round(far * 10));
   });
+  w.rim.style.transform = `rotate(${(-w.cur * step * deg).toFixed(2)}deg)`;
+  const now = Math.round(w.cur);
+  if (now !== w.shown) markWheel(w, now);
 }
 
-/** Wire one carousel: dots (which cards are in view), arrows, arrow keys and the optional auto-advance. */
-function initCarousel(root) {
-  const track = root.querySelector(".crsl-track");
-  const slides = Array.from(track.children);
-  const noun = root.dataset.noun || "card";
-  const ctl = { track, slides, current: 0, visible: new Set([0]) };
-  ctl.dots = slides.map((_, i) => carouselDot(root, ctl, i, `Go to ${noun} ${i + 1} of ${slides.length}`));
-  watchCarousel(ctl);
-  const prev = root.querySelector(".crsl-prev");
-  const next = root.querySelector(".crsl-next");
-  if (prev) prev.addEventListener("click", () => carouselStep(ctl, -1));
-  if (next) next.addEventListener("click", () => carouselStep(ctl, 1));
-  root.addEventListener("keydown", (event) => carouselKey(ctl, event));
-  const every = Number(root.dataset.autoplay) || 0;
-  if (every > 0) autoAdvance(root, ctl, every);
-}
-
-/** One 44px dot button; clicking it scrolls that card to the start. */
-function carouselDot(root, ctl, index, label) {
-  const dot = document.createElement("button");
-  dot.type = "button";
-  dot.className = "crsl-dot";
-  dot.setAttribute("aria-label", label);
-  dot.addEventListener("click", () => carouselGo(ctl, index));
-  root.querySelector(".crsl-dots").appendChild(dot);
-  return dot;
-}
-
-/** Light the dots of the cards that are (mostly) in view; the first one is the current card. */
-function watchCarousel(ctl) {
-  const paint = () => ctl.dots.forEach((dot, i) => {
-    dot.classList.toggle("is-on", ctl.visible.has(i));
-    if (i === ctl.current) dot.setAttribute("aria-current", "true");
+/** Dots, rim stops, the "03 / 06" caption and the centre-card glow follow the card nearest the top. */
+function markWheel(w, now) {
+  w.shown = now;
+  w.cards.forEach((card, i) => card.classList.toggle("is-center", i === now));
+  w.stops.forEach((stop, i) => stop.classList.toggle("is-on", i === now));
+  w.dots.forEach((dot, i) => {
+    if (i === now) dot.setAttribute("aria-current", "true");
     else dot.removeAttribute("aria-current");
   });
-  paint();
-  if (!("IntersectionObserver" in window)) return;
-  const io = new IntersectionObserver((entries) => {
-    entries.forEach((entry) => {
-      const i = ctl.slides.indexOf(entry.target);
-      if (entry.isIntersecting && entry.intersectionRatio >= 0.55) ctl.visible.add(i);
-      else ctl.visible.delete(i);
-    });
-    if (ctl.visible.size) ctl.current = Math.min(...ctl.visible);
-    paint();
-  }, { root: ctl.track, threshold: [0, 0.6, 1] });
-  ctl.slides.forEach((slide) => io.observe(slide));
+  const num = $("#wheel-now");
+  const name = $("#wheel-name");
+  if (num) num.textContent = String(now + 1).padStart(2, "0");
+  if (name) name.textContent = w.names[now] || "";
 }
 
-/** True when the row actually overflows (on wide screens the roadmap is a plain grid). */
-function carouselScrollable(ctl) {
-  return ctl.track.scrollWidth > ctl.track.clientWidth + 2;
+/** The card the wheel is heading to (so quick key presses add up). */
+function wheelIndex(w) {
+  return Math.round(w.target);
 }
 
-/** Scroll card `index` to the start of the row. */
-function carouselGo(ctl, index) {
-  const i = Math.max(0, Math.min(ctl.slides.length - 1, index));
-  const left = ctl.slides[i].offsetLeft - ctl.slides[0].offsetLeft;
-  ctl.track.scrollTo({ left, behavior: reducedMotion() ? "auto" : "smooth" });
+/** Turn to card `index` by moving the page; the sticky stage stays put, so only the wheel visibly spins. */
+function wheelGo(w, index) {
+  const i = Math.max(0, Math.min(w.n - 1, index));
+  const room = Math.max(1, w.wheel.offsetHeight - w.stage.offsetHeight);
+  const top = window.scrollY + w.wheel.getBoundingClientRect().top + (i / (w.n - 1)) * room;
+  window.scrollTo(0, Math.round(top));
+  w.target = i;
+  if (!w.raf) w.raf = requestAnimationFrame(() => tickWheel(w));
 }
 
-/** One card forward or back; wraps around at either end. */
-function carouselStep(ctl, dir) {
-  const t = ctl.track;
-  const atEnd = t.scrollLeft + t.clientWidth >= t.scrollWidth - 4;
-  const atStart = t.scrollLeft <= 4;
-  if (dir > 0 && atEnd) carouselGo(ctl, 0);
-  else if (dir < 0 && atStart) carouselGo(ctl, ctl.slides.length - 1);
-  else carouselGo(ctl, ctl.current + dir);
+/** Arrow buttons: one card on, wrapping round at either end. */
+function wheelStep(w, dir) {
+  const i = wheelIndex(w) + dir;
+  wheelGo(w, i < 0 ? w.n - 1 : i >= w.n ? 0 : i);
 }
 
-/** Left / Right / Home / End while focus is anywhere inside the carousel. */
-function carouselKey(ctl, event) {
-  if (event.altKey || event.ctrlKey || event.metaKey || !carouselScrollable(ctl)) return;
-  const moves = {
-    ArrowRight: () => carouselStep(ctl, 1), ArrowLeft: () => carouselStep(ctl, -1),
-    Home: () => carouselGo(ctl, 0), End: () => carouselGo(ctl, ctl.slides.length - 1),
-  };
-  if (!moves[event.key]) return;
+/** Left / Right / Home / End while the wheel has focus. */
+function wheelKey(w, event) {
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  const i = wheelIndex(w);
+  const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: w.n - 1 }[event.key];
+  if (to === undefined) return;
   event.preventDefault();
-  moves[event.key]();
+  wheelGo(w, to);
 }
 
-/** Gentle auto-advance: paused on hover, focus and touch, only while on screen, never with reduced motion. */
-function autoAdvance(root, ctl, every) {
-  const hold = { hover: false, focus: false, touch: false };
-  let onScreen = false;
-  let resume = 0;
-  const later = () => { clearTimeout(resume); resume = setTimeout(() => { hold.touch = false; }, CAROUSEL_RESUME_MS); };
-  root.addEventListener("mouseenter", () => { hold.hover = true; });
-  root.addEventListener("mouseleave", () => { hold.hover = false; });
-  root.addEventListener("focusin", () => { hold.focus = true; });
-  root.addEventListener("focusout", (event) => { if (!root.contains(event.relatedTarget)) hold.focus = false; });
-  root.addEventListener("touchstart", () => { hold.touch = true; clearTimeout(resume); }, { passive: true });
-  root.addEventListener("touchend", later, { passive: true });
-  root.addEventListener("wheel", (event) => { if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) { hold.touch = true; later(); } }, { passive: true });
-  if ("IntersectionObserver" in window) {
-    new IntersectionObserver(([entry]) => { onScreen = entry.isIntersecting; }, { threshold: 0.3 }).observe(root);
-  }
-  setInterval(() => {
-    const held = hold.hover || hold.focus || hold.touch;
-    if (onScreen && !held && !document.hidden && !reducedMotion() && carouselScrollable(ctl)) carouselStep(ctl, 1);
-  }, every);
+/** A sideways swipe on the stage turns the wheel one card (vertical swipes just scroll the page). */
+function wheelSwipe(w) {
+  let x0 = 0;
+  let y0 = 0;
+  w.stage.addEventListener("touchstart", (event) => {
+    x0 = event.touches[0].clientX;
+    y0 = event.touches[0].clientY;
+  }, { passive: true });
+  w.stage.addEventListener("touchend", (event) => {
+    const touch = event.changedTouches[0];
+    const dx = touch.clientX - x0;
+    const dy = touch.clientY - y0;
+    if (Math.abs(dx) > 48 && Math.abs(dx) > 1.5 * Math.abs(dy)) wheelGo(w, wheelIndex(w) + (dx < 0 ? 1 : -1));
+  }, { passive: true });
 }
 
 function boot() {
@@ -3088,7 +3173,7 @@ function boot() {
   updateSteps();
   initBottomBar();
   initCoach();
-  initCarousels();
+  initWheel();
   loadHealth();
   loadSamples();
   loadLists();

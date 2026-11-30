@@ -52,79 +52,108 @@
   </script>
   <link rel="stylesheet" href="/static/styles.css">
   <style>
-    /* M11: "How it works" poster carousel + "Where Cheeti goes next" (scoped here; styles.css is untouched). */
+    /* M11: "How it works" scroll wheel + "Where Cheeti goes next" (scoped here; styles.css is untouched). */
     :root { --indigo: #3730A3; --indigo-deep: #312E81; --indigo-ink: #1E1B4B; --indigo-50: #EEF2FF; --indigo-100: #E0E7FF; --indigo-200: #C7D2FE; --live: #15803D; }
-    .crsl { position: relative; margin-top: 32px; }
-    .crsl-track { position: relative; display: flex; gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth;
-      overscroll-behavior-x: contain; padding: 6px 4px 22px; scroll-padding-inline: 4px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-    .crsl-track::-webkit-scrollbar { display: none; }
-    .crsl-slide { flex: 0 0 85%; min-width: 0; scroll-snap-align: start; }
-    @media (min-width: 640px) { .crsl-slide { flex-basis: calc((100% - 16px) / 2); } }
-    @media (min-width: 1024px) { .crsl-slide { flex-basis: calc((100% - 32px) / 3); } }
-    .crsl :focus-visible, .road :focus-visible { outline: 3px solid var(--indigo); outline-offset: 3px; border-radius: 16px; }
-    .crsl-track:focus-visible { border-radius: 30px; }
-    .crsl-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+    /* ---- How it works. Static first (reduced motion / before JS): a plain grid of posters. */
+    .wheel-head .sec-title { font-size: clamp(42px, 6.2vw, 100px); }
+    .wheel-ring { margin-top: 32px; display: grid; gap: 16px; }
+    @media (min-width: 640px) { .wheel-ring { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (min-width: 1024px) { .wheel-ring { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    .wheel-rim, .wheel-glow, .wheel-bar { display: none; }
+
+    /* Wheel mode (app.js adds .wheel-js): the stage sticks while the page scrolls past, and scrolling turns the wheel. */
+    .how.how-wheel { padding-block: 0; }
+    .wheel-js .wheel-stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; display: flex; flex-direction: column;
+      padding-top: calc(var(--nav-h) + clamp(14px, 4vh, 44px)); padding-bottom: 12px; }
+    .wheel-js .wheel-stage:focus-visible { outline-offset: -8px; }
+    @media (max-width: 767px) { .wheel-js .wheel-stage { padding-bottom: calc(var(--dock-h) + 84px); } }
+    .wheel-js .wheel-ring { position: relative; flex: 1; min-height: 250px; margin: 0; max-width: none; padding: 0; display: block; }
+    .wheel-js .wheel-ring::after { content: ""; position: absolute; inset: auto 0 0 0; height: 34%; z-index: 1; pointer-events: none;
+      background: linear-gradient(to bottom, transparent, var(--paper) 78%); }   /* the dial fades out before the dots */
+    .wheel-js .wheel-bar { position: relative; z-index: 2; }
+    .wheel-js .wheel-bar::before { content: ""; position: absolute; z-index: -1; left: 50%; width: 100vw; top: -28px; bottom: -40px; transform: translateX(-50%);
+      pointer-events: none; background: linear-gradient(to bottom, transparent, var(--paper) 42%); }
+    .wheel-js .wheel-card { position: absolute; left: 50%; top: 46%; width: var(--card-w, 360px); height: var(--card-h, 330px);
+      margin: calc(var(--card-h, 330px) / -2) 0 0 calc(var(--card-w, 360px) / -2); will-change: transform, opacity; backface-visibility: hidden; cursor: pointer; }
+    .wheel-js .wheel-card.is-center { cursor: default; }
+    .wheel-js .wheel-card .poster { min-height: 0; }
+    .wheel-js .wheel-card.is-center .poster { box-shadow: 0 0 0 2px rgba(55, 48, 163, .28), 0 34px 60px -26px rgba(55, 48, 163, .7); }
+    .wheel-js .poster-no { font-size: clamp(54px, 9vh, 84px); }
+    .wheel-js .wheel-glow { display: block; position: absolute; left: 50%; top: 46%; width: min(130vw, 980px); aspect-ratio: 1; transform: translate(-50%, -50%);
+      pointer-events: none; background: radial-gradient(closest-side, rgba(99, 102, 241, .20), rgba(99, 102, 241, .07) 55%, transparent 74%); }
+    .wheel-js .wheel-rim { display: block; position: absolute; left: 50%; top: 46%; overflow: visible; pointer-events: none; will-change: transform; }
+    .wheel-rim .rim { fill: none; stroke: rgba(55, 48, 163, .16); stroke-width: 1.5; }
+    .wheel-rim .ticks { fill: none; stroke: rgba(55, 48, 163, .30); stroke-width: 12; stroke-dasharray: 1 5; }
+    .wheel-rim .spoke { stroke: rgba(55, 48, 163, .10); stroke-width: 1.5; }
+    .wheel-rim .spoke.main { stroke: rgba(55, 48, 163, .22); stroke-dasharray: 3 9; }
+    .wheel-rim .stop { fill: var(--paper); stroke: var(--indigo); stroke-width: 2; transition: fill .3s ease; }
+    .wheel-rim .stop.is-on { fill: var(--indigo); }
+    .wheel-js .wheel-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .wheel-cap { font-family: var(--f-display); font-weight: 800; letter-spacing: -.02em; font-size: 15px; color: var(--indigo-ink); white-space: nowrap; }
+    .wheel-cap b { font-size: 22px; color: var(--indigo); }
+    .wheel-cap span { font-family: var(--f-serif); font-style: italic; font-weight: 400; font-size: 20px; letter-spacing: 0; }
+    @media (max-width: 639px) { .wheel-cap { display: none; } }
     .crsl-dots { display: flex; flex-wrap: wrap; margin-left: -12px; }
     .crsl-dot { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 9999px; background: transparent; cursor: pointer; }
     .crsl-dot::before { content: ""; width: 10px; height: 10px; border-radius: 9999px; background: var(--indigo-200); transition: width .25s ease, background-color .25s ease; }
-    .crsl-dot.is-on::before { background: var(--indigo); }
-    .crsl-dot[aria-current="true"]::before { width: 28px; }
+    .crsl-dot[aria-current="true"]::before { width: 28px; background: var(--indigo); }
     .crsl-arrows { display: none; gap: 10px; }
     @media (min-width: 640px) { .crsl-arrows { display: flex; } }
     .crsl-arrow { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 9999px; border: 1.5px solid var(--indigo);
-      color: var(--indigo); background: #fff; transition: background-color .2s ease, color .2s ease; }
+      color: var(--indigo); background: var(--paper); transition: background-color .2s ease, color .2s ease; }
     .crsl-arrow:hover { background: var(--indigo); color: #fff; }
-    @media (prefers-reduced-motion: reduce) { .crsl-track { scroll-behavior: auto; } .crsl-dot::before, .crsl-arrow { transition: none; } }
 
     .poster { height: 100%; min-height: 290px; display: flex; flex-direction: column; gap: 10px; padding: 24px 22px 26px; border-radius: 28px;
       color: var(--indigo-ink); border: 1px solid rgba(55, 48, 163, .12); background: linear-gradient(155deg, #F5F6FF 0%, var(--indigo-100) 100%);
-      box-shadow: 0 1px 0 rgba(55, 48, 163, .06), 0 20px 36px -22px rgba(55, 48, 163, .55); }
-    .crsl-slide:nth-child(2) .poster { background: linear-gradient(155deg, #F5F3FF 0%, #DDD6FE 100%); }
-    .crsl-slide:nth-child(3) .poster { background: linear-gradient(155deg, var(--indigo-50) 0%, var(--indigo-200) 100%); }
-    .crsl-slide:nth-child(4) .poster { background: linear-gradient(155deg, var(--indigo-100) 0%, #EDE9FE 100%); }
-    .crsl-slide:nth-child(5) .poster { background: linear-gradient(155deg, var(--indigo-50) 0%, #DBEAFE 100%); }
-    .crsl-slide:nth-child(6) .poster { background: linear-gradient(155deg, #F5F3FF 0%, var(--indigo-200) 100%); }
+      box-shadow: 0 1px 0 rgba(55, 48, 163, .06), 0 20px 36px -22px rgba(55, 48, 163, .55); transition: box-shadow .35s ease; }
+    .wheel-card:nth-child(4) .poster { background: linear-gradient(155deg, #F5F3FF 0%, #DDD6FE 100%); }
+    .wheel-card:nth-child(5) .poster { background: linear-gradient(155deg, var(--indigo-50) 0%, var(--indigo-200) 100%); }
+    .wheel-card:nth-child(6) .poster { background: linear-gradient(155deg, var(--indigo-100) 0%, #EDE9FE 100%); }
+    .wheel-card:nth-child(7) .poster { background: linear-gradient(155deg, var(--indigo-50) 0%, #DBEAFE 100%); }
+    .wheel-card:nth-child(8) .poster { background: linear-gradient(155deg, #F5F3FF 0%, var(--indigo-200) 100%); }
     .poster-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
     .poster-no { font-family: var(--f-display); font-weight: 800; letter-spacing: -.05em; font-size: 76px; line-height: .85; color: var(--indigo); }
     .poster-ico { flex: none; width: 58px; height: 58px; display: grid; place-items: center; border-radius: 18px; background: #fff; font-size: 28px;
       color: var(--indigo); box-shadow: 0 8px 18px -10px rgba(55, 48, 163, .6); }
     .poster h3 { margin-top: auto; font-family: var(--f-display); font-weight: 800; letter-spacing: -.035em; font-size: 30px; line-height: 1; }
     .poster p { font-size: 15.5px; line-height: 1.45; color: var(--indigo-deep); }
+    @media (prefers-reduced-motion: reduce) { .crsl-dot::before, .crsl-arrow, .poster, .wheel-rim .stop { transition: none; } }
 
-    .road-sub { margin-top: 16px; max-width: 40rem; font-size: 17px; color: var(--ink-2); }
-    .road-block { margin-top: 36px; padding: 24px 20px; border-radius: 28px; background: #fff; border: 1px solid var(--line); box-shadow: var(--shadow); }
-    @media (min-width: 640px) { .road-block { padding: 32px; } }
-    .road-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-    .road-head h3 { font-family: var(--f-display); font-weight: 800; letter-spacing: -.035em; font-size: clamp(26px, 2.8vw, 34px); line-height: 1.02; }
-    .pill-next { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 9999px; font-size: 11px; font-weight: 700;
-      letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; color: var(--indigo); background: var(--indigo-50); border: 1px solid var(--indigo-200); }
-    .road-intro { margin-top: 10px; font-size: 16px; color: var(--ink-2); }
+    /* ---- Where Cheeti goes next: same editorial language as the rest of the page (bone, dashed edges, serif numbers). */
+    .road-sub { margin-top: 18px; max-width: 40rem; font-size: 17px; color: var(--ink-2); }
+    .road-block { margin-top: 64px; }
+    .road-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px 14px; padding-bottom: 14px;
+      border-bottom: 1.5px dashed color-mix(in srgb, var(--dust) 60%, transparent); }
+    .road-head h3 { font-family: var(--f-display); font-weight: 800; letter-spacing: -.035em; font-size: clamp(30px, 3.6vw, 48px); line-height: 1; }
+    .road-head h3 em { font-family: var(--f-serif); font-weight: 400; letter-spacing: -.01em; color: var(--terracotta-ink); }
+    .road-intro { margin-top: 18px; max-width: 44rem; font-size: 17px; color: var(--ink-2); }
     .road-intro b { color: var(--ink); }
-    .lang-chips { margin-top: 18px; display: flex; flex-wrap: wrap; gap: 8px; }
-    .lang-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 14px; border-radius: 9999px; font-size: 14px;
-      font-weight: 600; color: var(--indigo-ink); border: 1.5px solid var(--indigo-200); background: transparent; }
-    .lang-chip.is-live { color: #fff; background: var(--live); border-color: var(--live); }
-    .lang-live { padding: 2px 7px; border-radius: 9999px; font-size: 10.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; background: rgba(255, 255, 255, .22); }
-    .lang-cap { margin-top: 14px; font-size: 13.5px; color: var(--ink-2); }
-    .feat { height: 100%; display: flex; flex-direction: column; gap: 10px; padding: 22px; border-radius: 24px; background: var(--paper);
-      border: 1px solid var(--line-2); }
-    .feat-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-    .feat-ico { font-size: 32px; line-height: 1; }
-    .feat h4 { font-family: var(--f-display); font-weight: 800; letter-spacing: -.03em; font-size: 22px; line-height: 1.08; }
-    .feat p { font-size: 14.5px; color: var(--ink-2); }
-    .feat-idea { border: 2px dashed var(--indigo); background: linear-gradient(155deg, #F5F6FF 0%, var(--indigo-100) 100%); }
-    .feat-idea h4 { color: var(--indigo-ink); }
-    .btn-idea { align-self: flex-start; margin-top: auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px;
-      padding: 10px 18px; border-radius: 9999px; font-weight: 700; color: #fff; background: var(--indigo); text-decoration: none; }
-    .btn-idea:hover { background: var(--indigo-deep); }
-    /* Roadmap features: swipeable row on phones, a plain grid from tablet up (dots hidden there). */
-    @media (min-width: 768px) {
-      .crsl-grid .crsl-track { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; scroll-snap-type: none; padding: 0; }
-      .crsl-grid .crsl-bar { display: none; }
-      .crsl-grid .crsl-wide { grid-column: 1 / -1; }
+    .lang-chips { margin-top: 20px; display: flex; flex-wrap: wrap; gap: 8px; }
+    .lang-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 6px 13px; border-radius: 6px; font-size: 14px; font-weight: 600;
+      color: var(--ink); background: var(--bone); border: 1.5px dashed color-mix(in srgb, var(--dust) 75%, transparent); }
+    .lang-chip.is-live { color: #fff; background: var(--live); border: 1.5px solid var(--live); }
+    .lang-live { padding: 2px 7px; border-radius: 4px; font-size: 10.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; background: rgba(255, 255, 255, .22); }
+    .lang-cap { margin-top: 16px; font-family: var(--f-hand); font-size: 22px; line-height: 1.2; color: var(--henna); }
+    .road-grid { margin-top: 28px; }
+    .road-grid .next-card:nth-child(5) .next-no { color: var(--brick-ink); }
+    .road-grid .next-card:nth-child(6) .next-no { color: var(--terracotta-ink); }
+    @media (min-width: 1100px) {
+      .road-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .road-grid .next-card:nth-child(even) { margin-top: 0; }
+      .road-grid .next-card:nth-child(3n+2) { margin-top: 36px; }      /* editorial stagger on the middle column */
     }
-    @media (min-width: 1100px) { .crsl-grid .crsl-track { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-    .road-foot { margin-top: 32px; text-align: center; font-size: 15px; color: var(--ink-2); }
+    .road-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+    .road-emo { font-size: 34px; line-height: 1; }
+    .road-idea { margin-top: 28px; display: grid; gap: 14px; padding: 28px 24px; border-radius: 6px 6px 22px 22px; background: var(--paper);
+      border: 2px dashed var(--terracotta); box-shadow: var(--shadow); }
+    @media (min-width: 1100px) { .road-idea { margin-top: 64px; } }
+    @media (min-width: 768px) { .road-idea { grid-template-columns: 1fr auto; align-items: center; column-gap: 40px; padding: 32px 36px; } }
+    .road-idea .road-idea-hand { margin-top: 0; font-family: var(--f-hand); font-size: 30px; line-height: 1; color: var(--terracotta-ink); }
+    .road-idea h3 { margin-top: 6px; font-family: var(--f-display); font-weight: 800; letter-spacing: -.035em; font-size: clamp(26px, 3vw, 38px); line-height: 1.02; }
+    .road-idea p { margin-top: 10px; max-width: 46rem; font-size: 15.5px; color: var(--ink-2); }
+    .road-idea .btn-ink { justify-self: start; }
+    .road-foot { margin-top: 48px; text-align: center; font-family: var(--f-serif); font-style: italic; font-size: clamp(20px, 2.2vw, 28px); line-height: 1.25; color: var(--ink-2); }
   </style>
 </head>
 <body class="font-sans antialiased">
@@ -412,17 +441,22 @@
       </div>
     </section>
 
-    <!-- How it works -->
+    <!-- How it works: a wheel that turns as you scroll (app.js initWheel). With reduced motion it is a plain grid. -->
     <section id="how" class="how" aria-labelledby="how-title">
-      <div class="wrap">
-        <p class="eyebrow">How it works</p>
-        <h2 id="how-title" class="sec-title">Six steps, one <em>voice note</em>.</h2>
-        <!-- Empty, hidden: fx.js still looks up .how-track to pin this section; with zero width it pins nothing. -->
-        <div class="how-track" hidden aria-hidden="true"></div>
+      <!-- Empty, hidden: fx.js still looks up .how-track to pin this section; with zero width it pins nothing. -->
+      <div class="how-track" hidden aria-hidden="true"></div>
+      <div class="wheel" data-wheel>
+        <div class="wheel-stage" tabindex="0" role="region" aria-roledescription="carousel" aria-labelledby="how-title" aria-describedby="wheel-help">
+          <div class="wrap wheel-head">
+            <p class="eyebrow">How it works</p>
+            <h2 id="how-title" class="sec-title">Six steps, one <em>voice note</em>.</h2>
+            <p id="wheel-help" class="sr-only">Scroll, swipe, or use the left and right arrow keys to turn the wheel of steps.</p>
+          </div>
 
-        <div class="crsl" data-carousel data-autoplay="5000" data-noun="step" role="region" aria-roledescription="carousel" aria-label="How Cheeti works, 6 steps">
-          <div class="crsl-track" data-lenis-prevent-wheel tabindex="0" aria-label="Steps — use the left and right arrow keys">
-            <div class="crsl-slide" role="group" aria-roledescription="slide" aria-label="Step 1 of 6">
+          <div class="wheel-ring wrap">
+            <svg class="wheel-rim" aria-hidden="true"></svg>
+            <div class="wheel-glow" aria-hidden="true"></div>
+            <div class="wheel-card" role="group" aria-roledescription="slide" aria-label="Step 1 of 6">
               <article class="poster">
                 <div class="poster-top"><span class="poster-no" aria-hidden="true">1</span>
                   <span class="poster-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span></div>
@@ -430,35 +464,35 @@
                 <p>Speak a property in Telugu-English or English.</p>
               </article>
             </div>
-            <div class="crsl-slide" role="group" aria-roledescription="slide" aria-label="Step 2 of 6">
+            <div class="wheel-card" role="group" aria-roledescription="slide" aria-label="Step 2 of 6">
               <article class="poster">
                 <div class="poster-top"><span class="poster-no" aria-hidden="true">2</span><span class="poster-ico" aria-hidden="true">🧾</span></div>
                 <h3>Listed</h3>
                 <p>Cheeti fills the listing card; missing details turn yellow.</p>
               </article>
             </div>
-            <div class="crsl-slide" role="group" aria-roledescription="slide" aria-label="Step 3 of 6">
+            <div class="wheel-card" role="group" aria-roledescription="slide" aria-label="Step 3 of 6">
               <article class="poster">
                 <div class="poster-top"><span class="poster-no" aria-hidden="true">3</span><span class="poster-ico" aria-hidden="true">🔊</span></div>
                 <h3>Hear it + fix</h3>
                 <p>It reads the card back; say a fix, only that field changes.</p>
               </article>
             </div>
-            <div class="crsl-slide" role="group" aria-roledescription="slide" aria-label="Step 4 of 6">
+            <div class="wheel-card" role="group" aria-roledescription="slide" aria-label="Step 4 of 6">
               <article class="poster">
                 <div class="poster-top"><span class="poster-no" aria-hidden="true">4</span><span class="poster-ico" aria-hidden="true">🎯</span></div>
                 <h3>Matched</h3>
                 <p>Top 3 clients with reasons.</p>
               </article>
             </div>
-            <div class="crsl-slide" role="group" aria-roledescription="slide" aria-label="Step 5 of 6">
+            <div class="wheel-card" role="group" aria-roledescription="slide" aria-label="Step 5 of 6">
               <article class="poster">
                 <div class="poster-top"><span class="poster-no" aria-hidden="true">5</span><span class="poster-ico" aria-hidden="true">💬</span></div>
                 <h3>Shared</h3>
                 <p>WhatsApp message, broker-group post or share card — never a phone number.</p>
               </article>
             </div>
-            <div class="crsl-slide" role="group" aria-roledescription="slide" aria-label="Step 6 of 6">
+            <div class="wheel-card" role="group" aria-roledescription="slide" aria-label="Step 6 of 6">
               <article class="poster">
                 <div class="poster-top"><span class="poster-no" aria-hidden="true">6</span><span class="poster-ico" aria-hidden="true">📥</span></div>
                 <h3>Group inbox</h3>
@@ -466,8 +500,17 @@
               </article>
             </div>
           </div>
-          <div class="crsl-bar">
-            <div class="crsl-dots" role="group" aria-label="Choose a step"></div>
+
+          <div class="wrap wheel-bar">
+            <div class="crsl-dots" role="group" aria-label="Choose a step">
+              <button type="button" class="crsl-dot" aria-label="Go to step 1 of 6" aria-current="true"></button>
+              <button type="button" class="crsl-dot" aria-label="Go to step 2 of 6"></button>
+              <button type="button" class="crsl-dot" aria-label="Go to step 3 of 6"></button>
+              <button type="button" class="crsl-dot" aria-label="Go to step 4 of 6"></button>
+              <button type="button" class="crsl-dot" aria-label="Go to step 5 of 6"></button>
+              <button type="button" class="crsl-dot" aria-label="Go to step 6 of 6"></button>
+            </div>
+            <p class="wheel-cap" aria-hidden="true"><b id="wheel-now">01</b> / 06 · <span id="wheel-name">Speak</span></p>
             <div class="crsl-arrows">
               <button type="button" class="crsl-arrow crsl-prev" aria-label="Previous step">
                 <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
@@ -480,7 +523,6 @@
         </div>
       </div>
     </section>
-
 
     <!-- The honest number: held-out accuracy and how it was measured (RESULTS.md) -->
     <section id="accuracy" class="honest dark" aria-labelledby="honest-title">
@@ -607,15 +649,15 @@
     </section>
 
     <!-- Where Cheeti goes next — roadmap. Everything here is labelled "Coming next"; none of it works in this demo yet. -->
-    <section id="next" class="next road" aria-labelledby="next-title">
+    <section id="next" class="next" aria-labelledby="next-title">
       <div class="wrap">
         <p class="eyebrow">Coming next · roadmap</p>
         <h2 id="next-title" class="sec-title">Where Cheeti <em>goes next</em>.</h2>
         <p class="road-sub">Nothing in this section works yet — it's what we're building next, labelled honestly.</p>
 
         <!-- Block A: languages -->
-        <div class="road-block" aria-labelledby="road-lang-title">
-          <div class="road-head"><h3 id="road-lang-title">Every language Sarvam supports</h3><span class="pill-next">Coming next</span></div>
+        <div class="road-block" role="group" aria-labelledby="road-lang-title">
+          <div class="road-head"><h3 id="road-lang-title">Every language <em>Sarvam supports</em></h3><span class="next-tag">Coming next</span></div>
           <p class="road-intro"><b>Today:</b> Telugu-English + English. <b>Next:</b> every language Sarvam's speech models support.</p>
           <ul class="lang-chips" role="list" aria-label="Languages: Telugu and English are live, the rest are coming next">
             <li class="lang-chip is-live">Telugu <span aria-label="Cheeti can talk back in this language">🔊</span> <span class="lang-live">Live</span></li>
@@ -630,51 +672,55 @@
           <p class="lang-cap">🔊 = Cheeti can talk back in this language too. Each new language = one word file + 20 test clips.</p>
         </div>
 
-        <!-- Block B: features (swipe on phones, grid from tablet up) -->
-        <div class="road-block" aria-labelledby="road-feat-title">
-          <div class="road-head"><h3 id="road-feat-title">More features on the way</h3></div>
-          <div class="crsl crsl-grid" data-carousel data-noun="feature" role="region" aria-label="Features coming next">
-            <ul class="crsl-track" data-lenis-prevent-wheel role="list" tabindex="0" aria-label="Features coming next — swipe or use the arrow keys">
-              <li class="crsl-slide"><article class="feat">
-                <div class="feat-top"><span class="feat-ico" aria-hidden="true">📸</span><span class="pill-next">Coming next</span></div>
-                <h4>Photos in listings</h4>
-                <p>Snap the flat on the site visit and speak over it; the best photo leads the share card.</p>
-              </article></li>
-              <li class="crsl-slide"><article class="feat">
-                <div class="feat-top"><span class="feat-ico" aria-hidden="true">💬</span><span class="pill-next">Coming next</span></div>
-                <h4>Real WhatsApp sending (Business API)</h4>
-                <p>Send from the broker's own business number, only to clients who opted in. Today Cheeti opens WhatsApp for you to send.</p>
-              </article></li>
-              <li class="crsl-slide"><article class="feat">
-                <div class="feat-top"><span class="feat-ico" aria-hidden="true">🤝</span><span class="pill-next">Coming next</span></div>
-                <h4>Co-broking between brokers</h4>
-                <p>Two brokers opt in and match clients against each other's flats; contacts stay hidden until both say yes.</p>
-              </article></li>
-              <li class="crsl-slide"><article class="feat">
-                <div class="feat-top"><span class="feat-ico" aria-hidden="true">👥</span><span class="pill-next">Coming next</span></div>
-                <h4>Team inventory for small agencies</h4>
-                <p>One shared list for a small team: everyone speaks listings in, everyone sees the matches.</p>
-              </article></li>
-              <li class="crsl-slide"><article class="feat">
-                <div class="feat-top"><span class="feat-ico" aria-hidden="true">📄</span><span class="pill-next">Coming next</span></div>
-                <h4>Rent agreements in one tap</h4>
-                <p>Turn a closed deal into a draft rent agreement, filled from the listing card.</p>
-              </article></li>
-              <li class="crsl-slide"><article class="feat">
-                <div class="feat-top"><span class="feat-ico" aria-hidden="true">📊</span><span class="pill-next">Coming next</span></div>
-                <h4>Weekly broker insights</h4>
-                <p>Which areas and budgets clients ask for most, and which flats sit too long.</p>
-              </article></li>
-              <li class="crsl-slide crsl-wide"><article class="feat feat-idea">
-                <div class="feat-top"><span class="feat-ico" aria-hidden="true">✨</span></div>
-                <h4>Your idea here — we build what brokers ask for</h4>
-                <p>Every feature is shaped by real broker feedback; when 3+ pilot brokers ask for the same thing, it goes on the roadmap.</p>
-                <a class="btn-idea" href="https://wa.me/?text=Feature%20idea%20for%20Cheeti%3A%20" target="_blank" rel="noopener">Suggest a feature</a>
-              </article></li>
-            </ul>
-            <div class="crsl-bar">
-              <div class="crsl-dots" role="group" aria-label="Choose a feature"></div>
+        <!-- Block B: features (same dashed "slip" cards as before; fx.js raises them in one after another) -->
+        <div class="road-block" role="group" aria-labelledby="road-feat-title">
+          <div class="road-head"><h3 id="road-feat-title">More features <em>on the way</em></h3></div>
+          <ul class="next-grid road-grid">
+            <li class="next-card">
+              <span class="next-tag">Coming next</span>
+              <div class="road-row"><span class="next-no" aria-hidden="true">01</span><span class="road-emo" aria-hidden="true">📸</span></div>
+              <h3>Photos in listings</h3>
+              <p>Snap the flat on the site visit and speak over it; the best photo leads the share card.</p>
+            </li>
+            <li class="next-card">
+              <span class="next-tag">Coming next</span>
+              <div class="road-row"><span class="next-no" aria-hidden="true">02</span><span class="road-emo" aria-hidden="true">💬</span></div>
+              <h3>Real WhatsApp sending</h3>
+              <p>Through the WhatsApp Business API, from the broker's own number, only to clients who opted in. Today Cheeti opens WhatsApp for you to send.</p>
+            </li>
+            <li class="next-card">
+              <span class="next-tag">Coming next</span>
+              <div class="road-row"><span class="next-no" aria-hidden="true">03</span><span class="road-emo" aria-hidden="true">🤝</span></div>
+              <h3>Co-broking between brokers</h3>
+              <p>Two brokers opt in and match clients against each other's flats; contacts stay hidden until both say yes.</p>
+            </li>
+            <li class="next-card">
+              <span class="next-tag">Coming next</span>
+              <div class="road-row"><span class="next-no" aria-hidden="true">04</span><span class="road-emo" aria-hidden="true">👥</span></div>
+              <h3>Team inventory for small agencies</h3>
+              <p>One shared list for a small team: everyone speaks listings in, everyone sees the matches.</p>
+            </li>
+            <li class="next-card">
+              <span class="next-tag">Coming next</span>
+              <div class="road-row"><span class="next-no" aria-hidden="true">05</span><span class="road-emo" aria-hidden="true">📄</span></div>
+              <h3>Rent agreements in one tap</h3>
+              <p>Turn a closed deal into a draft rent agreement, filled from the listing card.</p>
+            </li>
+            <li class="next-card">
+              <span class="next-tag">Coming next</span>
+              <div class="road-row"><span class="next-no" aria-hidden="true">06</span><span class="road-emo" aria-hidden="true">📊</span></div>
+              <h3>Weekly broker insights</h3>
+              <p>Which areas and budgets clients ask for most, and which flats sit too long.</p>
+            </li>
+          </ul>
+
+          <div class="road-idea">
+            <div>
+              <p class="road-idea-hand">✨ Your idea here</p>
+              <h3>We build what brokers ask for.</h3>
+              <p>Every feature is shaped by real broker feedback; when 3+ pilot brokers ask for the same thing, it goes on the roadmap.</p>
             </div>
+            <a class="btn-ink" href="https://wa.me/?text=Feature%20idea%20for%20Cheeti%3A%20" target="_blank" rel="noopener">Suggest a feature</a>
           </div>
         </div>
 
