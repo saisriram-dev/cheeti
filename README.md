@@ -10,7 +10,7 @@
 
 Built for **India Runs on Voice — Round 2 (Livelihoods and small business)**.
 
-🌐 **Live app:** [cheeti-0ijz.onrender.com](https://cheeti-0ijz.onrender.com/) (free Render instance — first load may take ~30 s to wake up)
+🌐 **Live app:** [cheeti-0ijz.onrender.com](https://cheeti-0ijz.onrender.com/)
 
 🎬 **Demo video:** [youtu.be/4Y2sUTBV9JU](https://youtu.be/4Y2sUTBV9JU)
 
