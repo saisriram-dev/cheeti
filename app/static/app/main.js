@@ -1,6 +1,7 @@
 // Cheeti app entry: boot the broker, the frame and the hash router.
 
 import { loadMe } from "./api.js";
+import { startLock } from "./components/lock.js";
 import { drawShell } from "./components/shell.js";
 import { DEFAULT, match, start } from "./router.js";
 import { storageGet, toast } from "./ui.js";
@@ -37,6 +38,7 @@ async function boot() {
   document.addEventListener("cheeti:me", () => drawShell());
   await loadMe();   // not logged in -> Ravi Realty (demo) with via_default; a judge is never blocked
   start(drawShell);
+  startLock();      // "Lock" in More + auto-lock after 5 minutes idle
 }
 
 boot();

@@ -5,9 +5,6 @@ import { emptyState, esc, icon } from "../ui.js";
 const SOON = {
   deals: { title: "Deals", head: "Your <em>deals</em>", ico: "deals",
     say: "Track every deal and your commission, from first visit to token money.", href: "#/listings", label: "See my listings" },
-  privacy: { title: "Privacy", head: "Private by <em>default</em>", ico: "shield",
-    say: "Your listings are yours. Phone numbers are stored locked and shown masked like 98XXXXXX10.",
-    sub: "The full privacy center (who sees what, PIN to reveal a number) is coming next.", href: "#/home", label: "Back to Home" },
   network: { title: "Network", head: "Broker <em>network</em>", ico: "network",
     say: "Co-broke with other brokers without showing them your inventory.", href: "#/home", label: "Back to Home" },
   stats: { title: "Stats", head: "Your <em>stats</em>", ico: "stats",

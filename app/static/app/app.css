@@ -254,3 +254,35 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 @media (prefers-reduced-motion: reduce) {
   .page-in, .sheet, .pin-dots.shake { animation: none !important; }
 }
+
+/* ------------------------------------------------------------ privacy (F05) */
+.pv-promises { display: grid; border-radius: var(--radius); background: var(--paper); border: 1px solid var(--line); box-shadow: var(--shadow); overflow: hidden; }
+.pv-promise { display: flex; gap: 14px; align-items: flex-start; padding: 14px 16px; border-top: 1px solid var(--line); }
+.pv-promise:first-child { border-top: 0; }
+.pv-promise .m-ico { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; background: var(--bone); flex: none; }
+.pv-promise-te { display: block; margin-top: 2px; font-size: 13px; color: var(--ink-2); font-style: italic; }
+.count-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.count-tile { border-radius: 18px; background: var(--paper); border: 1px solid var(--line); padding: 12px 6px; text-align: center; }
+.count-tile b { display: block; font-family: var(--f-display); font-size: 28px; font-weight: 800; line-height: 1; }
+.count-tile span { display: block; margin-top: 4px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.access-log .log-row { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; padding: 12px 16px; border-top: 1px solid var(--line); font-size: 14px; }
+.access-log .log-row:first-child { border-top: 0; }
+.access-log .log-time { flex: none; font-size: 12.5px; color: var(--ink-2); }
+.owner-box { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+.owner-box .m-ico { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--bone); flex: none; }
+.owner-box .min-w-0 { flex: 1; }
+.owner-reveal { min-height: 44px; }
+.reveal-note { margin-left: 8px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.lock-screen { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 20px; overflow-y: auto;
+  background: var(--night); color: var(--bone); }
+.lock-card { width: 100%; max-width: 360px; text-align: center; }
+.lock-ico { display: inline-grid; place-items: center; width: 60px; height: 60px; border-radius: 20px; background: color-mix(in srgb, var(--bone) 10%, transparent); color: var(--saffron); }
+.lock-sub { color: color-mix(in srgb, var(--bone) 72%, transparent); }
+.lock-screen .label { color: var(--bone); }
+.lock-screen .pin-dots i { border-color: var(--bone); }
+.lock-screen .pin-dots i.on { background: var(--bone); }
+.lock-screen .pinpad button { background: color-mix(in srgb, var(--bone) 8%, transparent); color: var(--bone); border-color: color-mix(in srgb, var(--bone) 20%, transparent); }
+.lock-screen .pinpad .k-fn { color: color-mix(in srgb, var(--bone) 75%, transparent); }
+.lock-screen .form-err { color: var(--saffron); }
+.lock-screen .btn-link { color: color-mix(in srgb, var(--bone) 75%, transparent); }
+.lock-screen .demo-pin { color: var(--saffron); background: color-mix(in srgb, var(--bone) 12%, transparent); }

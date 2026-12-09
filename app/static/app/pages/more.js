@@ -1,6 +1,7 @@
 // #/more: Privacy, Network, Stats, Settings, Demo controls, Log out, the classic page.
 
 import { api, app, loadMe, shortName } from "../api.js";
+import { lockNow } from "../components/lock.js";
 import { closeSheet, colourFor, confirmSheet, esc, icon, initials, sheet, toast } from "../ui.js";
 
 function item({ href = "", action = "", ico, title, sub = "", danger = false }) {
@@ -27,10 +28,11 @@ export default {
           </div>
         </section>
         <nav class="menu" aria-label="Account and tools">
-          ${item({ href: "#/privacy", ico: "shield", title: "Privacy", sub: "Private by default · your listings are yours" })}
+          ${item({ href: "#/privacy", ico: "shield", title: "Privacy", sub: "Access log, export, delete everything" })}
           ${item({ href: "#/network", ico: "network", title: "Network", sub: "Co-broke without showing your inventory · soon" })}
           ${item({ href: "#/stats", ico: "stats", title: "Stats", sub: "Listings, matches, deals · soon" })}
           ${item({ href: "#/settings", ico: "gear", title: "Settings", sub: "Name, city, language" })}
+          ${item({ action: "lock", ico: "lock", title: "Lock", sub: "PIN to open again · locks itself after 5 minutes idle" })}
         </nav>
         <h2 class="section-title">Demo controls</h2>
         <nav class="menu" aria-label="Demo controls">
@@ -96,6 +98,7 @@ export default {
       if (action === "reset") reset();
       else if (action === "switch") switchBroker();
       else if (action === "logout") logout();
+      else if (action === "lock") lockNow();
     });
   },
 };

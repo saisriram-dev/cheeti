@@ -20,7 +20,7 @@ from datetime import date
 from pathlib import PurePosixPath
 from time import perf_counter
 
-from app import audio, config, pipeline, store, stt
+from app import audio, config, pipeline, privacy, store, stt
 from app.crypto import mask_phone
 from app.parse import PHONE_RE
 
@@ -341,6 +341,7 @@ def save_found(listing: Found, broker_id: str = store.DEFAULT_BROKER) -> dict:
     meta = {"found": sorted(listing.found), "checks": listing.checks, "source": SOURCE,
             "language": item.language, "transcript_original": original,
             "transcript_en": english, "heard": pipeline.heard_list(original)}
+    privacy.owner_phone_meta(meta, item.text_en, item.text_original)  # encrypted only
     saved = store.save_listing(data, meta, existing_id, key, broker_id)
     broker_count = len(listing.senders)
     save_seen(saved["id"], listing.seen_count, broker_count)

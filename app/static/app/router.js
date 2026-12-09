@@ -20,7 +20,7 @@ const ROUTES = [
   ["talk", "home", () => import("./pages/soon.js")],
   ["more", "more", () => import("./pages/more.js")],
   ["settings", "more", () => import("./pages/settings.js")],
-  ["privacy", "more", () => import("./pages/soon.js")],
+  ["privacy", "more", () => import("./pages/privacy.js")],
   ["network", "more", () => import("./pages/soon.js")],
   ["stats", "more", () => import("./pages/soon.js")],
 ];

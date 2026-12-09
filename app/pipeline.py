@@ -7,7 +7,7 @@ import re
 from datetime import date
 from time import perf_counter
 
-from app import config, llm, store
+from app import config, llm, privacy, store
 from app.match import amount, match_listing, match_requirement
 from app.parse import (LABELS, heard_numbers, listing_fields, localities, normalise,
                        parse_listing, parse_requirement, question, tokenize)
@@ -167,9 +167,9 @@ def listing_result(listing: dict, meta: dict, stt_ms: int = 0, parse_ms: int = 0
         "demo_mode": config.demo_mode(),
         "source": meta.get("source", "text"),
         "language": meta.get("language", "en"),
-        "transcript_original": meta.get("transcript_original", ""),
-        "transcript_en": meta.get("transcript_en", ""),
-        "heard": meta.get("heard", []),
+        "transcript_original": privacy.mask_phones(meta.get("transcript_original", "")),
+        "transcript_en": privacy.mask_phones(meta.get("transcript_en", "")),
+        "heard": privacy.safe_heard(meta.get("heard", [])),
         "timings_ms": {"stt": stt_ms, "parse": parse_ms, "match": match_ms,
                        "total": stt_ms + parse_ms + match_ms},
         "listing": listing,
@@ -190,8 +190,10 @@ def run_listing(text_en: str, text_original: str, source: str, language: str,
     parse_ms = _ms(start)
     data.update(listed_on=today().isoformat(), status="active")
     meta = {"found": sorted(found), "checks": checks, "source": source, "language": language,
-            "transcript_original": text_original, "transcript_en": text_en,
-            "heard": heard_list(text_original)}
+            "transcript_original": privacy.mask_phones(text_original),
+            "transcript_en": privacy.mask_phones(text_en),
+            "heard": privacy.safe_heard(heard_list(text_original))}
+    privacy.owner_phone_meta(meta, text_en, text_original)  # full number: encrypted only
     existing = store.find_by_source(source_key, broker_id) if source_key else None
     saved = store.save_listing(data, meta, existing, source_key, broker_id)
     return listing_result(saved, meta, stt_ms, parse_ms, broker_id)
@@ -226,6 +228,7 @@ def amend_listing(listing_id: str, text: str,
     changed = {name for name in new_found if new.get(name) is not None}
     for name in changed:
         listing[name] = new[name]
+    privacy.owner_phone_meta(meta, text)
     found = (set(meta.get("found", [])) | changed)
     meta["found"] = sorted(found)
     meta["checks"] = [c for c in meta.get("checks", []) if c["field"] not in changed]
@@ -351,9 +354,9 @@ def run_requirement(text_en: str, text_original: str, source: str, language: str
         "demo_mode": config.demo_mode(),
         "source": source,
         "language": language,
-        "transcript_original": text_original,
-        "transcript_en": text_en,
-        "heard": heard_list(text_original, "requirement"),
+        "transcript_original": privacy.mask_phones(text_original),
+        "transcript_en": privacy.mask_phones(text_en),
+        "heard": privacy.safe_heard(heard_list(text_original, "requirement")),
         "timings_ms": {"stt": stt_ms, "parse": parse_ms, "match": match_ms,
                        "total": stt_ms + parse_ms + match_ms},
         "requirement": req,

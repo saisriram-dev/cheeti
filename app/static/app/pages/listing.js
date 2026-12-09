@@ -3,12 +3,28 @@
 
 import { api, app } from "../api.js";
 import { chitHTML, resultSkeleton, tailHTML } from "../components/result.js";
+import { revealNumber } from "../components/pin.js";
 import { shareCard } from "../share.js";
 import { $, copyText, display, errorState, esc, fillBars, icon, toast } from "../ui.js";
 import { capture, say } from "../voice.js";
 
 const LISTING_KEYS = ["deal", "property_type", "bhk", "locality", "area_sqft", "floor", "rent", "price",
   "deposit", "maintenance", "furnishing", "facing", "parking", "tenant", "available_from", "owner_name", "notes"];
+
+/** Owner box: name + masked number + "Show owner number" (PIN, then 30 seconds). */
+function ownerHTML(r) {
+  const L = r.listing || {};
+  if (!L.phone_masked) return "";
+  return `
+    <section class="card card-pad owner-box" aria-label="Owner">
+      <span class="m-ico" aria-hidden="true">${icon("lock", "w-5 h-5")}</span>
+      <div class="min-w-0">
+        <p class="text-xs text-slate-600">Owner${L.owner_name ? ` · ${esc(L.owner_name)}` : ""} · encrypted, hidden</p>
+        <p class="font-num text-lg font-semibold"><span data-number>${esc(L.phone_masked)}</span></p>
+      </div>
+      <button type="button" class="btn-outline owner-reveal" data-action="reveal-owner">Show owner number</button>
+    </section>`;
+}
 
 function changedFields(prev, next) {
   const out = {};
@@ -32,7 +48,7 @@ export default {
       for (const f of r.fields || []) if (f.options && f.options.length) view.localities = f.options;
       root.innerHTML = `
         <datalist id="loc-list">${view.localities.map((n) => `<option value="${esc(n)}"></option>`).join("")}</datalist>
-        <div class="result-wrap max-w-3xl mx-auto"><div class="story">${chitHTML(r, view)}${tailHTML(r)}</div></div>`;
+        <div class="result-wrap max-w-3xl mx-auto"><div class="story">${chitHTML(r, view)}${ownerHTML(r)}${tailHTML(r)}</div></div>`;
       const focusMe = $("[data-autofocus]", root);
       if (focusMe) { const input = focusMe.parentElement.querySelector("input, select"); if (input) input.focus(); }
       fillBars(root);
@@ -145,6 +161,9 @@ export default {
       else if (action === "copy") copyText((r.share && r.share.text) || "");
       else if (action === "share-card") shareCard({ ...r.listing, id: r.id });
       else if (action === "status") setStatus(el.dataset.cmd);
+      else if (action === "reveal-owner") {
+        revealNumber({ url: `/api/listings/${encodeURIComponent(r.id)}/owner-phone`, el: $("[data-number]", root), button: el });
+      }
     });
     root.addEventListener("submit", (event) => {
       const form = event.target;

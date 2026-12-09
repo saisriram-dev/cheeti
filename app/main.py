@@ -31,6 +31,18 @@ app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
 templates = Jinja2Templates(directory=APP_DIR / "templates")
 
 
+@app.middleware("http")
+async def revalidate_static(request: Request, call_next) -> Response:
+    """Static files: the browser re-checks each time (a cheap 304), so updates show at once.
+
+    Without this, lazily imported page modules (e.g. pages/more.js) stay stale after a deploy.
+    """
+    response = await call_next(request)
+    if request.url.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
 def include_route_modules(target: FastAPI) -> list[str]:
     """Include the `router` of every app/routes_*.py module. Returns module names."""
     loaded: list[str] = []
@@ -212,9 +224,21 @@ async def _uploads(request: Request) -> list:
     return [item for item in items if hasattr(item, "read")]
 
 
+async def _close(uploads: list) -> None:
+    """Close uploads so no spooled audio stays on disk."""
+    for upload in uploads:
+        try:
+            await upload.close()
+        except Exception:  # already closed
+            pass
+
+
 async def _hear(upload) -> dict:
     """One upload -> convert -> Sarvam STT. Adds convert_ms. Raises AudioError/SarvamError."""
-    data = await upload.read()
+    try:
+        data = await upload.read()
+    finally:
+        await _close([upload])
     start = perf_counter()
     chunks = await asyncio.to_thread(audio.prepare, data, upload.filename or "audio")
     convert_ms = int(round((perf_counter() - start) * 1000))
@@ -260,6 +284,8 @@ async def speech_to_text(request: Request) -> JSONResponse:
         heard = await _hear(uploads[0])
     except Exception as exc:  # friendly message, details in the log
         return error(*_voice_error(exc))
+    finally:
+        await _close(uploads)
     return JSONResponse({
         "transcript_en": heard["transcript_en"],
         "transcript_original": heard["transcript_original"],
@@ -286,16 +312,19 @@ async def voice_notes(request: Request) -> JSONResponse:
     kind = "requirement" if form.get("kind") == "requirement" else "listing"
     owner = broker_id(request)
     results, failures = [], []
-    for upload in uploads:
-        try:
-            heard = await _hear(upload)
-            if not heard["transcript_en"].strip():
-                raise audio.AudioError(NOTHING_HEARD)
-            results.append(_note_result(heard, kind, owner))
-        except Exception as exc:  # one bad file must not sink the others
-            message, status = _voice_error(exc)
-            failures.append(status)
-            results.append({"error": message, "filename": upload.filename})
+    try:
+        for upload in uploads:
+            try:
+                heard = await _hear(upload)
+                if not heard["transcript_en"].strip():
+                    raise audio.AudioError(NOTHING_HEARD)
+                results.append(_note_result(heard, kind, owner))
+            except Exception as exc:  # one bad file must not sink the others
+                message, status = _voice_error(exc)
+                failures.append(status)
+                results.append({"error": message, "filename": upload.filename})
+    finally:
+        await _close(uploads)
     if len(failures) == len(uploads):
         return error(results[0]["error"], failures[0])
     return JSONResponse(results)

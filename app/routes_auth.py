@@ -6,7 +6,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from app import auth, store
+from app import auth, privacy, store
 
 router = APIRouter()
 
@@ -80,6 +80,7 @@ def login(body: LoginIn, request: Request) -> JSONResponse:
         broker, token = auth.login(body.phone, body.pin)
     except auth.AuthError as exc:
         return error(exc.message, exc.status)
+    privacy.log_event(broker["id"], "login")
     return _with_session(request, me_body(broker), token)
 
 
@@ -90,12 +91,16 @@ def demo_login(body: DemoIn, request: Request) -> JSONResponse:
         broker, token = auth.demo_login(body.broker_id.strip().upper())
     except auth.AuthError as exc:
         return error(exc.message, exc.status)
+    privacy.log_event(broker["id"], "login")
     return _with_session(request, me_body(broker), token)
 
 
 @router.post("/api/auth/logout")
 def logout(request: Request) -> JSONResponse:
     """Forget this session and clear the cookie."""
+    broker = auth.session_broker(request.cookies.get(auth.COOKIE))
+    if broker:
+        privacy.log_event(broker["id"], "logout")
     auth.end_session(request.cookies.get(auth.COOKIE))
     response = JSONResponse({"ok": True})
     response.delete_cookie(auth.COOKIE, path="/")

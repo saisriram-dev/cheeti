@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import io
 import logging
+import re
+import shutil
 import subprocess
 import tempfile
 import wave
@@ -27,9 +29,10 @@ def to_wav(data: bytes, filename: str = "audio") -> bytes:
         raise AudioError("That recording was empty. Tap the mic and try again.")
     if len(data) > MAX_BYTES:
         raise AudioError("That recording is too big. Keep voice notes under 5 minutes.")
-    suffix = Path(filename or "audio").suffix[:8] or ".bin"
-    with tempfile.TemporaryDirectory() as tmp:
-        src, dst = Path(tmp) / f"in{suffix}", Path(tmp) / "out.wav"
+    suffix = re.sub(r"[^.\w]", "", Path(filename or "audio").suffix)[:8] or ".bin"
+    tmp = Path(tempfile.mkdtemp(prefix="cheeti-audio-"))
+    try:  # audio is never kept on disk: the folder goes in `finally`, whatever happens
+        src, dst = tmp / f"in{suffix}", tmp / "out.wav"
         src.write_bytes(data)
         command = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
                    "-i", str(src), "-vn", "-ac", "1", "-ar", str(RATE), "-sample_fmt", "s16",
@@ -37,13 +40,15 @@ def to_wav(data: bytes, filename: str = "audio") -> bytes:
         try:
             done = subprocess.run(command, capture_output=True, timeout=FFMPEG_TIMEOUT_S)
         except (OSError, subprocess.TimeoutExpired) as exc:
-            log.error("ffmpeg could not run: %s", exc)
+            log.error("ffmpeg could not run: %s", type(exc).__name__)
             raise AudioError("Couldn't read that recording. Try again, or try a sample.") from None
         if done.returncode != 0 or not dst.is_file():
             log.error("ffmpeg failed (%s): %s", done.returncode,
                       done.stderr.decode("utf-8", "replace")[-500:])
             raise AudioError("Couldn't read that recording. Try again, or try a sample.")
         return dst.read_bytes()
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 def duration_seconds(wav_bytes: bytes) -> float:

@@ -2,6 +2,7 @@
 
 import { api, loadMe } from "../api.js";
 import { clientNeed } from "../components/cards.js";
+import { revealNumber } from "../components/pin.js";
 import { matchRow } from "../components/result.js";
 import { $, colourFor, confirmSheet, emptyState, errorState, esc, fillBars, icon, initials, skeletonCards, toast } from "../ui.js";
 
@@ -33,7 +34,8 @@ export default {
               <div class="min-w-0">
                 <h1 class="page-title !text-[32px]" tabindex="-1" data-page-title>${esc(c.name)}</h1>
                 <p class="page-sub">${esc(clientNeed(c))}</p>
-                ${c.phone_masked ? `<p class="text-sm font-num mt-1">${icon("lock", "w-3.5 h-3.5 inline -mt-0.5")} ${esc(c.phone_masked)}</p>` : ""}
+                ${c.phone_masked ? `<p class="text-sm mt-1 flex flex-wrap items-center gap-x-2">${icon("lock", "w-3.5 h-3.5 inline")} <span class="font-num" data-number>${esc(c.phone_masked)}</span>
+                  <button type="button" class="btn-link reveal-btn" data-action="reveal">Show number</button></p>` : ""}
               </div>
             </div>
           </section>
@@ -50,6 +52,9 @@ export default {
       const el = event.target.closest("[data-action]");
       if (!el) return;
       if (el.dataset.action === "retry") load();
+      if (el.dataset.action === "reveal") {
+        revealNumber({ url: `/api/clients/${encodeURIComponent(id)}/phone`, el: $("[data-number]", root), button: el, title: "Show client number" });
+      }
       if (el.dataset.action === "delete" && data) {
         const ok = await confirmSheet({ title: "Delete this client?", text: `${data.client.name} will be removed from your client book. Listings stay.`, yes: "Delete", danger: true });
         if (!ok) return;
