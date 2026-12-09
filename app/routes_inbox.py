@@ -9,7 +9,7 @@ from pathlib import Path
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from app import inbox
+from app import auth, inbox
 
 router = APIRouter()
 log = logging.getLogger("cheeti")
@@ -25,10 +25,11 @@ def error(message: str, status: int = 400) -> JSONResponse:
     return JSONResponse({"error": message}, status_code=status)
 
 
-async def _run(export: inbox.Export) -> JSONResponse:
-    """Run an import; friendly errors only (details go to the server log)."""
+async def _run(export: inbox.Export, request: Request) -> JSONResponse:
+    """Run an import for the current broker; friendly errors only (details in the log)."""
     try:
-        return JSONResponse(await inbox.run_import(export))
+        broker_id = auth.current_broker(request)["id"]
+        return JSONResponse(await inbox.run_import(export, broker_id))
     except inbox.InboxError as exc:
         return error(str(exc))
     except Exception:  # never show a stack trace
@@ -60,13 +61,13 @@ async def import_whatsapp(request: Request) -> JSONResponse:
         export = inbox.read_upload(data, upload.filename or "")
     except inbox.InboxError as exc:
         return error(str(exc))
-    return await _run(export)
+    return await _run(export, request)
 
 
 @router.post("/api/samples/group/run")
-async def run_group_sample() -> JSONResponse:
+async def run_group_sample(request: Request) -> JSONResponse:
     """The sample broker-group chat (no keys needed)."""
-    return await _run(inbox.Export(SAMPLE_CHAT.read_text(encoding="utf-8")))
+    return await _run(inbox.Export(SAMPLE_CHAT.read_text(encoding="utf-8")), request)
 
 
 def _go_first() -> None:

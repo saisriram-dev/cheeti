@@ -27,13 +27,13 @@ MIN_MONEY = 1000
 MAX_OPTIONS = 3
 
 
-def _listing_id(text: str) -> tuple[str | None, str]:
+def _listing_id(text: str, broker_id: str) -> tuple[str | None, str]:
     """('L06', text without the id) if an id like L06 / L009 is said and exists."""
     found = ID_RE.search(text)
     if not found:
         return None, text
     number = int(found.group(1))
-    for listing in store.list_listings():
+    for listing in store.list_listings(broker_id):
         if listing["id"][1:].isdigit() and int(listing["id"][1:]) == number:
             rest = (text[:found.start()] + " " + text[found.end():]).strip()
             return listing["id"], rest
@@ -78,12 +78,13 @@ def _fits(listing: dict, filters: dict) -> bool:
     return True
 
 
-def find_listings(text: str, status: str, with_money: bool) -> list[dict]:
+def find_listings(text: str, status: str, with_money: bool,
+                  broker_id: str = store.DEFAULT_BROKER) -> list[dict]:
     """Listings with this status that fit what was said (none if nothing identifying was said)."""
     filters = _filters(text, with_money)
     if not filters:
         return []
-    return [L for L in store.list_listings()
+    return [L for L in store.list_listings(broker_id)
             if (L.get("status") or "active") == status and _fits(L, filters)]
 
 
@@ -128,15 +129,15 @@ def _ask(matches: list[dict]) -> dict:
     return _reply("ask", options=options, say=say)
 
 
-def _set_status(listing_id: str, status: str) -> dict:
+def _set_status(listing_id: str, status: str, broker_id: str) -> dict:
     """Close or reopen a listing; returns the saved listing."""
-    listing, meta = store.get_listing(listing_id)
+    listing, meta = store.get_listing(listing_id, broker_id)
     listing["status"] = status
-    return store.save_listing(listing, meta, listing_id)
+    return store.save_listing(listing, meta, listing_id, broker_id=broker_id)
 
 
-def _close(listing_id: str) -> dict:
-    listing = _set_status(listing_id, "closed")
+def _close(listing_id: str, broker_id: str) -> dict:
+    listing = _set_status(listing_id, "closed", broker_id)
     en_word, te_word = _closed_word(listing)
     say = {"en": f"Done. {listing_id} {title(listing)} marked {en_word}. It won't match any more.",
            "te": f"Sare Anna, {listing_id} {title(listing)} {te_word} ani mark chesanu."}
@@ -144,8 +145,8 @@ def _close(listing_id: str) -> dict:
     return _reply("closed", listing, say=say, changes=[change])
 
 
-def _reopen(listing_id: str) -> dict:
-    listing = _set_status(listing_id, "active")
+def _reopen(listing_id: str, broker_id: str) -> dict:
+    listing = _set_status(listing_id, "active", broker_id)
     say = {"en": f"{listing_id} {title(listing)} is available again.",
            "te": f"{listing_id} {title(listing)} malli available ga undi."}
     change = {"field": "status", "label": "Status", "old": "closed", "new": "active"}
@@ -160,10 +161,10 @@ def _shown(field: str, value) -> str:
     return str(value)
 
 
-def _amend(listing_id: str, text: str) -> dict:
+def _amend(listing_id: str, text: str, broker_id: str) -> dict:
     """Change ONLY the fields said (same rule as /amend)."""
-    before, _ = store.get_listing(listing_id)
-    result = pipeline.amend_listing(listing_id, text)
+    before, _ = store.get_listing(listing_id, broker_id)
+    result = pipeline.amend_listing(listing_id, text, broker_id)
     after = result["listing"]
     changes = [{"field": k, "label": LABELS.get(k, k), "old": before.get(k), "new": after.get(k)}
                for k in store.LISTING_KEYS if before.get(k) != after.get(k)]
@@ -176,13 +177,13 @@ def _amend(listing_id: str, text: str) -> dict:
     return _reply("amended", after, say=say, changes=changes)
 
 
-def _target(listing_id: str | None, text: str, mode: str) -> list[str]:
+def _target(listing_id: str | None, text: str, mode: str, broker_id: str) -> list[str]:
     """Ids of the listings that fit (the said id wins)."""
     if listing_id:
         return [listing_id]
     status = "closed" if mode == "reopened" else "active"
     # For a change, the amount said is the NEW rent/price, so it can't pick the listing.
-    return [L["id"] for L in find_listings(text, status, with_money=mode != "amended")]
+    return [L["id"] for L in find_listings(text, status, mode != "amended", broker_id)]
 
 
 def _has_change(text: str, by_id: bool) -> bool:
@@ -193,19 +194,19 @@ def _has_change(text: str, by_id: bool) -> bool:
     return bool(found)
 
 
-def run_command(text: str) -> dict:
-    """Apply one spoken/typed inventory update and say what happened."""
-    listing_id, rest = _listing_id(text)
+def run_command(text: str, broker_id: str = store.DEFAULT_BROKER) -> dict:
+    """Apply one spoken/typed inventory update (to this broker's listings) and say what happened."""
+    listing_id, rest = _listing_id(text, broker_id)
     mode = intent(rest)
     if mode == "amended" and not _has_change(rest, bool(listing_id)):
         return _not_found(mode)
-    ids = _target(listing_id, rest, mode)
+    ids = _target(listing_id, rest, mode, broker_id)
     if not ids:
         return _not_found(mode)
     if len(ids) > 1:
-        return _ask([store.get_listing(i)[0] for i in ids])
+        return _ask([store.get_listing(i, broker_id)[0] for i in ids])
     if mode == "closed":
-        return _close(ids[0])
+        return _close(ids[0], broker_id)
     if mode == "reopened":
-        return _reopen(ids[0])
-    return _amend(ids[0], rest)
+        return _reopen(ids[0], broker_id)
+    return _amend(ids[0], rest, broker_id)

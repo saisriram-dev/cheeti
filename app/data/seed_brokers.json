@@ -1,0 +1,4 @@
+[
+  {"id": "B01", "name": "Ravi Realty (demo)", "city": "Hyderabad", "language": "te-en", "is_demo": true, "demo_pin": "1111", "owns_seeds": "seed_listings.json + seed_clients.json (the Round 2 seeds)"},
+  {"id": "B02", "name": "Sri Homes (demo)", "city": "Hyderabad", "language": "te-en", "is_demo": true, "demo_pin": "2222", "owns_seeds": "seed_listings_b02.json + seed_clients_b02.json"}
+]

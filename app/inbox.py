@@ -277,14 +277,15 @@ def dedupe(listings: list[Found]) -> list[Found]:
     return unique
 
 
-def read_item(item: Item) -> tuple[str, Found | dict | None]:
+def read_item(item: Item, broker_id: str = store.DEFAULT_BROKER) -> tuple[str, Found | dict | None]:
     """('listing', Found) | ('requirement', RESULT) | ('chatter', None)."""
     if is_requirement_text(item.text_en) or is_requirement_text(item.text_original):
         req, found = pipeline.read_requirement(item.text_en, item.text_original, item.two_readers)
         if not is_requirement(req, found):
             return "chatter", None
         result = pipeline.run_requirement(item.text_en, item.text_original, SOURCE,
-                                          item.language, item.stt_ms, item.two_readers)
+                                          item.language, item.stt_ms, item.two_readers,
+                                          broker_id)
         for name in ("transcript_en", "transcript_original"):
             result[name] = mask_phones(result[name])
         return "requirement", result
@@ -328,22 +329,22 @@ def _source_key(item: Item) -> str:
     return f"{SOURCE}:{digest[:16]}"
 
 
-def save_found(listing: Found) -> dict:
+def save_found(listing: Found, broker_id: str = store.DEFAULT_BROKER) -> dict:
     """Save one unique listing and return its RESULT + seen_count + broker_count."""
     item = listing.item
     key = _source_key(item)
-    existing_id = store.find_by_source(key)
-    existing = store.get_listing(existing_id) if existing_id else None
+    existing_id = store.find_by_source(key, broker_id)
+    existing = store.get_listing(existing_id, broker_id) if existing_id else None
     status = existing[0].get("status") if existing else "active"
     data = {**listing.data, "listed_on": pipeline.today().isoformat(), "status": status}
     original, english = mask_phones(item.text_original), mask_phones(item.text_en)
     meta = {"found": sorted(listing.found), "checks": listing.checks, "source": SOURCE,
             "language": item.language, "transcript_original": original,
             "transcript_en": english, "heard": pipeline.heard_list(original)}
-    saved = store.save_listing(data, meta, existing_id, key)
+    saved = store.save_listing(data, meta, existing_id, key, broker_id)
     broker_count = len(listing.senders)
     save_seen(saved["id"], listing.seen_count, broker_count)
-    result = pipeline.listing_result(saved, meta, item.stt_ms, listing.parse_ms)
+    result = pipeline.listing_result(saved, meta, item.stt_ms, listing.parse_ms, broker_id)
     return {**result, "seen_count": listing.seen_count, "broker_count": broker_count}
 
 
@@ -423,8 +424,8 @@ async def _items(messages: list[Message], export: Export) -> tuple[list[Item], d
     return items, counts
 
 
-async def run_import(export: Export) -> dict:
-    """Read a whole export -> INBOX RESULT. Raises InboxError if it is not a chat."""
+async def run_import(export: Export, broker_id: str = store.DEFAULT_BROKER) -> dict:
+    """Read a whole export -> INBOX RESULT for this broker. Raises InboxError if not a chat."""
     start = perf_counter()
     messages = read_chat(export.chat)
     if not messages:
@@ -436,13 +437,13 @@ async def run_import(export: Export) -> dict:
     found: list[Found] = []
     requirements: list[dict] = []
     for item in items:
-        kind, value = read_item(item)
+        kind, value = read_item(item, broker_id)
         if kind == "listing":
             found.append(value)
         elif kind == "requirement":
             requirements.append(value)
     unique = dedupe(found)
-    listings = [save_found(listing) for listing in unique]
+    listings = [save_found(listing, broker_id) for listing in unique]
     work_ms = int(round((perf_counter() - start) * 1000))
 
     summary = {

@@ -1,0 +1,29 @@
+{
+  "note": "Listings shared BLIND to the Cheeti Network at start (F09). Everything else is private until the broker flips the switch.",
+  "shared_listings": [
+    {
+      "listing_id": "L02",
+      "broker_id": "B01"
+    },
+    {
+      "listing_id": "L06",
+      "broker_id": "B01"
+    },
+    {
+      "listing_id": "L07",
+      "broker_id": "B01"
+    },
+    {
+      "listing_id": "LB01",
+      "broker_id": "B02"
+    },
+    {
+      "listing_id": "LB02",
+      "broker_id": "B02"
+    },
+    {
+      "listing_id": "LB03",
+      "broker_id": "B02"
+    }
+  ]
+}

@@ -19,7 +19,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app import audio, config, pipeline, store, stt, tts
+from app import audio, auth, clients as client_book, config, pipeline, store, stt, tts
 
 APP_DIR = Path(__file__).resolve().parent
 FIXTURES = APP_DIR / "fixtures"
@@ -116,59 +116,66 @@ def sample_audio(sample_id: str) -> FileResponse | JSONResponse:
     return FileResponse(path) if path else error("Not found", 404)
 
 
+def broker_id(request: Request) -> str:
+    """Id of the logged-in broker (demo broker B01 without a session)."""
+    return auth.current_broker(request)["id"]
+
+
 @app.post("/api/samples/{sample_id}/run")
-def run_sample(sample_id: str) -> JSONResponse:
+def run_sample(sample_id: str, request: Request) -> JSONResponse:
     """Run a sample's saved transcript through parse -> match -> share (no keys needed)."""
     sample = sample_by_id(sample_id)
     if not sample:
         return error("Not found", 404)
     args = (sample["transcript_en"], sample["transcript_original"], "sample", sample["language"])
+    owner = broker_id(request)
     if sample["kind"] == "requirement":
-        result = pipeline.run_requirement(*args)
+        result = pipeline.run_requirement(*args, broker_id=owner)
     else:
-        result = pipeline.run_listing(*args, source_key=f"sample:{sample_id}")
+        result = pipeline.run_listing(*args, source_key=f"sample:{sample_id}", broker_id=owner)
     path = audio_path(sample)
     result["audio_url"] = f"/api/samples/{sample_id}/audio" if path else None
     return JSONResponse(result)
 
 
 @app.post("/api/text")
-def run_text(body: TextIn) -> JSONResponse:
+def run_text(body: TextIn, request: Request) -> JSONResponse:
     """Typed (or browser-spoken) listing or requirement."""
     if not body.text.strip():
         return error("Please say or type something first")
-    return JSONResponse(pipeline.run_text(body.text.strip(), body.kind))
+    return JSONResponse(pipeline.run_text(body.text.strip(), body.kind,
+                                          broker_id=broker_id(request)))
 
 
 @app.post("/api/listings/{listing_id}/amend")
-def amend(listing_id: str, body: AmendIn) -> JSONResponse:
+def amend(listing_id: str, body: AmendIn, request: Request) -> JSONResponse:
     """Update only the fields said in the text, then re-match."""
     if not body.text.strip():
         return error("Please say or type the fix first")
-    result = pipeline.amend_listing(listing_id, body.text.strip())
+    result = pipeline.amend_listing(listing_id, body.text.strip(), broker_id(request))
     return JSONResponse(result) if result else error("Listing not found", 404)
 
 
 @app.post("/api/listings/{listing_id}/fix")
-def fix(listing_id: str, body: FixIn) -> JSONResponse:
+def fix(listing_id: str, body: FixIn, request: Request) -> JSONResponse:
     """Set one field to a typed or picked value."""
     try:
-        result = pipeline.fix_listing(listing_id, body.field, body.value)
+        result = pipeline.fix_listing(listing_id, body.field, body.value, broker_id(request))
     except ValueError as exc:
         return error(str(exc))
     return JSONResponse(result) if result else error("Listing not found", 404)
 
 
 @app.get("/api/listings")
-def listings() -> list[dict]:
-    """All listings, newest first."""
-    return store.list_listings()
+def listings(request: Request) -> list[dict]:
+    """The broker's listings, newest first."""
+    return store.list_listings(broker_id(request))
 
 
 @app.get("/api/clients")
-def clients() -> list[dict]:
-    """Saved clients (samples)."""
-    return store.list_clients()
+def clients(request: Request) -> list[dict]:
+    """The broker's saved clients (phones masked)."""
+    return client_book.list_public(broker_id(request))
 
 
 # ---------------------------------------------------------------- Sarvam voice (M5A)
@@ -225,13 +232,15 @@ def _voice_error(exc: Exception) -> tuple[str, int]:
     return "Something went wrong with that recording. Try a sample.", 500
 
 
-def _note_result(heard: dict, kind: str) -> dict:
+def _note_result(heard: dict, kind: str, owner: str = store.DEFAULT_BROKER) -> dict:
     """Transcripts -> TWO READERS -> match -> share RESULT, with full timings."""
     args = (heard["transcript_en"], heard["transcript_original"], "voice", heard["language"])
     if kind == "requirement":
-        result = pipeline.run_requirement(*args, stt_ms=heard["stt_ms"], two_readers=True)
+        result = pipeline.run_requirement(*args, stt_ms=heard["stt_ms"], two_readers=True,
+                                          broker_id=owner)
     else:
-        result = pipeline.run_listing(*args, stt_ms=heard["stt_ms"], two_readers=True)
+        result = pipeline.run_listing(*args, stt_ms=heard["stt_ms"], two_readers=True,
+                                      broker_id=owner)
     timings = result["timings_ms"]
     timings["convert"] = heard["convert_ms"]
     timings["total"] += heard["convert_ms"]
@@ -275,13 +284,14 @@ async def voice_notes(request: Request) -> JSONResponse:
         return error("Please attach a voice note (form field 'files')")
     form = await request.form()
     kind = "requirement" if form.get("kind") == "requirement" else "listing"
+    owner = broker_id(request)
     results, failures = [], []
     for upload in uploads:
         try:
             heard = await _hear(upload)
             if not heard["transcript_en"].strip():
                 raise audio.AudioError(NOTHING_HEARD)
-            results.append(_note_result(heard, kind))
+            results.append(_note_result(heard, kind, owner))
         except Exception as exc:  # one bad file must not sink the others
             message, status = _voice_error(exc)
             failures.append(status)

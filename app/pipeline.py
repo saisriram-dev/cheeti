@@ -148,8 +148,9 @@ def read_requirement(text_en: str, text_original: str,
 # ---------------------------------------------------------------- listing results
 
 
-def listing_result(listing: dict, meta: dict, stt_ms: int = 0, parse_ms: int = 0) -> dict:
-    """Full RESULT for a saved listing: fields, read-back, matches and share texts."""
+def listing_result(listing: dict, meta: dict, stt_ms: int = 0, parse_ms: int = 0,
+                   broker_id: str = store.DEFAULT_BROKER) -> dict:
+    """Full RESULT for a saved listing: fields, read-back, matches (this broker's clients)."""
     start = perf_counter()
     found = set(meta.get("found", []))
     checks = meta.get("checks", [])
@@ -157,7 +158,7 @@ def listing_result(listing: dict, meta: dict, stt_ms: int = 0, parse_ms: int = 0
     matches = [
         {"client_id": client["id"], "name": client["name"], "score": points,
          "reasons": reasons, "whatsapp_url": wa_link(client_message(listing, client["name"]))}
-        for client, points, reasons in match_listing(listing, store.list_clients())
+        for client, points, reasons in match_listing(listing, store.list_clients(broker_id))
     ]
     match_ms = _ms(start)
     return {
@@ -182,7 +183,7 @@ def listing_result(listing: dict, meta: dict, stt_ms: int = 0, parse_ms: int = 0
 
 def run_listing(text_en: str, text_original: str, source: str, language: str,
                 source_key: str | None = None, stt_ms: int = 0,
-                two_readers: bool = False) -> dict:
+                two_readers: bool = False, broker_id: str = store.DEFAULT_BROKER) -> dict:
     """Parse a spoken listing, save it (new id) and return its RESULT."""
     start = perf_counter()
     data, found, checks = read_listing(text_en, text_original, two_readers)
@@ -191,9 +192,9 @@ def run_listing(text_en: str, text_original: str, source: str, language: str,
     meta = {"found": sorted(found), "checks": checks, "source": source, "language": language,
             "transcript_original": text_original, "transcript_en": text_en,
             "heard": heard_list(text_original)}
-    existing = store.find_by_source(source_key) if source_key else None
-    saved = store.save_listing(data, meta, existing, source_key)
-    return listing_result(saved, meta, stt_ms, parse_ms)
+    existing = store.find_by_source(source_key, broker_id) if source_key else None
+    saved = store.save_listing(data, meta, existing, source_key, broker_id)
+    return listing_result(saved, meta, stt_ms, parse_ms, broker_id)
 
 
 def _with_months_deposit(listing: dict, text: str, new: dict, new_found: set[str]) -> None:
@@ -206,14 +207,15 @@ def _with_months_deposit(listing: dict, text: str, new: dict, new_found: set[str
         new_found.add("deposit")
 
 
-def _save_and_result(listing: dict, meta: dict, parse_ms: int) -> dict:
-    saved = store.save_listing(listing, meta, listing["id"])
-    return listing_result(saved, meta, 0, parse_ms)
+def _save_and_result(listing: dict, meta: dict, parse_ms: int, broker_id: str) -> dict:
+    saved = store.save_listing(listing, meta, listing["id"], broker_id=broker_id)
+    return listing_result(saved, meta, 0, parse_ms, broker_id)
 
 
-def amend_listing(listing_id: str, text: str) -> dict | None:
+def amend_listing(listing_id: str, text: str,
+                  broker_id: str = store.DEFAULT_BROKER) -> dict | None:
     """Update ONLY the fields explicitly said in `text`, re-match. None if not found."""
-    got = store.get_listing(listing_id)
+    got = store.get_listing(listing_id, broker_id)
     if not got:
         return None
     listing, meta = got
@@ -227,7 +229,7 @@ def amend_listing(listing_id: str, text: str) -> dict | None:
     found = (set(meta.get("found", [])) | changed)
     meta["found"] = sorted(found)
     meta["checks"] = [c for c in meta.get("checks", []) if c["field"] not in changed]
-    return _save_and_result(listing, meta, parse_ms)
+    return _save_and_result(listing, meta, parse_ms, broker_id)
 
 
 def _to_int(value) -> int:
@@ -274,9 +276,10 @@ def clean_value(field: str, value):
     raise ValueError("This field can't be changed")
 
 
-def fix_listing(listing_id: str, field: str, value) -> dict | None:
+def fix_listing(listing_id: str, field: str, value,
+                broker_id: str = store.DEFAULT_BROKER) -> dict | None:
     """Set one field to a typed/picked value. None if not found; ValueError if invalid."""
-    got = store.get_listing(listing_id)
+    got = store.get_listing(listing_id, broker_id)
     if not got:
         return None
     listing, meta = got
@@ -288,7 +291,7 @@ def fix_listing(listing_id: str, field: str, value) -> dict | None:
         found.add(field)
     meta["found"] = sorted(found)
     meta["checks"] = [c for c in meta.get("checks", []) if c["field"] != field]
-    return _save_and_result(listing, meta, 0)
+    return _save_and_result(listing, meta, 0, broker_id)
 
 
 # ---------------------------------------------------------------- requirement results
@@ -325,13 +328,14 @@ def requirement_fields(req: dict, found: set[str]) -> list[dict]:
 
 
 def run_requirement(text_en: str, text_original: str, source: str, language: str,
-                    stt_ms: int = 0, two_readers: bool = False) -> dict:
+                    stt_ms: int = 0, two_readers: bool = False,
+                    broker_id: str = store.DEFAULT_BROKER) -> dict:
     """Parse a client requirement and return matching listings ("Ask your inventory")."""
     start = perf_counter()
     req, found = read_requirement(text_en, text_original, two_readers)
     parse_ms = _ms(start)
     start = perf_counter()
-    top = match_requirement(req, store.list_listings())
+    top = match_requirement(req, store.list_listings(broker_id))
     matches = [
         {"listing_id": listing["id"], "title": _title(listing), "score": points,
          "reasons": reasons, "whatsapp_url": wa_link(client_message(listing, req.get("name")))}
@@ -361,10 +365,11 @@ def run_requirement(text_en: str, text_original: str, source: str, language: str
     }
 
 
-def run_text(text: str, kind: str, source: str = "text") -> dict:
+def run_text(text: str, kind: str, source: str = "text",
+             broker_id: str = store.DEFAULT_BROKER) -> dict:
     """Typed or browser-spoken text: one reader, language guessed from the words."""
     language = detect_language(text)
     if kind == "requirement":
-        return run_requirement(text, text, source, language)
-    return run_listing(text, text, source, language)
+        return run_requirement(text, text, source, language, broker_id=broker_id)
+    return run_listing(text, text, source, language, broker_id=broker_id)
 

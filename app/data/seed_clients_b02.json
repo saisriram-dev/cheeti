@@ -1,0 +1,4 @@
+[
+  {"id": "CB01", "name": "Harish (sample)", "deal": "rent", "bhk": [3], "localities": ["Gachibowli"], "budget": 50000, "parking": "car", "tenant": "any", "move_in": "2026-12-10", "furnishing": "full", "broker_id": "B02"},
+  {"id": "CB02", "name": "Nikhil (sample)", "deal": "rent", "bhk": [1], "localities": ["Hitech City", "Madhapur"], "budget": 20000, "parking": "bike", "tenant": "bachelor", "move_in": "2026-12-05", "furnishing": null, "broker_id": "B02"}
+]

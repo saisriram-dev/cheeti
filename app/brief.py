@@ -75,11 +75,11 @@ def texts(s: dict, best: dict | None) -> tuple[str, str]:
     return _fit(en), _fit(te)
 
 
-def today_brief(today: date) -> dict:
-    """Stats + best match + spoken text in English and Telugu-English."""
-    listings = store.list_listings()
+def today_brief(today: date, broker_id: str = store.DEFAULT_BROKER) -> dict:
+    """Stats + best match (this broker's data) + spoken text in English and Telugu-English."""
+    listings = store.list_listings(broker_id)
     s = stats(listings, today)
-    best = best_match(listings, store.list_clients(), today)
+    best = best_match(listings, store.list_clients(broker_id), today)
     text_en, text_te = texts(s, best)
     return {"today": today.isoformat(), "stats": s, "best_match": best,
             "text_en": text_en, "text_te": text_te}

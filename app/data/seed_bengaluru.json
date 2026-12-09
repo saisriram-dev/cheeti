@@ -1,0 +1,202 @@
+{
+  "broker": {
+    "id": "B03",
+    "name": "Namma Homes (demo)",
+    "city": "Bengaluru",
+    "language": "kn-en",
+    "is_demo": true,
+    "demo_pin": "3333"
+  },
+  "note": "Loaded in F12 (finale day). Bengaluru deposits are often 5-10 months of rent; these samples follow that.",
+  "listings": [
+    {
+      "id": "LK01",
+      "deal": "rent",
+      "property_type": "flat",
+      "bhk": 2,
+      "locality": "Koramangala",
+      "area_sqft": 1100,
+      "floor": 2,
+      "rent": 38000,
+      "price": null,
+      "deposit": 200000,
+      "maintenance": 3000,
+      "furnishing": "semi",
+      "facing": "east",
+      "parking": "car",
+      "tenant": "family",
+      "available_from": "2026-12-15",
+      "owner_name": "Manjunath (sample)",
+      "notes": "lift, power backup",
+      "listed_on": "2026-12-11",
+      "status": "active",
+      "broker_id": "B03"
+    },
+    {
+      "id": "LK02",
+      "deal": "rent",
+      "property_type": "flat",
+      "bhk": 1,
+      "locality": "HSR Layout",
+      "area_sqft": 650,
+      "floor": 3,
+      "rent": 22000,
+      "price": null,
+      "deposit": 100000,
+      "maintenance": 1500,
+      "furnishing": "full",
+      "facing": "north",
+      "parking": "bike",
+      "tenant": "bachelor",
+      "available_from": "2026-12-10",
+      "owner_name": "Shwetha (sample)",
+      "notes": "",
+      "listed_on": "2026-12-12",
+      "status": "active",
+      "broker_id": "B03"
+    },
+    {
+      "id": "LK03",
+      "deal": "rent",
+      "property_type": "flat",
+      "bhk": 3,
+      "locality": "Whitefield",
+      "area_sqft": 1600,
+      "floor": 9,
+      "rent": 45000,
+      "price": null,
+      "deposit": 250000,
+      "maintenance": 4500,
+      "furnishing": "semi",
+      "facing": "east",
+      "parking": "car",
+      "tenant": "any",
+      "available_from": "2026-12-20",
+      "owner_name": "Raghav (sample)",
+      "notes": "gated community, pool",
+      "listed_on": "2026-12-09",
+      "status": "active",
+      "broker_id": "B03"
+    },
+    {
+      "id": "LK04",
+      "deal": "rent",
+      "property_type": "flat",
+      "bhk": 2,
+      "locality": "Electronic City",
+      "area_sqft": 1050,
+      "floor": 4,
+      "rent": 20000,
+      "price": null,
+      "deposit": 100000,
+      "maintenance": 2000,
+      "furnishing": "unfurnished",
+      "facing": "west",
+      "parking": "car",
+      "tenant": "family",
+      "available_from": "2026-12-05",
+      "owner_name": "Girish (sample)",
+      "notes": "power backup",
+      "listed_on": "2026-12-12",
+      "status": "active",
+      "broker_id": "B03"
+    },
+    {
+      "id": "LK05",
+      "deal": "sale",
+      "property_type": "flat",
+      "bhk": 3,
+      "locality": "Sarjapur Road",
+      "area_sqft": 1750,
+      "floor": 6,
+      "rent": null,
+      "price": 14500000,
+      "deposit": null,
+      "maintenance": 4000,
+      "furnishing": "semi",
+      "facing": "east",
+      "parking": "car",
+      "tenant": "any",
+      "available_from": null,
+      "owner_name": "Deepa (sample)",
+      "notes": "gated community",
+      "listed_on": "2026-12-10",
+      "status": "active",
+      "broker_id": "B03"
+    }
+  ],
+  "clients": [
+    {
+      "id": "CK01",
+      "name": "Arun (sample)",
+      "deal": "rent",
+      "bhk": [
+        2
+      ],
+      "localities": [
+        "Koramangala",
+        "HSR Layout"
+      ],
+      "budget": 40000,
+      "parking": "car",
+      "tenant": "family",
+      "move_in": "2026-12-20",
+      "furnishing": null,
+      "broker_id": "B03"
+    },
+    {
+      "id": "CK02",
+      "name": "Meghana (sample)",
+      "deal": "rent",
+      "bhk": [
+        1
+      ],
+      "localities": [
+        "HSR Layout",
+        "BTM Layout"
+      ],
+      "budget": 25000,
+      "parking": null,
+      "tenant": "bachelor",
+      "move_in": "2026-12-15",
+      "furnishing": null,
+      "broker_id": "B03"
+    },
+    {
+      "id": "CK03",
+      "name": "Vivek (sample)",
+      "deal": "rent",
+      "bhk": [
+        2
+      ],
+      "localities": [
+        "Electronic City",
+        "Bommanahalli"
+      ],
+      "budget": 22000,
+      "parking": "car",
+      "tenant": "family",
+      "move_in": "2026-12-31",
+      "furnishing": null,
+      "broker_id": "B03"
+    },
+    {
+      "id": "CK04",
+      "name": "Pooja (sample)",
+      "deal": "sale",
+      "bhk": [
+        3
+      ],
+      "localities": [
+        "Sarjapur Road",
+        "Bellandur"
+      ],
+      "budget": 15000000,
+      "parking": "car",
+      "tenant": "any",
+      "move_in": null,
+      "furnishing": null,
+      "broker_id": "B03"
+    }
+  ]
+}
