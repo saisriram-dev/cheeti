@@ -21,6 +21,8 @@ from datetime import date
 from functools import lru_cache
 from pathlib import Path
 
+from app.crypto import mask_phone as mask_digits
+
 APP_DIR = Path(__file__).resolve().parent
 
 # ---------------------------------------------------------------- vocabulary
@@ -171,8 +173,7 @@ def mask_phone(text: str) -> tuple[str, str | None]:
     match = PHONE_RE.search(text)
     if not match:
         return text, None
-    digits = re.sub(r"\D", "", match.group(1))
-    masked = digits[:2] + "X" * 6 + digits[-2:]
+    masked = mask_digits(match.group(1))
     return text[: match.start()] + " , " + text[match.end():], masked
 
 

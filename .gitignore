@@ -14,3 +14,5 @@ cheeti_starter_kit/
 *.docx
 .claude/
 VIDEO_SCRIPT.md
+*.secret
+*.db-journal

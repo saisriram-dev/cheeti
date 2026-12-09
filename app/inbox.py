@@ -21,6 +21,7 @@ from pathlib import PurePosixPath
 from time import perf_counter
 
 from app import audio, config, pipeline, store, stt
+from app.crypto import mask_phone
 from app.parse import PHONE_RE
 
 log = logging.getLogger("cheeti")
@@ -185,8 +186,7 @@ def read_upload(data: bytes, filename: str) -> Export:
 def mask_phones(text: str) -> str:
     """Mask every 10-digit phone number in a transcript (98XXXXXX10)."""
     def masked(found: re.Match) -> str:
-        digits = re.sub(r"\D", "", found.group(1))
-        return " " + digits[:2] + "X" * 6 + digits[-2:] + " "
+        return " " + mask_phone(found.group(1)) + " "
     return re.sub(r"\s{2,}", " ", PHONE_RE.sub(masked, text)).strip()
 
 

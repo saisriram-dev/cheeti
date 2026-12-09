@@ -17,9 +17,9 @@ def no_keys(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_health_demo_mode(no_keys: None) -> None:
-    assert client.get("/api/health").json() == {
-        "ok": True, "demo_mode": True, "stt": "browser", "tts": "browser", "llm": "off",
-    }
+    old = {"ok": True, "demo_mode": True, "stt": "browser", "tts": "browser", "llm": "off"}
+    data = client.get("/api/health").json()
+    assert {key: data.get(key) for key in old} == old  # finale adds keys; old ones unchanged
 
 
 @pytest.mark.parametrize("value", ["", "   ", "your_sarvam_key_here"])

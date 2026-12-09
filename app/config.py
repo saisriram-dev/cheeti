@@ -30,6 +30,46 @@ def gemini_model() -> str | None:
     return get_key("GEMINI_MODEL")
 
 
+def cheeti_secret() -> str | None:
+    """Secret for encrypting phone numbers (optional: crypto.py makes one if missing)."""
+    return get_key("CHEETI_SECRET")
+
+
+def public_base_url() -> str | None:
+    """Public https address of the app, for links in shared texts."""
+    return get_key("PUBLIC_BASE_URL")
+
+
+def whatsapp_token() -> str | None:
+    """WhatsApp Cloud API access token."""
+    return get_key("WHATSAPP_TOKEN")
+
+
+def whatsapp_phone_number_id() -> str | None:
+    """WhatsApp Cloud API phone number id."""
+    return get_key("WHATSAPP_PHONE_NUMBER_ID")
+
+
+def whatsapp_verify_token() -> str | None:
+    """Token Meta echoes back when verifying the webhook."""
+    return get_key("WHATSAPP_VERIFY_TOKEN")
+
+
+def whatsapp_app_secret() -> str | None:
+    """Meta app secret for checking webhook signatures."""
+    return get_key("WHATSAPP_APP_SECRET")
+
+
+def wispr_key() -> str | None:
+    """Wispr Flow API key."""
+    return get_key("WISPR_API_KEY")
+
+
+def whatsapp_enabled() -> bool:
+    """The WhatsApp bot is on only when token, phone number id and verify token are set."""
+    return all((whatsapp_token(), whatsapp_phone_number_id(), whatsapp_verify_token()))
+
+
 def demo_mode() -> bool:
     """Demo mode = no Sarvam key: browser voice + saved samples."""
     return sarvam_key() is None
@@ -49,4 +89,8 @@ def health() -> dict:
         "stt": voice,
         "tts": voice,
         "llm": "gemini" if llm_enabled() else "off",
+        "whatsapp": "on" if whatsapp_enabled() else "off",
+        "accounts": True,
+        "languages": ["te-en", "en"],
+        "version": "finale",
     }

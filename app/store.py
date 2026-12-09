@@ -44,6 +44,21 @@ def db_path() -> str:
     return (os.environ.get("CHEETI_DB") or "").strip() or "/tmp/cheeti.db"
 
 
+def ensure_column(conn: sqlite3.Connection, table: str, column: str, sql: str) -> bool:
+    """Add `column` to `table` (ALTER TABLE ... ADD COLUMN sql) if missing. True if added."""
+    names = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+    if column in names:
+        return False
+    conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {sql}")
+    return True
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    """Bring an older database up to date; old rows belong to the demo broker B01."""
+    for table in ("listings", "clients"):
+        ensure_column(conn, table, "broker_id", "TEXT NOT NULL DEFAULT 'B01'")
+
+
 def _load_seed(name: str) -> list[dict]:
     return json.loads((DATA_DIR / name).read_text(encoding="utf-8"))
 
@@ -66,6 +81,7 @@ def connect() -> Iterator[sqlite3.Connection]:
     conn = sqlite3.connect(db_path())
     try:
         conn.executescript(SCHEMA)
+        _migrate(conn)
         _seed(conn)
         yield conn
         conn.commit()
