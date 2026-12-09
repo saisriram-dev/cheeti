@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Cheeti — your listings, by voice</title>
+  <meta name="description" content="Cheeti: speak a property, it's listed, matched and ready to send. Private by default.">
+  <meta name="theme-color" content="#0C0B0A">
+  <link rel="manifest" href="/static/manifest.json">
+  <link rel="apple-touch-icon" href="/static/icon.svg">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Cheeti">
+  <link rel="icon" type="image/svg+xml"
+        href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M7 3h18v24l-3-2-3 2-3-2-3 2-3-2-3 2z' fill='%23FFFDF8' stroke='%2316130F' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M11 10h10M11 14h10M11 18h6' stroke='%2316130F' stroke-width='2' stroke-linecap='round'/%3E%3Ccircle cx='22' cy='21' r='4' fill='%23FF4A1C'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Anek+Bangla:wght@800&family=Anek+Devanagari:wght@800&family=Anek+Kannada:wght@800&family=Anek+Malayalam:wght@800&family=Anek+Tamil:wght@800&family=Anek+Telugu:wght@400;600;800&family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Caveat:wght@500;700&family=Geist:wght@400..700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script>
+    // Same Tailwind mapping as the classic page: layout only, colours = the styles.css palette.
+    if (window.tailwind) tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            night: "#0C0B0A", bone: "#F3EDE3", cream: "#F3EDE3", paper: "#FFFDF8", ink: "#16130F",
+            saffron: "#FFB21E", tomato: "#FF4A1C", mango: "#FF4A1C", leaf: "#1E9E5A", turmeric: "#E9A100",
+            brick: "#D23B2A", chilli: "#D23B2A", dust: "#8C8274", muted: "#8C8274", brand: "#16130F",
+            slate: { 50: "#FBF8F2", 100: "#F3EDE3", 200: "#E4DCCF", 300: "#CFC5B5", 400: "#A89E8E", 500: "#6E655A",
+                     600: "#564E45", 700: "#3D372F", 800: "#29241E", 900: "#16130F" },
+            amber: { 100: "#FBEBC4", 300: "#E9A100", 800: "#5C4000" },
+          },
+          fontFamily: {
+            sans: ["Geist", "Inter", "ui-sans-serif", "system-ui", "Segoe UI", "Roboto", "sans-serif"],
+            display: ["Bricolage Grotesque", "Geist", "ui-sans-serif", "system-ui", "sans-serif"],
+            serif: ["Instrument Serif", "Georgia", "Times New Roman", "serif"],
+          },
+        },
+      },
+    };
+  </script>
+  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/app/app.css">
+  <script>window.CHEETI_HEALTH = {{ health | tojson }};</script>
+</head>
+<body class="font-sans antialiased app-body">
+  <a href="#view" class="skip" data-skip>Skip to content</a>
+
+  <div id="shell" class="shell">
+    <aside id="sidenav" class="sidenav" aria-label="Main menu"></aside>
+    <div class="shell-main">
+      <header id="topbar" class="topbar">
+        <div class="topbar-row">
+          <a href="#/home" class="wordmark" aria-label="Cheeti home">
+            <svg viewBox="0 0 32 32" class="w-7 h-7 flex-none" aria-hidden="true">
+              <path d="M7 3h18v24l-3-2-3 2-3-2-3 2-3-2-3 2z" fill="#FFFDF8" stroke="#16130F" stroke-width="2" stroke-linejoin="round"/>
+              <path d="M11 10h10M11 14h10M11 18h6" stroke="#16130F" stroke-width="2" stroke-linecap="round"/>
+              <circle cx="22" cy="21" r="4" fill="#FF4A1C"/>
+            </svg>
+            <span class="wordmark-name">Cheeti</span>
+          </a>
+        </div>
+      </header>
+      <div id="banner" class="banner" hidden></div>
+      <main id="view" class="view" tabindex="-1">
+        <div class="page" aria-busy="true" aria-label="Loading Cheeti">
+          <span class="sk h-8 w-2/3"></span>
+          <span class="sk h-40 w-full mt-4"></span>
+          <noscript><p class="mt-4">Cheeti needs JavaScript. <a href="/" class="underline">Open the classic page</a>.</p></noscript>
+        </div>
+      </main>
+    </div>
+    <nav id="tabbar" class="tabbar" aria-label="Main menu"></nav>
+  </div>
+
+  <div id="sheet-root"></div>
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+
+  <script type="module" src="/static/app/main.js"></script>
+</body>
+</html>

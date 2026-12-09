@@ -1,0 +1,70 @@
+// fetch wrapper + the app's shared state (health, the broker, small caches).
+
+const REQUEST_TIMEOUT_MS = 20000;
+
+/** Shared state. Pages read it; main.js keeps `me` fresh. */
+export const app = {
+  health: window.CHEETI_HEALTH || { demo_mode: true, stt: "browser" },
+  me: null,               // GET /api/me (via_default = not logged in, acting as Ravi Realty (demo))
+  results: new Map(),     // listing id -> fresh RESULT (keeps timings + own recording for the detail page)
+  ask: null,              // a requirement RESULT handed to #/ask (from Home samples or the inbox)
+  inbox: null,            // last INBOX RESULT
+  samples: null,          // GET /api/samples
+};
+
+export function friendly(message) {
+  if (typeof message === "string" && message && message.length < 160) return message;
+  return "Something went wrong. Please try again.";
+}
+
+/** fetch JSON with a timeout; never throws. Returns {ok, status, data, error}.
+ *  `form` sends FormData (uploads) instead of a JSON body. */
+export async function api(path, { method = "GET", body, form, timeout = REQUEST_TIMEOUT_MS } = {}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeout);
+  try {
+    const opts = { method, headers: {}, signal: controller.signal, credentials: "same-origin" };
+    if (form) {
+      opts.body = form;
+    } else if (body !== undefined) {
+      opts.headers["Content-Type"] = "application/json";
+      opts.body = JSON.stringify(body);
+    }
+    const res = await fetch(path, opts);
+    let data = null;
+    try { data = await res.json(); } catch (_) { data = null; }
+    if (!res.ok) return { ok: false, status: res.status, error: friendly(data && data.error) };
+    return { ok: true, status: res.status, data };
+  } catch (err) {
+    if (err && err.name === "AbortError") {
+      return { ok: false, status: 0, error: "Cheeti took too long to answer. Please try again." };
+    }
+    return { ok: false, status: 0, error: "Can't reach Cheeti right now. Check your connection and retry." };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export const live = () => Boolean(app.health && app.health.stt === "sarvam");
+
+/** Reload the broker; tells the shell to redraw. */
+export async function loadMe() {
+  const res = await api("/api/me");
+  if (res.ok) {
+    app.me = res.data;
+    document.dispatchEvent(new CustomEvent("cheeti:me", { detail: res.data }));
+  }
+  return res;
+}
+
+export async function loadSamples() {
+  if (app.samples) return app.samples;
+  const res = await api("/api/samples");
+  app.samples = res.ok ? res.data : [];
+  return app.samples;
+}
+
+/** Broker name without the "(demo)" label, for greetings. */
+export function shortName(me = app.me) {
+  return String((me && me.name) || "Broker").replace(/\s*\((demo|sample)\)/i, "").trim();
+}

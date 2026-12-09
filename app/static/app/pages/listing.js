@@ -1,0 +1,170 @@
+// #/listings/<id>: the full result: field chips with inline fixes, Hear it, Say / Type a fix,
+// clients who fit, share buttons, share card, Mark rented/sold and Available again.
+
+import { api, app } from "../api.js";
+import { chitHTML, resultSkeleton, tailHTML } from "../components/result.js";
+import { shareCard } from "../share.js";
+import { $, copyText, display, errorState, esc, fillBars, icon, toast } from "../ui.js";
+import { capture, say } from "../voice.js";
+
+const LISTING_KEYS = ["deal", "property_type", "bhk", "locality", "area_sqft", "floor", "rent", "price",
+  "deposit", "maintenance", "furnishing", "facing", "parking", "tenant", "available_from", "owner_name", "notes"];
+
+function changedFields(prev, next) {
+  const out = {};
+  if (!prev || !next) return out;
+  for (const key of LISTING_KEYS) {
+    if (JSON.stringify(prev[key] ?? null) !== JSON.stringify(next[key] ?? null)) out[key] = display(key, prev[key]);
+  }
+  return out;
+}
+
+export default {
+  title: (route) => `Listing ${route.params.id}`,
+  back: "#/listings",
+  async render({ root, params, alive }) {
+    const id = String(params.id || "").toUpperCase();
+    const view = { editing: null, via: "", changed: null, localities: [] };
+    let r = null;
+    let busy = false;
+
+    const paint = () => {
+      for (const f of r.fields || []) if (f.options && f.options.length) view.localities = f.options;
+      root.innerHTML = `
+        <datalist id="loc-list">${view.localities.map((n) => `<option value="${esc(n)}"></option>`).join("")}</datalist>
+        <div class="result-wrap max-w-3xl mx-auto"><div class="story">${chitHTML(r, view)}${tailHTML(r)}</div></div>`;
+      const focusMe = $("[data-autofocus]", root);
+      if (focusMe) { const input = focusMe.parentElement.querySelector("input, select"); if (input) input.focus(); }
+      fillBars(root);
+      if (view.changed) {
+        setTimeout(() => root.querySelectorAll(".old").forEach((el) => el.remove()), 1800);
+        view.changed = null;
+      }
+    };
+
+    const accept = (res, { prev = null, saved = "" } = {}) => {
+      if (!res.ok) return false;
+      const keepAudio = r && r.audio_url && !res.data.audio_url ? { audio_url: r.audio_url } : {};
+      r = { ...res.data, ...keepAudio };
+      const changed = prev ? changedFields(prev, r.listing) : null;
+      view.editing = null;
+      view.changed = changed;
+      paint();
+      const nothing = changed && !Object.keys(changed).length && saved === "Updated";
+      if (saved) toast(nothing ? "Nothing changed — try e.g. “rent 27 thousand”" : saved);
+      return true;
+    };
+
+    const alert = (message, retry) => {
+      const slot = $("#chit-alert", root);
+      if (!slot) { toast(message); return; }
+      slot.innerHTML = `
+        <div class="mt-3 rounded-xl border border-slate-200 bg-paper p-3" role="alert">
+          <p class="text-sm font-semibold">That fix didn't go through</p>
+          <p class="text-sm text-slate-600 mt-0.5">${esc(message)}</p>
+          <button type="button" class="btn-outline mt-2" data-action="${retry}">${icon("retry", "w-4 h-4")} Try again</button>
+        </div>`;
+    };
+
+    const guarded = async (fn) => {
+      if (busy) { toast("Still working on the last one…"); return; }
+      busy = true;
+      try { await fn(); } finally { busy = false; }
+    };
+
+    const load = async () => {
+      root.innerHTML = `<div class="max-w-3xl mx-auto">${resultSkeleton()}</div>`;
+      const cached = app.results.get(id);
+      if (cached) {
+        app.results.delete(id);
+        view.via = cached.via || "";
+        r = cached;
+        paint();
+        return;
+      }
+      const res = await api(`/api/listings/${encodeURIComponent(id)}`);
+      if (!alive()) return;
+      if (!res.ok) {
+        root.innerHTML = `<div class="max-w-3xl mx-auto">${res.status === 404
+          ? `<div class="guide empty"><p class="eyebrow">Not found</p><p class="guide-say">Listing ${esc(id)} isn't in your inventory.</p><a href="#/listings" class="btn-solid">See my listings</a></div>`
+          : errorState(res.error)}</div>`;
+        return;
+      }
+      r = res.data;
+      paint();
+    };
+
+    const amend = (text, retry = "say-fix") => guarded(async () => {
+      const prev = r.listing;
+      const res = await api(`/api/listings/${encodeURIComponent(r.id)}/amend`, { method: "POST", body: { text } });
+      if (!alive()) return;
+      if (!accept(res, { prev, saved: "Updated" })) alert(res.error, retry);
+    });
+
+    const fix = (field, value) => guarded(async () => {
+      const prev = r.listing;
+      const res = await api(`/api/listings/${encodeURIComponent(r.id)}/fix`, { method: "POST", body: { field, value } });
+      if (!alive()) return;
+      if (!accept(res, { prev, saved: "Saved" })) toast(res.error);
+    });
+
+    const setStatus = (cmd) => guarded(async () => {
+      const res = await api("/api/command", { method: "POST", body: { text: `${r.id} ${cmd}` } });
+      if (!alive()) return;
+      if (!res.ok) { toast(res.error); return; }
+      const done = { closed: r.listing.deal === "sale" ? "Marked sold" : "Marked rented", reopened: "Available again" }[res.data.action];
+      const again = await api(`/api/listings/${encodeURIComponent(r.id)}`);
+      if (!alive()) return;
+      accept(again);
+      toast(done || (res.data.say && res.data.say.en) || "Updated");
+    });
+
+    const sayFix = (btn) => capture({
+      onState: (on) => {
+        btn.setAttribute("aria-pressed", String(on));
+        btn.classList.toggle("listening-small", on);
+        $("span", btn).textContent = on ? "Listening… tap to stop" : "Say a fix";
+      },
+      onInterim: (text) => { const box = $("#fix-text", root); if (box && !/^(Starting|Recording)/.test(text)) box.value = text; },
+      onText: (text) => { const box = $("#fix-text", root); if (box) box.value = text; amend(text, "say-fix"); },
+      onError: (message) => alert(message, "say-fix"),
+    });
+
+    root.addEventListener("click", (event) => {
+      const el = event.target.closest("[data-action]");
+      if (!el || !r && el.dataset.action !== "retry") return;
+      const action = el.dataset.action;
+      if (action === "retry") load();
+      else if (action === "edit") { view.editing = el.dataset.field; paint(); }
+      else if (action === "cancel-edit") { view.editing = null; paint(); }
+      else if (action === "hear") {
+        const label = $("span", el);
+        say(r.readback && r.readback.te, r.readback && r.readback.en, { onState: (on) => { label.textContent = on ? "Stop" : "Hear it"; } });
+      } else if (action === "say-fix") sayFix(el);
+      else if (action === "fix-text-retry") { const form = $("#fix-text-form", root); if (form) form.requestSubmit(); }
+      else if (action === "copy") copyText((r.share && r.share.text) || "");
+      else if (action === "share-card") shareCard({ ...r.listing, id: r.id });
+      else if (action === "status") setStatus(el.dataset.cmd);
+    });
+    root.addEventListener("submit", (event) => {
+      const form = event.target;
+      event.preventDefault();
+      if (form.id === "fix-text-form") {
+        const text = $("#fix-text", root).value.trim();
+        if (text) amend(text, "fix-text-retry"); else toast("Type a fix first, e.g. rent 27 thousand");
+      } else if (form.classList.contains("fix-form")) {
+        const value = form.elements.value.value.trim();
+        if (!value) { toast("Type or pick a value first"); return; }
+        fix(form.dataset.field, value);
+      }
+    });
+    root.addEventListener("change", (event) => {
+      const el = event.target;
+      if (el.matches("select[data-fix]") && el.value) fix(el.dataset.fix, el.value);
+    });
+    root.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && view.editing) { view.editing = null; paint(); }
+    });
+    await load();
+  },
+};

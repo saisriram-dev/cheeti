@@ -1,0 +1,407 @@
+// Voice in + voice out, ported from the classic page.
+// In: live mode (Sarvam key) records with MediaRecorder and hands back a Blob;
+//     demo mode uses browser SpeechRecognition (en-IN) and hands back text.
+// Out: Sarvam read-back (/api/tts, Telugu then English) in live mode, the device voice otherwise.
+// Audio is never stored: blobs live only in this tab's memory.
+
+import { api, friendly, live } from "./api.js";
+import { toast } from "./ui.js";
+
+const MAX_LISTEN_MS = 20000;       // browser voice always stops after 20 s
+const SILENCE_MS = 2000;           // ... or after 2 s of silence once something was said
+const MAX_RESTARTS = 1;
+const STOP_GRACE_MS = 1500;
+const LIVE_MAX_MS = 60000;         // a live recording always stops (and sends) after 60 s
+const MIN_NOTE_MS = 600;
+export const VOICE_UPLOAD_MS = 30000;
+const TTS_TIMEOUT_MS = 20000;
+
+export const VOICE_ERRORS = {
+  empty: "Didn't hear anything. Tap the mic and try again.",
+  "no-speech": "Didn't hear anything. Tap the mic and try again.",
+  "not-allowed": "Allow the microphone (lock icon next to the address).",
+  "service-not-allowed": "Allow the microphone (lock icon next to the address).",
+  network: "Browser voice needs Chrome + internet. Try Chrome, a sample, or type it.",
+  "audio-capture": "No microphone found. Try a sample, or type it.",
+  "language-not-supported": "Browser voice needs Chrome + internet. Try Chrome, a sample, or type it.",
+  start: "Couldn't start the mic. Try a sample, or type it.",
+  busy: "Your microphone is busy in another app. Close it, or try a sample.",
+  unsupported: "Voice needs Chrome or Edge here. Type it, or try a sample.",
+};
+const FATAL = ["not-allowed", "service-not-allowed", "network", "audio-capture", "language-not-supported", "bad-grammar"];
+
+const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+let current = null;   // the one capture running: {kind: "rec"|"record", ...}
+
+export const canRecord = () => Boolean(window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+export const canListen = () => (live() && canRecord()) || Boolean(Recognition);
+export const busy = () => Boolean(current);
+
+/** One-line hint under a mic for this browser + mode. */
+export function voiceHint() {
+  if (live()) return canRecord() ? "Live · Sarvam voice. Tap, speak, tap again to send." : VOICE_ERRORS.unsupported;
+  return Recognition ? "Demo mode · browser voice (English). Add a Sarvam key for Telugu." : VOICE_ERRORS.unsupported;
+}
+
+// ------------------------------------------------------------------ capture
+
+/**
+ * Start (or stop, if running) a capture.
+ * opts: onText(text) | onBlob(blob, name) — live mode calls onBlob when given, else onText after /api/stt;
+ *       onState(on), onInterim(text), onError(message), wave (element for level bars).
+ */
+export function capture(opts) {
+  if (current) { stop(current); return; }
+  stopSpeaking();
+  if (live() && canRecord()) { record(opts); return; }
+  if (!Recognition) { opts.onError && opts.onError(VOICE_ERRORS.unsupported); return; }
+  listen(opts);
+}
+
+/** Stop whatever is running. silent = drop it without sending. */
+export function stopAll({ silent = true } = {}) {
+  if (!current) return;
+  if (silent) finish(current, null, { silent: true }); else stop(current);
+}
+
+function stop(c) {
+  if (c.kind === "rec") stopListening(c); else stopRecording(c);
+}
+
+// ---- demo mode: browser speech recognition
+
+function listen(opts) {
+  const s = { kind: "rec", opts, recognition: null, final: "", interim: "", error: null, done: false,
+    heard: false, restarts: 0, stopping: false, timer: 0, grace: 0, silence: 0 };
+  current = s;
+  setOn(s, true);
+  if (!startRecognition(s)) return;
+  s.timer = setTimeout(() => stopListening(s), MAX_LISTEN_MS);
+}
+
+function startRecognition(s) {
+  try {
+    const r = new Recognition();
+    r.lang = "en-IN";
+    r.continuous = true;
+    r.interimResults = true;
+    r.maxAlternatives = 1;
+    r.onspeechstart = () => bump(s);
+    r.onresult = (event) => onResult(s, event);
+    r.onerror = (event) => { s.error = event.error; if (FATAL.includes(event.error)) finish(s); };
+    r.onend = () => onEnd(s);
+    s.recognition = r;
+    r.start();
+    return true;
+  } catch (_) {
+    s.error = "start";
+    finish(s);
+    return false;
+  }
+}
+
+function onResult(s, event) {
+  if (s.done) return;
+  let fin = "";
+  let inter = "";
+  for (let i = 0; i < event.results.length; i += 1) {
+    const t = event.results[i][0].transcript;
+    if (event.results[i].isFinal) fin += `${t} `; else inter += t;
+  }
+  s.final = fin;
+  s.interim = inter;
+  const text = `${fin}${inter}`.trim();
+  if (!text) return;
+  s.heard = true;
+  if (s.opts.onInterim) s.opts.onInterim(text);
+  bump(s);
+  clearTimeout(s.silence);
+  s.silence = setTimeout(() => stopListening(s), SILENCE_MS);
+}
+
+function onEnd(s) {
+  if (s.done) return;
+  if (!s.stopping && !s.heard && s.restarts < MAX_RESTARTS && !FATAL.includes(s.error)) {
+    s.restarts += 1;
+    s.error = null;
+    startRecognition(s);
+    return;
+  }
+  finish(s);
+}
+
+function stopListening(s) {
+  if (s.done) return;
+  s.stopping = true;
+  clearTimeout(s.silence);
+  try { s.recognition.stop(); } catch (_) { /* already stopped */ }
+  clearTimeout(s.grace);
+  s.grace = setTimeout(() => finish(s), STOP_GRACE_MS);
+}
+
+// ---- live mode: MediaRecorder -> the server (Sarvam)
+
+function pickType() {
+  const types = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4"];
+  const ok = window.MediaRecorder && typeof MediaRecorder.isTypeSupported === "function";
+  return ok ? (types.find((t) => MediaRecorder.isTypeSupported(t)) || "") : "";
+}
+
+function extFor(type) {
+  if (/ogg/.test(type)) return "ogg";
+  if (/mp4|aac|m4a/.test(type)) return "m4a";
+  return "webm";
+}
+
+function micError(err) {
+  const name = err && err.name;
+  if (name === "NotAllowedError" || name === "SecurityError") return VOICE_ERRORS["not-allowed"];
+  if (name === "NotFoundError" || name === "OverconstrainedError") return VOICE_ERRORS["audio-capture"];
+  if (name === "NotReadableError" || name === "AbortError") return VOICE_ERRORS.busy;
+  return VOICE_ERRORS.start;
+}
+
+async function record(opts) {
+  const r = { kind: "record", opts, stream: null, recorder: null, parts: [], started: 0, done: false, timer: 0, grace: 0, ctx: null, raf: 0 };
+  current = r;
+  setOn(r, true);
+  if (opts.onInterim) opts.onInterim("Starting the mic…");
+  try {
+    r.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  } catch (err) {
+    finish(r, micError(err));
+    return;
+  }
+  if (r.done) { stopTracks(r); return; }
+  try {
+    const type = pickType();
+    r.recorder = type ? new MediaRecorder(r.stream, { mimeType: type }) : new MediaRecorder(r.stream);
+    r.recorder.ondataavailable = (event) => { if (event.data && event.data.size) r.parts.push(event.data); };
+    r.recorder.onstop = () => finish(r);
+    r.recorder.onerror = () => finish(r, VOICE_ERRORS.start);
+    r.recorder.start(250);
+  } catch (_) {
+    finish(r, VOICE_ERRORS.start);
+    return;
+  }
+  r.started = Date.now();
+  if (opts.onInterim) opts.onInterim("Recording… tap to stop");
+  startLevels(r);
+  r.timer = setTimeout(() => stopRecording(r), LIVE_MAX_MS);
+}
+
+function stopRecording(r) {
+  if (r.done) return;
+  if (!r.recorder || r.recorder.state === "inactive") { finish(r, null, { silent: !r.recorder }); return; }
+  try { r.recorder.stop(); } catch (_) { finish(r); return; }
+  clearTimeout(r.grace);
+  r.grace = setTimeout(() => finish(r), STOP_GRACE_MS);
+}
+
+function stopTracks(r) {
+  if (r.stream) r.stream.getTracks().forEach((t) => { try { t.stop(); } catch (_) { /* stopped */ } });
+}
+
+// ---- the ONE way a capture ends
+
+function finish(c, errorMessage = null, { silent = false } = {}) {
+  if (c.done) return;
+  c.done = true;
+  clearTimeout(c.timer);
+  clearTimeout(c.grace);
+  clearTimeout(c.silence);
+  if (current === c) current = null;
+  if (c.kind === "rec") {
+    const r = c.recognition;
+    if (r) {
+      r.onspeechstart = null; r.onresult = null; r.onerror = null; r.onend = null;
+      try { r.abort(); } catch (_) { /* already stopped */ }
+    }
+  } else {
+    stopLevels(c);
+    if (c.recorder) {
+      c.recorder.ondataavailable = null; c.recorder.onstop = null; c.recorder.onerror = null;
+      try { if (c.recorder.state !== "inactive") c.recorder.stop(); } catch (_) { /* stopped */ }
+    }
+    stopTracks(c);
+  }
+  setOn(c, false);
+  if (silent) return;
+  const { opts } = c;
+  const fail = (message) => { if (opts.onError) opts.onError(message); };
+  if (errorMessage) { fail(errorMessage); return; }
+  if (c.kind === "rec") {
+    const text = `${c.final} ${c.interim}`.replace(/\s+/g, " ").trim();
+    if (!text) { fail(VOICE_ERRORS[c.error] || VOICE_ERRORS.empty); return; }
+    opts.onText(text, text);
+    return;
+  }
+  const type = (c.recorder && c.recorder.mimeType) || (c.parts[0] && c.parts[0].type) || "audio/webm";
+  const blob = new Blob(c.parts, { type });
+  if (!c.started || Date.now() - c.started < MIN_NOTE_MS || blob.size < 800) { fail(VOICE_ERRORS.empty); return; }
+  const name = `voice-note.${extFor(type)}`;
+  if (opts.onBlob) { opts.onBlob(blob, name); return; }
+  transcribe(blob, name).then((res) => {
+    if (!res.ok) { fail(res.error); return; }
+    if (!res.text) { fail(VOICE_ERRORS.empty); return; }
+    opts.onText(res.text, res.original);
+  });
+}
+
+/** One recording -> /api/stt -> {ok, text (English), original}. */
+export async function transcribe(blob, name) {
+  const form = new FormData();
+  form.append("file", blob, name);
+  const res = await api("/api/stt", { method: "POST", form, timeout: VOICE_UPLOAD_MS });
+  if (!res.ok) return { ok: false, error: res.error };
+  return { ok: true, text: String(res.data.transcript_en || "").trim(), original: String(res.data.transcript_original || "").trim() };
+}
+
+/** One recording -> /api/notes (kind listing | requirement) -> the first RESULT. */
+export async function sendNote(blob, name, kind = "listing") {
+  const form = new FormData();
+  form.append("files", blob, name);
+  form.append("kind", kind);
+  const res = await api("/api/notes", { method: "POST", form, timeout: VOICE_UPLOAD_MS });
+  if (!res.ok) return res;
+  const list = Array.isArray(res.data) ? res.data : [res.data];
+  const first = list.find((x) => x && !x.error);
+  if (!first) return { ok: false, error: friendly(list[0] && list[0].error) };
+  return { ok: true, data: { ...first, audio_url: URL.createObjectURL(blob) } };
+}
+
+// ---- waveform (optional element)
+
+function setOn(c, on) {
+  const { opts } = c;
+  const box = opts.wave;
+  if (box) {
+    if (box.children.length !== 28) box.innerHTML = "<span></span>".repeat(28);
+    box.classList.toggle("idle", on);
+    if (!on) Array.from(box.children).forEach((bar) => bar.style.removeProperty("--lv"));
+  }
+  if (opts.onState) opts.onState(on);
+}
+
+function bump(c) {
+  const box = c.opts.wave;
+  if (!box || c.done) return;
+  box.classList.remove("idle");
+  Array.from(box.children).forEach((bar, i) => {
+    const centre = 1 - Math.abs(i - 13.5) / 14;
+    bar.style.setProperty("--lv", (0.2 + Math.random() * 0.8 * (0.35 + 0.65 * centre)).toFixed(3));
+  });
+  clearTimeout(c.settle);
+  c.settle = setTimeout(() => { if (current === c) box.classList.add("idle"); }, 350);
+}
+
+function startLevels(r) {
+  const box = r.opts.wave;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!box || !Ctx || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  try {
+    const ctx = new Ctx();
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 64;
+    ctx.createMediaStreamSource(r.stream).connect(analyser);
+    const data = new Uint8Array(analyser.frequencyBinCount);
+    box.classList.remove("idle");
+    r.ctx = ctx;
+    const draw = () => {
+      if (current !== r) return;
+      analyser.getByteFrequencyData(data);
+      Array.from(box.children).forEach((bar, i) => bar.style.setProperty("--lv", (0.14 + (data[i % data.length] / 255) * 0.86).toFixed(3)));
+      r.raf = requestAnimationFrame(draw);
+    };
+    draw();
+  } catch (_) { /* no waveform: fine */ }
+}
+
+function stopLevels(r) {
+  cancelAnimationFrame(r.raf);
+  if (r.ctx) { try { r.ctx.close(); } catch (_) { /* closed */ } }
+  r.ctx = null;
+}
+
+// ------------------------------------------------------------------ voice out
+
+const ttsUrls = new Map();   // "te|text" -> object URL of the WAV
+let player = null;
+let speaking = null;         // {onState} of the current read-back
+
+export function stopSpeaking() {
+  if (player) { try { player.pause(); } catch (_) { /* gone */ } }
+  player = null;
+  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  if (speaking) { const s = speaking; speaking = null; if (s.onState) s.onState(false); }
+}
+
+export const isSpeaking = () => Boolean(speaking);
+
+async function ttsUrl(text, language) {
+  const key = `${language}|${text}`;
+  if (ttsUrls.has(key)) return ttsUrls.get(key);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TTS_TIMEOUT_MS);
+  try {
+    const res = await fetch("/api/tts", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, language }), signal: controller.signal,
+    });
+    if (!res.ok || !(res.headers.get("content-type") || "").startsWith("audio/")) return null;
+    const url = URL.createObjectURL(await res.blob());
+    ttsUrls.set(key, url);
+    return url;
+  } catch (_) {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function deviceSay(text, s) {
+  if (!("speechSynthesis" in window)) { toast("Voice playback isn't available in this browser"); return false; }
+  const synth = window.speechSynthesis;
+  const utter = new SpeechSynthesisUtterance(text);
+  utter.lang = "en-IN";
+  const voices = synth.getVoices();
+  const voice = voices.find((v) => v.lang === "en-IN") || voices.find((v) => /^en/.test(v.lang));
+  if (voice) utter.voice = voice;
+  utter.rate = 0.98;
+  utter.onend = () => { if (speaking === s) stopSpeaking(); };
+  utter.onerror = () => { if (speaking === s) stopSpeaking(); };
+  synth.speak(utter);
+  return true;
+}
+
+/**
+ * Read a text aloud; tapping again stops it. Live: Sarvam Telugu, then English, then the device.
+ * Demo: the device voice (English). onState(on) keeps a button's label in step.
+ */
+export async function say(te, en, { onState = null } = {}) {
+  if (speaking) { stopSpeaking(); return; }
+  stopAll();
+  document.querySelectorAll("audio").forEach((a) => { try { a.pause(); } catch (_) { /* gone */ } });
+  const s = { onState };
+  speaking = s;
+  if (onState) onState(true);
+  if (live()) {
+    for (const [text, language] of [[te, "te"], [en, "en"]].filter(([t]) => t && String(t).trim())) {
+      const url = await ttsUrl(text, language);
+      if (speaking !== s) return;
+      if (!url) continue;
+      const audio = new Audio(url);
+      player = audio;
+      audio.onended = () => { if (speaking === s) stopSpeaking(); };
+      try {
+        await audio.play();
+        return;
+      } catch (err) {
+        if (err && err.name === "NotAllowedError") { toast("Tap again to play"); stopSpeaking(); return; }
+      }
+    }
+    if (speaking !== s) return;
+    toast("Sarvam voice isn't available — using the device voice");
+  }
+  if (!deviceSay(en || te, s)) stopSpeaking();
+}

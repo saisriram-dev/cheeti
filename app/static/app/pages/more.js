@@ -1,0 +1,101 @@
+// #/more: Privacy, Network, Stats, Settings, Demo controls, Log out, the classic page.
+
+import { api, app, loadMe, shortName } from "../api.js";
+import { closeSheet, colourFor, confirmSheet, esc, icon, initials, sheet, toast } from "../ui.js";
+
+function item({ href = "", action = "", ico, title, sub = "", danger = false }) {
+  const inner = `<span class="m-ico">${icon(ico, "w-5 h-5")}</span><span class="min-w-0"><span class="block">${esc(title)}</span>${sub ? `<span class="m-sub">${esc(sub)}</span>` : ""}</span><span class="chev">${icon("chev", "w-5 h-5")}</span>`;
+  const cls = `menu-item${danger ? " danger" : ""}`;
+  return href
+    ? `<a href="${esc(href)}" class="${cls}">${inner}</a>`
+    : `<button type="button" class="${cls}" data-action="${esc(action)}">${inner}</button>`;
+}
+
+export default {
+  title: "More",
+  render({ root, go }) {
+    const me = app.me || {};
+    const guest = Boolean(me.via_default);
+    root.innerHTML = `
+      <div class="max-w-2xl mx-auto stack">
+        <h1 class="page-title" tabindex="-1" data-page-title><em>More</em></h1>
+        <section class="card card-pad flex items-center gap-4" aria-label="Your account">
+          <span class="avatar w-14 h-14 rounded-full flex items-center justify-center font-bold flex-none" style="background:${colourFor(me.name || "?")}" aria-hidden="true">${esc(initials(me.name))}</span>
+          <div class="min-w-0">
+            <p class="font-display text-2xl font-extrabold tracking-tight leading-tight">${esc(me.name || "Broker")}</p>
+            <p class="text-sm text-slate-600">${esc(me.city || "")}${me.phone_masked ? ` · <span class="font-num">${esc(me.phone_masked)}</span>` : ""}${guest ? " · not logged in" : ""}</p>
+          </div>
+        </section>
+        <nav class="menu" aria-label="Account and tools">
+          ${item({ href: "#/privacy", ico: "shield", title: "Privacy", sub: "Private by default · your listings are yours" })}
+          ${item({ href: "#/network", ico: "network", title: "Network", sub: "Co-broke without showing your inventory · soon" })}
+          ${item({ href: "#/stats", ico: "stats", title: "Stats", sub: "Listings, matches, deals · soon" })}
+          ${item({ href: "#/settings", ico: "gear", title: "Settings", sub: "Name, city, language" })}
+        </nav>
+        <h2 class="section-title">Demo controls</h2>
+        <nav class="menu" aria-label="Demo controls">
+          ${me.is_demo ? item({ action: "reset", ico: "reset", title: "Reset demo data", sub: `Put ${shortName(me)}'s sample listings and clients back` }) : ""}
+          ${item({ action: "switch", ico: "swap", title: "Switch demo broker", sub: "Ravi Realty (demo) or Sri Homes (demo)" })}
+        </nav>
+        <nav class="menu" aria-label="Session">
+          ${guest ? item({ href: "#/login", ico: "user", title: "Log in or sign up", sub: "Phone + 4-digit PIN" }) : item({ action: "logout", ico: "logout", title: "Log out", danger: true })}
+          ${item({ href: "/", ico: "globe", title: "Open the classic page", sub: "The Round 2 workspace" })}
+        </nav>
+        <p class="text-center text-xs text-slate-600">Cheeti · ${app.health.demo_mode ? "Demo mode" : "Live · Sarvam"} · sample people are labelled (sample)</p>
+      </div>`;
+
+    const reset = async () => {
+      const ok = await confirmSheet({ title: "Reset demo data?", text: `All of ${shortName(me)}'s listings and clients go back to the samples. Anything you added in this demo is deleted.`, yes: "Reset", danger: true });
+      if (!ok) return;
+      const res = await api("/api/demo/reset", { method: "POST" });
+      if (!res.ok) { toast(res.error); return; }
+      app.results.clear();
+      app.inbox = null;
+      await loadMe();
+      toast("Demo data is back to the samples");
+    };
+
+    const switchBroker = async () => {
+      const res = await api("/api/demo/brokers");
+      const list = res.ok ? res.data : [];
+      const s = sheet({
+        title: "Switch demo broker",
+        body: list.length ? `<div class="demo-cards">${list.map((b) => `
+          <button type="button" class="demo-card" data-demo="${esc(b.id)}" ${b.id === me.id ? 'aria-current="true"' : ""}>
+            <span class="avatar" style="background:${colourFor(b.name)}" aria-hidden="true">${esc(initials(b.name))}</span>
+            <span class="min-w-0"><span class="block font-semibold">${esc(b.name)}</span><span class="demo-pin">Demo PIN ${esc(b.demo_pin)}</span>${b.id === me.id ? '<span class="block text-xs text-slate-600 mt-1">You are here</span>' : ""}</span>
+          </button>`).join("")}</div>` : '<p class="text-sm">Demo brokers are unavailable right now.</p>',
+      });
+      s.el.addEventListener("click", async (event) => {
+        const card = event.target.closest("[data-demo]");
+        if (!card) return;
+        const out = await api("/api/auth/demo", { method: "POST", body: { broker_id: card.dataset.demo } });
+        if (!out.ok) { toast(out.error); return; }
+        closeSheet();
+        app.results.clear();
+        app.inbox = null;
+        await loadMe();
+        toast(`You're in as ${out.data.name}`);
+        go("#/home");
+      });
+    };
+
+    const logout = async () => {
+      await api("/api/auth/logout", { method: "POST" });
+      app.results.clear();
+      app.inbox = null;
+      await loadMe();
+      toast("Logged out");
+      go("#/login");
+    };
+
+    root.addEventListener("click", (event) => {
+      const el = event.target.closest("[data-action]");
+      if (!el) return;
+      const action = el.dataset.action;
+      if (action === "reset") reset();
+      else if (action === "switch") switchBroker();
+      else if (action === "logout") logout();
+    });
+  },
+};

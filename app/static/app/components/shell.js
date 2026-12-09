@@ -1,0 +1,94 @@
+// The app frame: top bar, slim "Demo account" banner, bottom tabs (phone), side nav (desktop).
+
+import { app, live, shortName } from "../api.js";
+import { $, esc, icon } from "../ui.js";
+
+const TABS = [
+  ["home", "Home", "home"],
+  ["listings", "Listings", "list"],
+  ["clients", "Clients", "users"],
+  ["deals", "Deals", "deals"],
+  ["more", "More", "more"],
+];
+const SIDE_EXTRA = [
+  ["ask", "Ask inventory", "ask"],
+  ["inbox", "Group inbox", "inbox"],
+  ["update", "Update by voice", "bolt"],
+];
+const SIDE_MORE = [
+  ["privacy", "Privacy", "shield"],
+  ["network", "Network", "network"],
+  ["settings", "Settings", "gear"],
+];
+const WORDMARK = `
+  <svg viewBox="0 0 32 32" class="w-7 h-7 flex-none" aria-hidden="true">
+    <path d="M7 3h18v24l-3-2-3 2-3-2-3 2-3-2-3 2z" fill="#FFFDF8" stroke="#16130F" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M11 10h10M11 14h10M11 18h6" stroke="#16130F" stroke-width="2" stroke-linecap="round"/>
+    <circle cx="22" cy="21" r="4" fill="#FF4A1C"/>
+  </svg>`;
+
+let current = { route: null, page: null };
+const BARE = ["welcome", "login"];   // full-screen pages: no tabs
+
+function modeBadge() {
+  const on = live();
+  const tip = on ? "Live · Sarvam voice" : "Demo mode · browser voice + samples. Add a Sarvam key for Telugu voice.";
+  return `<span class="badge" role="status" title="${esc(tip)}"><span class="dot ${on ? "dot-live" : "dot-demo"}" aria-hidden="true"></span>${on ? "Live" : "Demo"}</span>`;
+}
+
+function topBar(route, page) {
+  const me = app.me;
+  const back = page && page.back ? (typeof page.back === "function" ? page.back(route) : page.back) : null;
+  const left = back
+    ? `<a href="${esc(back)}" class="top-back" aria-label="Back">${icon("back", "w-6 h-6")}</a>`
+    : `<a href="#/home" class="wordmark" aria-label="Cheeti home">${WORDMARK}<span class="wordmark-name">Cheeti</span></a>`;
+  const who = me ? `<div class="top-who"><b>${esc(shortName(me))}</b><span>${esc(me.city || "")}${me.is_demo ? " · demo" : ""}</span></div>` : '<div class="top-who"></div>';
+  return `
+    <div class="topbar-row">
+      ${left}
+      ${who}
+      <div class="top-end">
+        ${modeBadge()}
+        <a href="#/privacy" class="top-lock" aria-label="Private by default: your listings are yours. Open Privacy.">${icon("lock", "w-4 h-4")}<span class="lbl">Private</span></a>
+      </div>
+    </div>`;
+}
+
+function tabLink([name, label, ico], active, cls) {
+  const on = name === active;
+  return `<a href="#/${name}" class="${cls}" ${on ? 'aria-current="page"' : ""}>${icon(ico)}<span>${esc(label)}</span></a>`;
+}
+
+function sideNav(active, routeName) {
+  const link = (item, isOn) => `<a href="#/${item[0]}" class="side-link" ${isOn ? 'aria-current="page"' : ""}>${icon(item[2])}<span>${esc(item[1])}</span></a>`;
+  return `
+    <a href="#/home" class="wordmark" aria-label="Cheeti home">${WORDMARK}<span class="wordmark-name">Cheeti</span><span class="wordmark-te" lang="te">చీటీ</span></a>
+    ${TABS.map((t) => link(t, t[0] === routeName || (t[0] === active && !SIDE_EXTRA.concat(SIDE_MORE).some((x) => x[0] === routeName)))).join("")}
+    <p class="side-sep">Tools</p>
+    ${SIDE_EXTRA.map((t) => link(t, t[0] === routeName)).join("")}
+    <p class="side-sep">Account</p>
+    ${SIDE_MORE.map((t) => link(t, t[0] === routeName)).join("")}
+    <p class="side-foot">${icon("lock", "w-3.5 h-3.5 inline -mt-0.5")} Private by default. Your listings are yours.</p>`;
+}
+
+function banner() {
+  const box = $("#banner");
+  const show = Boolean(app.me && app.me.via_default) && !BARE.includes(current.route && current.route.name);
+  box.hidden = !show;
+  box.innerHTML = show ? `<span>Demo account · ${esc(shortName())} (demo)</span><a href="#/login">Log in</a>` : "";
+}
+
+/** Redraw the frame for a route (called on every page change and when the broker changes). */
+export function drawShell(route = current.route, page = current.page) {
+  current = { route, page };
+  const name = route ? route.name : "home";
+  const bare = BARE.includes(name);
+  const active = route ? route.tab : "home";
+  $("#topbar").innerHTML = topBar(route, page);
+  $("#tabbar").hidden = bare;
+  $("#sidenav").hidden = bare;
+  document.body.classList.toggle("is-bare", bare);
+  $("#tabbar").innerHTML = TABS.map((t) => tabLink(t, active, "tab")).join("");
+  $("#sidenav").innerHTML = sideNav(active, name);
+  banner();
+}
