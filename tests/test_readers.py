@@ -225,5 +225,8 @@ def test_tts_route_returns_wav_and_caches(monkeypatch) -> None:
     assert url == "https://api.sarvam.ai/text-to-speech"
     assert headers == {"api-subscription-key": "test-key"}
     assert payload == {"text": "Kondapur లో 2BHK, rent 28,000. Correct ఆ?",
-                       "language_code": "te-IN", "model": "bulbul:v3"}
+                       "language_code": "te-IN", "model": "bulbul:v3",
+                       # F06b: the voice is sent on every call (env defaults here)
+                       "speaker": "shubh", "pace": 1.0, "temperature": 0.5,
+                       "enable_preprocessing": False}
     assert client.post("/api/tts", json={"text": " "}).status_code == 400

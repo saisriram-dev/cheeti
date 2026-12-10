@@ -1,4 +1,4 @@
-// Placeholders for screens that arrive in later updates: Deals, Privacy, Network, Stats, Talk.
+// Placeholders for screens that arrive in later updates: Deals, Network, Stats.
 
 import { emptyState, esc, icon } from "../ui.js";
 

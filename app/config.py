@@ -65,6 +65,50 @@ def wispr_key() -> str | None:
     return get_key("WISPR_API_KEY")
 
 
+# Sarvam text-to-speech voice (F06b). Names and ranges from docs.sarvam.ai (Dec 2026):
+# models bulbul:v3 (API default) and bulbul:v4-flash; pace 0.5-2.0; temperature 0.01-1.0.
+TTS_MODELS = ("bulbul:v3", "bulbul:v4-flash")
+TTS_PACE_RANGE = (0.5, 2.0)
+TTS_TEMPERATURE_RANGE = (0.01, 1.0)
+
+
+def _env_float(name: str, default: float, low: float, high: float) -> float:
+    """A number from env, or `default` when missing, broken or out of range."""
+    raw = get_key(name)
+    try:
+        value = float(raw) if raw is not None else default
+    except ValueError:
+        return default
+    return value if low <= value <= high else default
+
+
+def tts_model() -> str:
+    """TTS_MODEL: bulbul:v3 (default) or bulbul:v4-flash."""
+    model = get_key("TTS_MODEL")
+    return model if model in TTS_MODELS else "bulbul:v3"
+
+
+def tts_speaker() -> str | None:
+    """TTS_SPEAKER, or None for the model's default speaker (checked in tts.py)."""
+    speaker = get_key("TTS_SPEAKER")
+    return speaker.lower() if speaker else None
+
+
+def tts_pace() -> float:
+    """TTS_PACE, 0.5-2.0, default 1.0."""
+    return _env_float("TTS_PACE", 1.0, *TTS_PACE_RANGE)
+
+
+def tts_temperature() -> float:
+    """TTS_TEMPERATURE, 0.01-1.0, default 0.5 (lower = steadier voice)."""
+    return _env_float("TTS_TEMPERATURE", 0.5, *TTS_TEMPERATURE_RANGE)
+
+
+def tts_preprocess() -> bool:
+    """TTS_PREPROCESS: let Sarvam normalise numbers and English words (default off)."""
+    return (get_key("TTS_PREPROCESS") or "").lower() in ("1", "true", "yes", "on")
+
+
 def whatsapp_enabled() -> bool:
     """The WhatsApp bot is on only when token, phone number id and verify token are set."""
     return all((whatsapp_token(), whatsapp_phone_number_id(), whatsapp_verify_token()))

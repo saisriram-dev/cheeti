@@ -205,12 +205,18 @@ NOTES_DOCS = {"requestBody": {"content": {"multipart/form-data": {"schema": {
 TTS_DOCS = {"requestBody": {"content": {"application/json": {"schema": {
     "type": "object", "required": ["text"],
     "properties": {"text": {"type": "string"},
-                   "language": {"type": "string", "enum": ["te", "en"], "default": "te"}}}}}}}
+                   "language": {"type": "string", "enum": ["te", "hi", "en"], "default": "te"},
+                   "speaker": {"type": "string"}, "pace": {"type": "number"},
+                   "temperature": {"type": "number"}, "preprocess": {"type": "boolean"}}}}}}}
 
 
 class TtsIn(BaseModel):
     text: str = ""
     language: str = "te"
+    speaker: str | None = None        # F06b voice-lab overrides (checked in tts.with_overrides)
+    pace: float | None = None
+    temperature: float | None = None
+    preprocess: bool | None = None
 
 
 async def _uploads(request: Request) -> list:
@@ -332,7 +338,8 @@ async def voice_notes(request: Request) -> JSONResponse:
 
 @app.post("/api/tts", response_model=None, openapi_extra=TTS_DOCS)
 async def text_to_speech(request: Request) -> Response | JSONResponse:
-    """Body {"text", "language": "te" (default) | "en"} -> WAV (Sarvam bulbul:v3)."""
+    """Body {"text", "language": "te" (default) | "hi" | "en", optional speaker/pace/
+    temperature/preprocess} -> WAV (Sarvam bulbul, in this broker's saved voice)."""
     if not config.sarvam_key():
         return error("key not set")
     try:
@@ -340,7 +347,9 @@ async def text_to_speech(request: Request) -> Response | JSONResponse:
     except Exception:  # not JSON, or wrong shape
         return error("Please send JSON like {\"text\": \"...\", \"language\": \"te\"}")
     try:
-        wav = await tts.speak(body.text, body.language)
+        voice = tts.with_overrides(tts.broker_voice(broker_id(request)), body.speaker,
+                                   body.pace, body.temperature, body.preprocess)
+        wav = await tts.speak(body.text, body.language, voice)
     except ValueError as exc:
         return error(str(exc))
     except stt.SarvamError as exc:

@@ -17,10 +17,11 @@ const ROUTES = [
   ["ask", "home", () => import("./pages/ask.js")],
   ["inbox", "home", () => import("./pages/inbox.js")],
   ["update", "home", () => import("./pages/update.js")],
-  ["talk", "home", () => import("./pages/soon.js")],
+  ["talk", "home", () => import("./pages/talk.js")],
   ["more", "more", () => import("./pages/more.js")],
   ["settings", "more", () => import("./pages/settings.js")],
   ["privacy", "more", () => import("./pages/privacy.js")],
+  ["voicelab", "more", () => import("./pages/voicelab.js")],
   ["network", "more", () => import("./pages/soon.js")],
   ["stats", "more", () => import("./pages/soon.js")],
 ];

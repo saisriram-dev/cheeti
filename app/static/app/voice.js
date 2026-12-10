@@ -60,6 +60,7 @@ export function capture(opts) {
 
 /** Stop whatever is running. silent = drop it without sending. */
 export function stopAll({ silent = true } = {}) {
+  stopTurn();
   if (!current) return;
   if (silent) finish(current, null, { silent: true }); else stop(current);
 }
@@ -254,7 +255,8 @@ export async function transcribe(blob, name) {
   form.append("file", blob, name);
   const res = await api("/api/stt", { method: "POST", form, timeout: VOICE_UPLOAD_MS });
   if (!res.ok) return { ok: false, error: res.error };
-  return { ok: true, text: String(res.data.transcript_en || "").trim(), original: String(res.data.transcript_original || "").trim() };
+  return { ok: true, text: String(res.data.transcript_en || "").trim(), original: String(res.data.transcript_original || "").trim(),
+    code: res.data.language_code || null };
 }
 
 /** One recording -> /api/notes (kind listing | requirement) -> the first RESULT. */
@@ -325,7 +327,15 @@ function stopLevels(r) {
 
 // ------------------------------------------------------------------ voice out
 
-const ttsUrls = new Map();   // "te|text" -> object URL of the WAV
+const ttsUrls = new Map();   // "voice|te|text" -> object URL of the WAV
+let voiceVersion = 0;        // bumps when the broker picks a new voice (voice lab)
+
+/** Forget cached read-backs: the next one is fetched in the newly chosen voice. */
+export function clearVoiceCache() {
+  ttsUrls.forEach((url) => { try { URL.revokeObjectURL(url); } catch (_) { /* gone */ } });
+  ttsUrls.clear();
+  voiceVersion += 1;
+}
 let player = null;
 let speaking = null;         // {onState} of the current read-back
 
@@ -338,15 +348,15 @@ export function stopSpeaking() {
 
 export const isSpeaking = () => Boolean(speaking);
 
-async function ttsUrl(text, language) {
-  const key = `${language}|${text}`;
+async function ttsUrl(text, language, overrides = null) {
+  const key = `${voiceVersion}|${JSON.stringify(overrides || {})}|${language}|${text}`;
   if (ttsUrls.has(key)) return ttsUrls.get(key);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TTS_TIMEOUT_MS);
   try {
     const res = await fetch("/api/tts", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text, language }), signal: controller.signal,
+      body: JSON.stringify({ text, language, ...(overrides || {}) }), signal: controller.signal,
     });
     if (!res.ok || !(res.headers.get("content-type") || "").startsWith("audio/")) return null;
     const url = URL.createObjectURL(await res.blob());
@@ -404,4 +414,281 @@ export async function say(te, en, { onState = null } = {}) {
     toast("Sarvam voice isn't available — using the device voice");
   }
   if (!deviceSay(en || te, s)) stopSpeaking();
+}
+
+// ------------------------------------------------------------------ Talk mode (F06)
+// Hands-free turns: speakLine() resolves when Cheeti stops talking; listenTurn() hears one
+// answer and ends by itself (browser: 1.5 s quiet; live: 1.2 s quiet measured by WebAudio).
+
+const TURN_MAX_MS = 15000;          // one answer is never longer than 15 s
+const TURN_NOTHING_MS = 9000;       // nobody spoke at all: give up after 9 s
+const TURN_QUIET_MS = 1200;         // live: stop after 1.2 s of quiet once speech started
+const TURN_REC_QUIET_MS = 1500;     // browser voice: its results arrive a little late
+const NOISE_MS = 300;               // live: measure the room for the first 300 ms
+let turn = null;                    // the one Talk-mode capture running
+
+const TTS_LANG = { "te-en": "te", te: "te", "hi-en": "hi", hi: "hi", en: "en" };   // /api/tts languages
+const DEVICE_LANG = { "te-en": "te-IN", te: "te-IN", "hi-en": "hi-IN", hi: "hi-IN" };
+
+/** Does this device have a voice for `language` ("te-en", "hi-en", "en")? */
+export function hasDeviceVoice(language) {
+  if (!("speechSynthesis" in window)) return false;
+  const want = DEVICE_LANG[language];
+  if (!want) return true;
+  return window.speechSynthesis.getVoices().some((v) => v.lang === want || v.lang.replace("_", "-") === want);
+}
+
+/** One sample through /api/tts with voice-lab overrides -> {ok, url} or {ok: false, error}. */
+export async function previewVoice(text, language, overrides) {
+  const url = await ttsUrl(text, TTS_LANG[language] || "en", overrides);
+  return url ? { ok: true, url } : { ok: false };
+}
+
+/**
+ * Speak one line; resolves (never rejects) when it has finished or was stopped.
+ * Live: Sarvam in the broker's saved voice. Any TTS trouble -> the device voice: in `language`
+ * if the device has one, else the English line `fallback`.
+ */
+export function speakLine(text, language = "en", fallback = "") {
+  stopTurn();
+  stopSpeaking();
+  return new Promise((resolve) => {
+    const s = { onState: (on) => { if (!on) resolve(); } };
+    speaking = s;
+    (async () => {
+      const ttsLang = TTS_LANG[language];
+      if (live() && ttsLang) {
+        const url = await ttsUrl(text, ttsLang);
+        if (speaking !== s) return;
+        if (url) {
+          const audio = new Audio(url);
+          player = audio;
+          audio.onended = () => { if (speaking === s) stopSpeaking(); };
+          audio.onerror = () => { if (speaking === s) stopSpeaking(); };
+          try { await audio.play(); return; } catch (_) { player = null; /* fall back to the device */ }
+        }
+      }
+      if (speaking !== s) return;
+      const native = hasDeviceVoice(language);
+      const spoken = native ? text : (fallback || text);
+      if (!deviceLine(spoken, native ? (DEVICE_LANG[language] || "en-IN") : "en-IN", s)) stopSpeaking();
+    })();
+  });
+}
+
+function deviceLine(text, lang, s) {
+  if (!("speechSynthesis" in window)) return false;
+  const synth = window.speechSynthesis;
+  const utter = new SpeechSynthesisUtterance(text);
+  utter.lang = lang;
+  const voices = synth.getVoices();
+  const voice = voices.find((v) => v.lang === lang) || voices.find((v) => v.lang === "en-IN") || voices.find((v) => /^en/.test(v.lang));
+  if (voice) utter.voice = voice;
+  utter.rate = 1;
+  const done = () => { clearTimeout(s.safety); if (speaking === s) stopSpeaking(); };
+  utter.onend = done;
+  utter.onerror = done;
+  s.safety = setTimeout(done, 4000 + text.length * 110);   // some browsers never fire onend
+  synth.speak(utter);
+  return true;
+}
+
+/**
+ * Hear one answer. opts: onText(en, original), onError(message), onInterim(text),
+ * onLevel(0..1), onPhase("listening"|"sending"), hold (true = no auto-stop; call stop()).
+ * Returns {stop(), cancel()}: stop sends what was heard, cancel drops it.
+ */
+export function listenTurn(opts) {
+  stopTurn();
+  stopAll();
+  stopSpeaking();
+  const t = { opts, done: false, timers: [], cancel: () => endTurn(t, { silent: true }) };
+  turn = t;
+  if (live() && canRecord()) recordTurn(t);
+  else if (Recognition) recognizeTurn(t);
+  else { endTurn(t, { error: VOICE_ERRORS.unsupported }); }
+  return { stop: () => softStop(t), cancel: t.cancel };
+}
+
+/** Drop the Talk-mode capture without sending (page closed, Stop pressed). */
+export function stopTurn() {
+  if (turn) endTurn(turn, { silent: true });
+}
+
+function later(t, ms, fn) { t.timers.push(setTimeout(fn, ms)); }
+
+function softStop(t) {
+  if (t.done) return;
+  if (t.kind === "rec") {
+    t.stopping = true;
+    try { t.recognition.stop(); } catch (_) { /* stopped */ }
+    later(t, STOP_GRACE_MS, () => endTurn(t));
+  } else if (t.recorder && t.recorder.state !== "inactive") {
+    try { t.recorder.stop(); } catch (_) { endTurn(t); }
+    later(t, STOP_GRACE_MS, () => endTurn(t));
+  } else {
+    endTurn(t, { error: VOICE_ERRORS.empty });
+  }
+}
+
+function recognizeTurn(t) {
+  t.kind = "rec";
+  t.final = "";
+  t.interim = "";
+  try {
+    const r = new Recognition();
+    r.lang = "en-IN";
+    r.continuous = true;
+    r.interimResults = true;
+    r.onresult = (event) => {
+      let fin = "";
+      let inter = "";
+      for (let i = 0; i < event.results.length; i += 1) {
+        const text = event.results[i][0].transcript;
+        if (event.results[i].isFinal) fin += `${text} `; else inter += text;
+      }
+      t.final = fin;
+      t.interim = inter;
+      const heard = `${fin}${inter}`.trim();
+      if (!heard) return;
+      t.heard = true;
+      if (t.opts.onInterim) t.opts.onInterim(heard);
+      if (t.opts.onLevel) t.opts.onLevel(0.6 + Math.random() * 0.4);
+      clearTimeout(t.quiet);
+      if (!t.opts.hold) t.quiet = setTimeout(() => softStop(t), TURN_REC_QUIET_MS);
+    };
+    r.onerror = (event) => { t.error = event.error; if (FATAL.includes(event.error)) endTurn(t); };
+    r.onend = () => {
+      if (t.done) return;
+      if (!t.stopping && (t.opts.hold || !t.heard) && !FATAL.includes(t.error)) {
+        try { r.start(); return; } catch (_) { /* fall through */ }
+      }
+      endTurn(t);
+    };
+    t.recognition = r;
+    r.start();
+  } catch (_) {
+    t.error = "start";
+    endTurn(t);
+    return;
+  }
+  if (t.opts.onPhase) t.opts.onPhase("listening");
+  later(t, TURN_MAX_MS, () => softStop(t));
+  if (!t.opts.hold) later(t, TURN_NOTHING_MS, () => { if (!t.heard) softStop(t); });
+}
+
+async function recordTurn(t) {
+  t.kind = "record";
+  t.parts = [];
+  try {
+    t.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  } catch (err) {
+    endTurn(t, { error: micError(err) });
+    return;
+  }
+  if (t.done) { stopTracks(t); return; }
+  try {
+    const type = pickType();
+    t.recorder = type ? new MediaRecorder(t.stream, { mimeType: type }) : new MediaRecorder(t.stream);
+    t.recorder.ondataavailable = (event) => { if (event.data && event.data.size) t.parts.push(event.data); };
+    t.recorder.onstop = () => endTurn(t);
+    t.recorder.start(250);
+  } catch (_) {
+    endTurn(t, { error: VOICE_ERRORS.start });
+    return;
+  }
+  t.started = Date.now();
+  if (t.opts.onPhase) t.opts.onPhase("listening");
+  if (t.opts.onInterim) t.opts.onInterim("");
+  watchSilence(t);
+  later(t, TURN_MAX_MS, () => softStop(t));
+}
+
+/** Noise floor from the first 300 ms; stop after 1.2 s of quiet once speech started. */
+function watchSilence(t) {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) {
+    if (!t.opts.hold) later(t, 6000, () => softStop(t));   // no WebAudio: a fixed 6 s answer
+    return;
+  }
+  try {
+    const ctx = new Ctx();
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 1024;
+    ctx.createMediaStreamSource(t.stream).connect(analyser);
+    const data = new Float32Array(analyser.fftSize);
+    t.ctx = ctx;
+    const start = performance.now();
+    let floorSum = 0;
+    let floorN = 0;
+    let threshold = 0.02;
+    let lastLoud = 0;
+    const tick = () => {
+      if (t.done || turn !== t) return;
+      analyser.getFloatTimeDomainData(data);
+      let sum = 0;
+      for (let i = 0; i < data.length; i += 1) sum += data[i] * data[i];
+      const rms = Math.sqrt(sum / data.length);
+      const now = performance.now();
+      if (now - start < NOISE_MS) {
+        floorSum += rms;
+        floorN += 1;
+      } else {
+        if (floorN) { threshold = Math.max(0.012, (floorSum / floorN) * 2.5); floorN = 0; }
+        if (rms > threshold) {
+          if (!t.heard && t.opts.onInterim) t.opts.onInterim("Listening…");
+          t.heard = true;
+          lastLoud = now;
+        }
+        if (!t.opts.hold && t.heard && now - lastLoud > TURN_QUIET_MS) { softStop(t); return; }
+        if (!t.opts.hold && !t.heard && now - start > TURN_NOTHING_MS) { softStop(t); return; }
+      }
+      if (t.opts.onLevel) t.opts.onLevel(Math.min(1, rms / Math.max(threshold * 4, 0.05)));
+      t.raf = requestAnimationFrame(tick);
+    };
+    tick();
+  } catch (_) {
+    if (!t.opts.hold) later(t, 6000, () => softStop(t));
+  }
+}
+
+function endTurn(t, { silent = false, error = null } = {}) {
+  if (t.done) return;
+  t.done = true;
+  t.timers.forEach(clearTimeout);
+  clearTimeout(t.quiet);
+  if (turn === t) turn = null;
+  if (t.kind === "rec" && t.recognition) {
+    const r = t.recognition;
+    r.onresult = null; r.onerror = null; r.onend = null;
+    try { r.abort(); } catch (_) { /* stopped */ }
+  }
+  if (t.kind === "record") {
+    cancelAnimationFrame(t.raf);
+    if (t.ctx) { try { t.ctx.close(); } catch (_) { /* closed */ } }
+    if (t.recorder) {
+      t.recorder.ondataavailable = null; t.recorder.onstop = null;
+      try { if (t.recorder.state !== "inactive") t.recorder.stop(); } catch (_) { /* stopped */ }
+    }
+    stopTracks(t);
+  }
+  if (t.opts.onLevel) t.opts.onLevel(0);
+  if (silent) return;
+  const fail = (message) => { if (t.opts.onError) t.opts.onError(message); };
+  if (error) { fail(error); return; }
+  if (t.kind === "rec") {
+    const text = `${t.final || ""} ${t.interim || ""}`.replace(/\s+/g, " ").trim();
+    if (!text) { fail(VOICE_ERRORS[t.error] || VOICE_ERRORS.empty); return; }
+    t.opts.onText(text, text);
+    return;
+  }
+  const type = (t.recorder && t.recorder.mimeType) || "audio/webm";
+  const blob = new Blob(t.parts || [], { type });
+  if ((!t.heard && !t.opts.hold) || !t.started || Date.now() - t.started < MIN_NOTE_MS || blob.size < 800) { fail(VOICE_ERRORS.empty); return; }
+  if (t.opts.onPhase) t.opts.onPhase("sending");
+  transcribe(blob, `talk.${extFor(type)}`).then((res) => {
+    if (!res.ok) { fail(res.error); return; }
+    if (!res.text && !res.original) { fail(VOICE_ERRORS.empty); return; }
+    t.opts.onText(res.text || res.original, res.original || res.text, res.code);
+  });
 }

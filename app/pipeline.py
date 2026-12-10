@@ -45,10 +45,28 @@ def today() -> date:
     return date.today()
 
 
+# Plain English sentence words. Numbers, "yes/ok/haan", area names and broker words
+# (rent, BHK, parking) are said the same in every language, so they are NOT here.
+ENGLISH_HINTS = {
+    "in", "at", "on", "near", "the", "is", "it", "its", "for", "of", "and", "with", "there",
+    "have", "has", "available", "please", "what", "how", "about", "flat", "apartment",
+    "house", "per", "month", "only", "want", "this", "that", "to", "from", "are", "be", "we",
+    "my", "an", "owner", "furnished", "change", "make", "rented", "sell", "selling",
+}
+
+
+def language_signal(text: str) -> str | None:
+    """'te-en' for Telugu words, 'en' for plain English words, None for no signal
+    ("28000", "haan", "Kondapur"): the caller keeps the language it had."""
+    words = set(re.findall(r"[a-z]+", (text or "").lower()))
+    if words & TELUGU_HINTS:
+        return "te-en"
+    return "en" if words & ENGLISH_HINTS else None
+
+
 def detect_language(text: str) -> str:
     """'te-en' if the text has Telugu words, else 'en'."""
-    words = set(re.findall(r"[a-z]+", (text or "").lower()))
-    return "te-en" if words & TELUGU_HINTS else "en"
+    return "te-en" if language_signal(text) == "te-en" else "en"
 
 
 def _ms(start: float) -> int:
@@ -188,7 +206,16 @@ def run_listing(text_en: str, text_original: str, source: str, language: str,
     start = perf_counter()
     data, found, checks = read_listing(text_en, text_original, two_readers)
     parse_ms = _ms(start)
-    data.update(listed_on=today().isoformat(), status="active")
+    return save_new_listing(data, found, checks, text_en, text_original, source, language,
+                            source_key, stt_ms, parse_ms, broker_id)
+
+
+def save_new_listing(data: dict, found: set[str], checks: list[dict], text_en: str,
+                     text_original: str, source: str, language: str,
+                     source_key: str | None = None, stt_ms: int = 0, parse_ms: int = 0,
+                     broker_id: str = store.DEFAULT_BROKER) -> dict:
+    """Save already-read listing data (new id, or the row for source_key) -> its RESULT."""
+    data = {**data, "listed_on": today().isoformat(), "status": "active"}
     meta = {"found": sorted(found), "checks": checks, "source": source, "language": language,
             "transcript_original": privacy.mask_phones(text_original),
             "transcript_en": privacy.mask_phones(text_en),

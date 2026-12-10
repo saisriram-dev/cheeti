@@ -114,15 +114,6 @@ export default {
       });
     }
 
-    function talkSheet() {
-      sheet({
-        title: "Talk mode is coming soon",
-        body: `<p class="text-[15px] text-slate-700">Hands-free: talk to Cheeti like a colleague while you drive between sites. It will list flats, find clients and read you the brief, all by voice.</p>
-          <p class="mt-3 text-sm text-slate-600">For now, tap the big mic to speak one listing at a time.</p>
-          <button type="button" class="btn-ink w-full mt-5" data-sheet-close autofocus>Got it</button>`,
-      });
-    }
-
     async function runSample(id) {
       const sample = (app.samples || []).find((x) => x.id === id);
       if (sample && sample.kind === "requirement") {
@@ -171,7 +162,7 @@ export default {
       const action = el.dataset.action;
       if (action === "big-mic") { if (busy) toast("Still working on the last one…"); else mic.toggle(); }
       else if (action === "type") typeSheet();
-      else if (action === "talk") talkSheet();
+      else if (action === "talk") go("#/talk");
       else if (action === "brief") playBrief(el);
       else if (action === "brief-retry") loadBrief();
     });

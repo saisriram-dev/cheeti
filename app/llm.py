@@ -210,3 +210,50 @@ def fill(data: dict, found: set[str], text: str, today: date) -> tuple[dict, set
         return data, found
     log.info("Gemini filled: %s", ", ".join(sorted(extra)))
     return {**data, **extra}, found | set(extra)
+
+
+# ---------------------------------------------------------------- Talk mode replies
+
+
+TALK_INTENTS = ["details", "yes", "no", "done", "dont_know", "repeat", "cancel", "unclear"]
+TALK_FIELDS = [name for name in FILLABLE if name not in ("owner_name", "notes")]
+
+
+def _talk_prompt(question: str, answer: str, today: date) -> str:
+    return (
+        "A Hyderabad property broker is answering an assistant's question by voice or text, "
+        "in Telugu, English, Hindi or a mix (romanized). Return JSON only.\n"
+        "intent: details = gives property details; yes = agrees / save it; no = disagrees / "
+        "wants a change; done = nothing more to add; dont_know = does not know this value; "
+        "repeat = asks to hear the question again; cancel = wants to stop without saving; "
+        "unclear = none of these.\n"
+        "fields: only values clearly stated in the answer, else null. Never guess. "
+        "Money in rupees as integers (28 velu / 28 thousand -> 28000, 1.2 crore -> 12000000). "
+        f"locality: a Hyderabad area name. Today is {today.isoformat()}.\n"
+        f"Question: {question}\nAnswer: {answer}"
+    )
+
+
+def talk_understand(question: str, answer: str, today: date) -> dict:
+    """Gemini's reading of one Talk-mode reply: {'intent', 'fields'} (fields checked like
+    the listing reader's), or {} when Gemini is off, fails, times out or answers oddly."""
+    if not enabled() or not (answer or "").strip():
+        return {}
+    body = {
+        "contents": [{"role": "user", "parts": [{"text": _talk_prompt(question, answer, today)}]}],
+        "generationConfig": {"responseMimeType": "application/json", "responseSchema": {
+            "type": "OBJECT", "required": ["intent"],
+            "properties": {"intent": {"type": "STRING", "enum": TALK_INTENTS},
+                           "fields": _schema(TALK_FIELDS)}}},
+    }
+    future = _pool.submit(_post, body)
+    try:
+        raw = future.result(timeout=TIMEOUT_S)
+    except Exception as exc:  # timeout, HTTP, bad JSON: the rules' answer stands
+        log.warning("Gemini talk reading failed (%s)", type(exc).__name__)
+        return {}
+    intent = raw.get("intent")
+    if intent not in TALK_INTENTS:
+        return {}
+    fields = raw.get("fields") if isinstance(raw.get("fields"), dict) else {}
+    return {"intent": intent, "fields": clean(fields, TALK_FIELDS, today)}

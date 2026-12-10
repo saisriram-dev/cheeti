@@ -38,6 +38,7 @@ export default {
         <nav class="menu" aria-label="Demo controls">
           ${me.is_demo ? item({ action: "reset", ico: "reset", title: "Reset demo data", sub: `Put ${shortName(me)}'s sample listings and clients back` }) : ""}
           ${item({ action: "switch", ico: "swap", title: "Switch demo broker", sub: "Ravi Realty (demo) or Sri Homes (demo)" })}
+          ${item({ href: "#/voicelab", ico: "speaker", title: "Voice lab", sub: "Pick Cheeti's voice: speaker, pace, Telugu / Hindi / English samples" })}
         </nav>
         <nav class="menu" aria-label="Session">
           ${guest ? item({ href: "#/login", ico: "user", title: "Log in or sign up", sub: "Phone + 4-digit PIN" }) : item({ action: "logout", ico: "logout", title: "Log out", danger: true })}

@@ -1,4 +1,8 @@
-"""Sarvam text-to-speech (bulbul:v3): read-back text -> WAV bytes, cached by text hash."""
+"""Sarvam text-to-speech (bulbul): read-back text -> WAV bytes, cached by text + voice.
+
+F06b: the voice (model, speaker, pace, temperature, preprocessing) comes from env defaults,
+then the broker's saved choice (voice lab), then per-request overrides.
+"""
 
 from __future__ import annotations
 
@@ -6,23 +10,42 @@ import base64
 import binascii
 import hashlib
 import io
+import json
 import logging
 import re
 import wave
 from collections import OrderedDict
+from dataclasses import asdict, dataclass, replace
 
 import httpx
 
-from app import config
+from app import config, store
 from app.stt import SarvamError, friendly, network_error
 
 TTS_URL = "https://api.sarvam.ai/text-to-speech"
-MODEL = "bulbul:v3"
+MODEL = "bulbul:v3"          # the API default; TTS_MODEL can pick bulbul:v4-flash
 TIMEOUT_S = 30.0
 MAX_CHARS = 2500            # Sarvam limit per request
 CACHE_SIZE = 128
 LANGUAGE_CODES = {"te": "te-IN", "te-IN": "te-IN", "te-en": "te-IN",
+                  "hi": "hi-IN", "hi-IN": "hi-IN", "hi-en": "hi-IN",
                   "en": "en-IN", "en-IN": "en-IN"}
+# Speakers per model, from docs.sarvam.ai/api/api-guides-tutorials/text-to-speech/voices.
+# Speakers are not shared between models. v4-flash has 200+ personas; only the documented
+# Telugu, Hindi-English default and a few named examples are offered here.
+SPEAKERS = {
+    "bulbul:v3": (
+        "shubh", "aditya", "ritu", "priya", "neha", "rahul", "pooja", "rohan", "simran",
+        "kavya", "amit", "dev", "ishita", "shreya", "ratan", "varun", "manan", "sumit",
+        "roopa", "kabir", "aayan", "ashutosh", "advait", "anand", "tanya", "tarun", "sunny",
+        "mani", "gokul", "vijay", "shruti", "suhani", "mohit", "kavitha", "rehan", "soham",
+        "rupali"),
+    "bulbul:v4-flash": (
+        "shubh_enhi_ads", "kavitha_te_conversation", "kavitha_te_narration",
+        "pooja_te_conversation", "tarun_te_narration", "simran_en_customer",
+        "ishita_hi_devotional"),
+}
+DEFAULT_SPEAKER = {"bulbul:v3": "shubh", "bulbul:v4-flash": "shubh_enhi_ads"}
 log = logging.getLogger("cheeti")
 _cache: OrderedDict[str, bytes] = OrderedDict()
 
@@ -54,6 +77,123 @@ def language_code(language: str | None) -> str:
     return LANGUAGE_CODES.get((language or "te").strip(), "te-IN")
 
 
+# ---------------------------------------------------------------- voice settings
+
+
+@dataclass(frozen=True)
+class Voice:
+    """One voice: everything that changes how a line sounds (and so the cache key)."""
+
+    model: str
+    speaker: str
+    pace: float
+    temperature: float
+    preprocess: bool
+
+
+def speakers(model: str | None = None) -> tuple[str, ...]:
+    return SPEAKERS.get(model or config.tts_model(), SPEAKERS[MODEL])
+
+
+def default_voice() -> Voice:
+    """The env voice (TTS_MODEL, TTS_SPEAKER, TTS_PACE, TTS_TEMPERATURE, TTS_PREPROCESS)."""
+    model = config.tts_model()
+    speaker = config.tts_speaker()
+    if speaker not in speakers(model):
+        speaker = DEFAULT_SPEAKER[model]
+    return Voice(model, speaker, config.tts_pace(), config.tts_temperature(),
+                 config.tts_preprocess())
+
+
+def _in_range(name: str, value, low: float, high: float) -> float:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"{name} must be a number") from None
+    if not low <= number <= high:
+        raise ValueError(f"{name} must be between {low} and {high}")
+    return round(number, 2)
+
+
+def with_overrides(voice: Voice, speaker=None, pace=None, temperature=None,
+                   preprocess=None) -> Voice:
+    """`voice` with the given values changed. ValueError for a value Sarvam would refuse."""
+    changes: dict = {}
+    if speaker not in (None, ""):
+        name = str(speaker).strip().lower()
+        if name not in speakers(voice.model):
+            raise ValueError(f"Unknown speaker for {voice.model}")
+        changes["speaker"] = name
+    if pace is not None:
+        changes["pace"] = _in_range("Pace", pace, *config.TTS_PACE_RANGE)
+    if temperature is not None:
+        changes["temperature"] = _in_range("Temperature", temperature,
+                                           *config.TTS_TEMPERATURE_RANGE)
+    if preprocess is not None:
+        if not isinstance(preprocess, bool):
+            raise ValueError("Preprocess must be true or false")
+        changes["preprocess"] = preprocess
+    return replace(voice, **changes)
+
+
+VOICE_TABLE = """CREATE TABLE IF NOT EXISTS voice_settings (
+    broker_id TEXT PRIMARY KEY, settings TEXT NOT NULL)"""
+
+
+def saved_settings(broker_id: str) -> dict | None:
+    """The broker's saved voice-lab choice {speaker, pace, temperature, preprocess}, or None."""
+    with store.connect() as conn:
+        conn.execute(VOICE_TABLE)
+        row = conn.execute("SELECT settings FROM voice_settings WHERE broker_id = ?",
+                           (broker_id,)).fetchone()
+    try:
+        return json.loads(row[0]) if row else None
+    except ValueError:
+        return None
+
+
+def broker_voice(broker_id: str | None) -> Voice:
+    """Env voice + this broker's saved choice (a saved value that no longer fits is skipped)."""
+    voice = default_voice()
+    saved = saved_settings(broker_id) if broker_id else None
+    for name, value in (saved or {}).items():
+        try:
+            voice = with_overrides(voice, **{name: value})
+        except (TypeError, ValueError):
+            continue
+    return voice
+
+
+def save_settings(broker_id: str, speaker=None, pace=None, temperature=None,
+                  preprocess=None) -> Voice:
+    """Validate and save the broker's voice; returns the voice now in use."""
+    voice = with_overrides(broker_voice(broker_id), speaker, pace, temperature, preprocess)
+    settings = {"speaker": voice.speaker, "pace": voice.pace,
+                "temperature": voice.temperature, "preprocess": voice.preprocess}
+    with store.connect() as conn:
+        conn.execute(VOICE_TABLE)
+        conn.execute("INSERT OR REPLACE INTO voice_settings (broker_id, settings) VALUES (?, ?)",
+                     (broker_id, json.dumps(settings)))
+    return voice
+
+
+def voice_dict(voice: Voice) -> dict:
+    return asdict(voice)
+
+
+def request_body(text: str, code: str, voice: Voice) -> dict:
+    """JSON body for POST /text-to-speech."""
+    return {"text": text, "language_code": code, "model": voice.model,
+            "speaker": voice.speaker, "pace": voice.pace, "temperature": voice.temperature,
+            "enable_preprocessing": voice.preprocess}
+
+
+def cache_key(text: str, code: str, voice: Voice) -> str:
+    parts = [voice.model, voice.speaker, str(voice.pace), str(voice.temperature),
+             str(voice.preprocess), code, text]
+    return hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()
+
+
 def join_wavs(parts: list[bytes]) -> bytes:
     """Several WAVs (same format) -> one WAV."""
     if len(parts) == 1:
@@ -75,7 +215,7 @@ def _decode(body: dict) -> bytes:
     return join_wavs([base64.b64decode(a) for a in audios])
 
 
-async def speak(text: str, language: str | None = "te") -> bytes:
+async def speak(text: str, language: str | None = "te", voice: Voice | None = None) -> bytes:
     """WAV bytes for `text`. Raises ValueError for bad text, SarvamError for Sarvam trouble."""
     text = (text or "").strip()
     if not text:
@@ -84,7 +224,8 @@ async def speak(text: str, language: str | None = "te") -> bytes:
         raise ValueError(f"Text is too long to read out (max {MAX_CHARS} characters)")
     code = language_code(language)
     text = speech_text(text, code)
-    key = hashlib.sha256(f"{MODEL}|{code}|{text}".encode("utf-8")).hexdigest()
+    voice = voice or default_voice()
+    key = cache_key(text, code, voice)
     if key in _cache:
         _cache.move_to_end(key)
         return _cache[key]
@@ -93,7 +234,7 @@ async def speak(text: str, language: str | None = "te") -> bytes:
             response = await client.post(
                 TTS_URL,
                 headers={"api-subscription-key": config.sarvam_key() or ""},
-                json={"text": text, "language_code": code, "model": MODEL},
+                json=request_body(text, code, voice),
             )
         if response.status_code != 200:
             raise friendly(response)
