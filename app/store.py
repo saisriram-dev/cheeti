@@ -1,10 +1,12 @@
-"""SQLite storage for listings and clients (built-in sqlite3).
+"""SQLite storage for listings and clients (built-in sqlite3), and THE connection helper.
 
-The DB path comes from env CHEETI_DB (default /tmp/cheeti.db). Every connection
-makes sure the tables exist and loads the Round 2 seed files (broker B01) into an
-empty database. Each row keeps the record as JSON plus a `meta` JSON (found fields,
-transcripts...). Every row belongs to a broker_id; every function takes one
-(default B01, the demo broker, so old callers keep working).
+The DB path comes from env CHEETI_DB (default /data/cheeti.db: a Docker volume, so data
+survives restarts and rebuilds). Every module opens the database ONLY through
+connect(): WAL journal, busy_timeout 5 s, foreign keys on, synchronous NORMAL, and every
+block runs in one transaction (BEGIN IMMEDIATE for writes, so read-then-write steps such
+as "next id" never race). The first connect() of a process runs the numbered migrations
+(app/migrations.py); seeds load only into a brand-new database or on Demo -> Reset.
+Every row belongs to a broker_id; every function takes one (default B01, the demo broker).
 """
 
 from __future__ import annotations
@@ -12,61 +14,126 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+import threading
 from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
 from typing import Iterator
 
+from app import migrations
+
 DATA_DIR = Path(__file__).resolve().parent / "data"
+DEFAULT_DB = "/data/cheeti.db"
 DEFAULT_BROKER = "B01"
 SEED_FILES = {
     "B01": ("seed_listings.json", "seed_clients.json"),
     "B02": ("seed_listings_b02.json", "seed_clients_b02.json"),
 }
 FIRST_CLIENT_NUMBER = 12  # new clients: C013, C014 ... (after the seeds C01-C12)
+BUSY_MS = 5000
 LISTING_KEYS = [
     "deal", "property_type", "bhk", "locality", "area_sqft", "floor", "rent", "price",
     "deposit", "maintenance", "furnishing", "facing", "parking", "tenant",
     "available_from", "owner_name", "phone_masked", "notes", "listed_on", "status",
 ]
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS listings (
-    id TEXT PRIMARY KEY,
-    seq INTEGER NOT NULL,
-    listed_on TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'active',
-    source_key TEXT,
-    data TEXT NOT NULL,
-    meta TEXT NOT NULL DEFAULT '{}'
-);
-CREATE TABLE IF NOT EXISTS clients (
-    id TEXT PRIMARY KEY,
-    seq INTEGER NOT NULL,
-    data TEXT NOT NULL
-);
-"""
+_ready: set[str] = set()
+_ready_lock = threading.Lock()
 
 
 def db_path() -> str:
     """Path of the SQLite file."""
-    return (os.environ.get("CHEETI_DB") or "").strip() or "/tmp/cheeti.db"
+    return (os.environ.get("CHEETI_DB") or "").strip() or DEFAULT_DB
 
 
-def ensure_column(conn: sqlite3.Connection, table: str, column: str, sql: str) -> bool:
-    """Add `column` to `table` (ALTER TABLE ... ADD COLUMN sql) if missing. True if added."""
-    names = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
-    if column in names:
+def open_db(path: str | None = None) -> sqlite3.Connection:
+    """A raw connection with the standard PRAGMAs, in autocommit mode (we BEGIN ourselves)."""
+    conn = sqlite3.connect(path or db_path(), timeout=BUSY_MS / 1000, isolation_level=None,
+                           check_same_thread=False)
+    conn.execute(f"PRAGMA busy_timeout = {BUSY_MS}")
+    conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA synchronous = NORMAL")
+    return conn
+
+
+ensure_column = migrations.ensure_column  # kept for older callers
+
+
+def _tables(conn: sqlite3.Connection) -> set[str]:
+    return {row[0] for row in conn.execute(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")}
+
+
+def _count(conn: sqlite3.Connection, table: str) -> int:
+    return conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+
+
+def is_brand_new(conn: sqlite3.Connection) -> bool:
+    """No migration ever ran here and there are no listings or clients: safe to seed."""
+    tables = _tables(conn)
+    if "schema_version" in tables and _count(conn, "schema_version"):
         return False
-    conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {sql}")
-    return True
+    return all(t not in tables or not _count(conn, t) for t in ("listings", "clients"))
 
 
-def _migrate(conn: sqlite3.Connection) -> None:
-    """Bring an older database up to date; old rows belong to the demo broker B01."""
-    for table in ("listings", "clients"):
-        ensure_column(conn, table, "broker_id", "TEXT NOT NULL DEFAULT 'B01'")
-    ensure_column(conn, "clients", "phone_enc", "TEXT")
-    ensure_column(conn, "clients", "phone_hash", "TEXT")
+def _seed_new(conn: sqlite3.Connection, fresh: bool) -> None:
+    """Sample data for B01 (+ demo deals) only into a brand-new DB.
+
+    The demo broker accounts (and B02's samples) come with the first auth use, and only
+    when there are no brokers at all (auth.insert_demo_brokers).
+    """
+    from app import deals  # late import: deals imports store
+
+    if fresh and not _count(conn, "listings") and not _count(conn, "clients"):
+        seed_broker(conn, DEFAULT_BROKER)
+        deals.seed_demo(conn)
+
+
+def init_db(force: bool = False) -> None:
+    """Once per process and DB file: WAL on, migrations, first seeds. Safe to call often."""
+    path = db_path()
+    if path in _ready and not force and os.path.exists(path):
+        return
+    with _ready_lock:
+        if path in _ready and not force and os.path.exists(path):
+            return
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        conn = open_db(path)
+        try:
+            conn.execute("PRAGMA journal_mode = WAL")
+            fresh = is_brand_new(conn)
+            migrations.migrate(conn)
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                _seed_new(conn, fresh)
+                conn.execute("COMMIT")
+            except BaseException:
+                conn.execute("ROLLBACK")
+                raise
+        finally:
+            conn.close()
+        _ready.add(path)
+
+
+@contextmanager
+def connect(write: bool = True) -> Iterator[sqlite3.Connection]:
+    """THE way to use the DB: one transaction, committed on success, rolled back on error.
+
+    write=True takes the write lock first (BEGIN IMMEDIATE); write=False is a read snapshot.
+    Never open a second connect() inside one: use the `conn` you have.
+    """
+    init_db()
+    conn = open_db()
+    try:
+        conn.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+        yield conn
+        if conn.in_transaction:
+            conn.execute("COMMIT")
+    except BaseException:
+        if conn.in_transaction:
+            conn.execute("ROLLBACK")
+        raise
+    finally:
+        conn.close()
 
 
 def _load_seed(name: str) -> list[dict]:
@@ -94,30 +161,6 @@ def seed_broker(conn: sqlite3.Connection, broker_id: str) -> None:
     if files:
         _seed_listings(conn, files[0], broker_id)
         _seed_clients(conn, files[1], broker_id)
-
-
-def _seed(conn: sqlite3.Connection) -> None:
-    """Load the Round 2 seed clients/listings (broker B01) into empty tables."""
-    listings_file, clients_file = SEED_FILES[DEFAULT_BROKER]
-    if conn.execute("SELECT COUNT(*) FROM clients").fetchone()[0] == 0:
-        _seed_clients(conn, clients_file, DEFAULT_BROKER)
-    if conn.execute("SELECT COUNT(*) FROM listings").fetchone()[0] == 0:
-        _seed_listings(conn, listings_file, DEFAULT_BROKER)
-
-
-@contextmanager
-def connect() -> Iterator[sqlite3.Connection]:
-    """Open the DB (creating and seeding it if needed); commit on success."""
-    Path(db_path()).parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(db_path())
-    try:
-        conn.executescript(SCHEMA)
-        _migrate(conn)
-        _seed(conn)
-        yield conn
-        conn.commit()
-    finally:
-        conn.close()
 
 
 def normalise_listing(listing: dict) -> dict:
@@ -148,7 +191,7 @@ def _next_id(conn: sqlite3.Connection) -> str:
 
 def list_listings(broker_id: str = DEFAULT_BROKER) -> list[dict]:
     """A broker's listings, newest first."""
-    with connect() as conn:
+    with connect(write=False) as conn:
         rows = conn.execute("SELECT data FROM listings WHERE broker_id = ? "
                             "ORDER BY listed_on DESC, seq DESC", (broker_id,))
         return [json.loads(row[0]) for row in rows]
@@ -156,7 +199,7 @@ def list_listings(broker_id: str = DEFAULT_BROKER) -> list[dict]:
 
 def get_listing(listing_id: str, broker_id: str = DEFAULT_BROKER) -> tuple[dict, dict] | None:
     """(listing, meta), or None if missing or another broker's."""
-    with connect() as conn:
+    with connect(write=False) as conn:
         row = conn.execute("SELECT data, meta FROM listings WHERE id = ? AND broker_id = ?",
                            (listing_id, broker_id)).fetchone()
     return (json.loads(row[0]), json.loads(row[1])) if row else None
@@ -164,7 +207,7 @@ def get_listing(listing_id: str, broker_id: str = DEFAULT_BROKER) -> tuple[dict,
 
 def find_by_source(source_key: str, broker_id: str = DEFAULT_BROKER) -> str | None:
     """Id of the listing this broker saved earlier from this source (e.g. sample s1)."""
-    with connect() as conn:
+    with connect(write=False) as conn:
         row = conn.execute("SELECT id FROM listings WHERE source_key = ? AND broker_id = ?",
                            (source_key, broker_id)).fetchone()
     return row[0] if row else None
@@ -181,8 +224,8 @@ def save_listing(listing: dict, meta: dict, listing_id: str | None = None,
         if existing:
             saved = normalise_listing({**listing, "id": listing_id, "listed_on": existing[1]})
             conn.execute(
-                "UPDATE listings SET status = ?, data = ?, meta = ? WHERE id = ?",
-                (saved["status"], json.dumps(saved), json.dumps(meta), listing_id),
+                "UPDATE listings SET status = ?, data = ?, meta = ? WHERE id = ? AND broker_id = ?",
+                (saved["status"], json.dumps(saved), json.dumps(meta), listing_id, broker_id),
             )
             return saved
         new_id = _next_id(conn)
@@ -196,7 +239,7 @@ def count_rows(table: str, broker_id: str) -> int:
     """How many rows of `table` (listings / clients) belong to the broker."""
     if table not in ("listings", "clients"):
         raise ValueError("Unknown table")
-    with connect() as conn:
+    with connect(write=False) as conn:
         return conn.execute(f"SELECT COUNT(*) FROM {table} WHERE broker_id = ?",
                             (broker_id,)).fetchone()[0]
 
@@ -206,7 +249,7 @@ def count_rows(table: str, broker_id: str) -> int:
 
 def list_clients(broker_id: str = DEFAULT_BROKER) -> list[dict]:
     """A broker's clients in saved order (no phone fields: see client_phone)."""
-    with connect() as conn:
+    with connect(write=False) as conn:
         rows = conn.execute("SELECT data FROM clients WHERE broker_id = ? ORDER BY seq",
                             (broker_id,))
         return [json.loads(row[0]) for row in rows]
@@ -214,7 +257,7 @@ def list_clients(broker_id: str = DEFAULT_BROKER) -> list[dict]:
 
 def get_client(client_id: str, broker_id: str = DEFAULT_BROKER) -> dict | None:
     """One of the broker's clients, or None."""
-    with connect() as conn:
+    with connect(write=False) as conn:
         row = conn.execute("SELECT data FROM clients WHERE id = ? AND broker_id = ?",
                            (client_id, broker_id)).fetchone()
     return json.loads(row[0]) if row else None
@@ -222,7 +265,7 @@ def get_client(client_id: str, broker_id: str = DEFAULT_BROKER) -> dict | None:
 
 def client_phone(client_id: str, broker_id: str = DEFAULT_BROKER) -> str | None:
     """The client's encrypted phone token (never the plain number), or None."""
-    with connect() as conn:
+    with connect(write=False) as conn:
         row = conn.execute("SELECT phone_enc FROM clients WHERE id = ? AND broker_id = ?",
                            (client_id, broker_id)).fetchone()
     return row[0] if row else None
@@ -247,15 +290,17 @@ def save_client(client: dict, broker_id: str = DEFAULT_BROKER, client_id: str | 
                                 (client_id, broker_id)).fetchone():
                 return None
             saved = {**client, "id": client_id}
-            conn.execute("UPDATE clients SET data = ? WHERE id = ?", (json.dumps(saved), client_id))
+            conn.execute("UPDATE clients SET data = ? WHERE id = ? AND broker_id = ?",
+                         (json.dumps(saved), client_id, broker_id))
         else:
             saved = {**client, "id": _next_client_id(conn)}
             seq = conn.execute("SELECT COALESCE(MAX(seq), -1) + 1 FROM clients").fetchone()[0]
             conn.execute("INSERT INTO clients (id, seq, data, broker_id) VALUES (?, ?, ?, ?)",
                          (saved["id"], seq, json.dumps(saved), broker_id))
         if phone is not None:
-            conn.execute("UPDATE clients SET phone_enc = ?, phone_hash = ? WHERE id = ?",
-                         (phone[0] or None, phone[1] or None, saved["id"]))
+            conn.execute("UPDATE clients SET phone_enc = ?, phone_hash = ? WHERE id = ? "
+                         "AND broker_id = ?", (phone[0] or None, phone[1] or None, saved["id"],
+                                               broker_id))
         return saved
 
 
@@ -276,8 +321,7 @@ def delete_broker_rows(conn: sqlite3.Connection, broker_id: str,
 
     Tables keyed only by listing_id (like inbox_seen) lose the rows of its listings.
     """
-    tables = [row[0] for row in conn.execute(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")]
+    tables = sorted(_tables(conn) - {"schema_version", "rate_hits"})
     columns = {t: {row[1] for row in conn.execute(f"PRAGMA table_info({t})")} for t in tables}
     ids = [row[0] for row in conn.execute("SELECT id FROM listings WHERE broker_id = ?",
                                           (broker_id,))]
@@ -292,7 +336,11 @@ def delete_broker_rows(conn: sqlite3.Connection, broker_id: str,
 
 
 def reset_broker(broker_id: str) -> None:
-    """Delete everything a demo broker has and load their seeds again."""
+    """Delete everything a demo broker has and load their seeds (and demo deals) again."""
+    from app import deals  # late import: deals imports store
+
     with connect() as conn:
         delete_broker_rows(conn, broker_id)
         seed_broker(conn, broker_id)
+        if broker_id == DEFAULT_BROKER:
+            deals.seed_demo(conn)

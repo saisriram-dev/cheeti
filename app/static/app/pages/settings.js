@@ -1,13 +1,13 @@
 // #/settings: name, city, language -> PATCH /api/me (logged-in brokers only).
 
 import { api, app, loadMe } from "../api.js";
-import { $, esc, icon, storageSet, toast } from "../ui.js";
+import { $, confirmSheet, esc, icon, storageSet, toast } from "../ui.js";
 import { LANGS, LANG_KEY } from "./welcome.js";
 
 export default {
   title: "Settings",
   back: "#/more",
-  render({ root }) {
+  render({ root, go }) {
     const me = app.me || {};
     const guest = Boolean(me.via_default);
     root.innerHTML = `
@@ -32,7 +32,25 @@ export default {
           </fieldset>
         </form>
         <p class="mt-4 text-sm text-slate-600">${icon("lock", "w-3.5 h-3.5 inline -mt-0.5")} Phone: <span class="font-num">${esc(me.phone_masked || "not set")}</span> · shown masked, never shared.</p>
+        ${guest ? "" : `<section class="card card-pad mt-4" aria-labelledby="devices-title">
+          <h2 id="devices-title" class="card-title">Your <em>devices</em></h2>
+          <p class="page-sub mt-1">Lost a phone, or logged in on a friend's? End every session, this one too.</p>
+          <button type="button" class="btn-outline w-full mt-4" data-action="logout-all">${icon("logout", "w-4 h-4")} Log out all devices</button>
+        </section>`}
       </div>`;
+
+    root.addEventListener("click", async (event) => {
+      const el = event.target.closest('[data-action="logout-all"]');
+      if (!el) return;
+      const ok = await confirmSheet({ title: "Log out all devices?", text: "Every phone and computer logged in to this account is logged out, this one too. You log in again with your phone and PIN.", yes: "Log out all", danger: true });
+      if (!ok) return;
+      const res = await api("/api/auth/logout-all", { method: "POST" });
+      if (!res.ok) { toast(res.error); return; }
+      app.results.clear();
+      await loadMe();
+      toast("Logged out on all devices");
+      go("#/login");
+    });
 
     $("[data-settings]", root).addEventListener("submit", async (event) => {
       event.preventDefault();

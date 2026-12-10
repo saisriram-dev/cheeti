@@ -1,6 +1,6 @@
 // Cheeti app entry: boot the broker, the frame and the hash router.
 
-import { loadMe } from "./api.js";
+import { api, loadMe } from "./api.js";
 import { startLock } from "./components/lock.js";
 import { drawShell } from "./components/shell.js";
 import { DEFAULT, match, start } from "./router.js";
@@ -25,9 +25,20 @@ function firstHash() {
   return hash && match(hash) ? hash : DEFAULT;
 }
 
+/** "Send on WhatsApp" on a match: start (or move on) the deal for this client + listing. */
+async function dealFromMatch(el) {
+  const res = await api("/api/deals/from-match", { method: "POST",
+    body: { listing_id: el.dataset.dealListing, client_id: el.dataset.dealClient } });
+  if (!res.ok) return;
+  if (res.data.created) toast("Deal started · see Deals", { href: "#/deals", label: "Deals" });
+  document.dispatchEvent(new CustomEvent("cheeti:deals", { detail: res.data }));
+}
+
 function onClick(event) {
   const el = event.target.closest("[data-toast]");
   if (el) toast(el.dataset.toast);
+  const deal = event.target.closest("[data-deal-listing][data-deal-client]");
+  if (deal) dealFromMatch(deal);
 }
 
 async function boot() {

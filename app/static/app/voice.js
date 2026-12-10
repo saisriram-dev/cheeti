@@ -388,7 +388,7 @@ function deviceSay(text, s) {
  * Read a text aloud; tapping again stops it. Live: Sarvam Telugu, then English, then the device.
  * Demo: the device voice (English). onState(on) keeps a button's label in step.
  */
-export async function say(te, en, { onState = null } = {}) {
+export async function say(te, en, { onState = null, hi = null } = {}) {
   if (speaking) { stopSpeaking(); return; }
   stopAll();
   document.querySelectorAll("audio").forEach((a) => { try { a.pause(); } catch (_) { /* gone */ } });
@@ -396,7 +396,8 @@ export async function say(te, en, { onState = null } = {}) {
   speaking = s;
   if (onState) onState(true);
   if (live()) {
-    for (const [text, language] of [[te, "te"], [en, "en"]].filter(([t]) => t && String(t).trim())) {
+    const first = hi ? [hi, "hi"] : [te, "te"];   // a hi-en note is read back in Hindi-English
+    for (const [text, language] of [first, [en, "en"]].filter(([t]) => t && String(t).trim())) {
       const url = await ttsUrl(text, language);
       if (speaking !== s) return;
       if (!url) continue;

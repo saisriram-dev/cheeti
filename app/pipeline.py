@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 from datetime import date
+from pathlib import Path
 from time import perf_counter
 
-from app import config, llm, privacy, store
+from app import areas, config, llm, privacy, store
 from app.match import amount, match_listing, match_requirement
-from app.parse import (LABELS, heard_numbers, listing_fields, localities, normalise,
-                       parse_listing, parse_requirement, question, tokenize)
+from app.parse import (LABELS, apply_confidence, heard_numbers, is_hindi, listing_fields,
+                       new_area_offer, normalise, parse_full, parse_listing, parse_requirement,
+                       question, tokenize)
 from app.share import (client_message, floor_text, inr, listing_readback, listing_share,
                        money, requirement_readback, requirement_share, scrub, short_date,
                        wa_link)
@@ -37,6 +40,8 @@ REQ_LABELS = {"name": "Client", "deal": "Deal", "bhk": "BHK", "localities": "Are
               "move_in": "Move in by", "furnishing": "Furnishing"}
 REQ_QUESTIONS = {"bhk": "How many BHK? / Enni BHK?", "budget": "What's the budget? / Budget enta?",
                  "localities": "Which area? / Ye area?"}
+HINDI_HINTS = set(json.loads((Path(__file__).resolve().parent / "lang" / "hi.json")
+                             .read_text(encoding="utf-8"))["markers"])
 log = logging.getLogger("cheeti")
 
 
@@ -56,17 +61,22 @@ ENGLISH_HINTS = {
 
 
 def language_signal(text: str) -> str | None:
-    """'te-en' for Telugu words, 'en' for plain English words, None for no signal
-    ("28000", "haan", "Kondapur"): the caller keeps the language it had."""
+    """'hi-en' for 2+ Hindi marker words (more than Telugu ones), 'te-en' for Telugu words,
+    'en' for plain English words, None for no signal ("28000", "haan", "Kondapur"):
+    the caller keeps the language it had."""
     words = set(re.findall(r"[a-z]+", (text or "").lower()))
-    if words & TELUGU_HINTS:
+    telugu = words & TELUGU_HINTS
+    if is_hindi(text) and len(words & HINDI_HINTS) > len(telugu):
+        return "hi-en"
+    if telugu:
         return "te-en"
     return "en" if words & ENGLISH_HINTS else None
 
 
 def detect_language(text: str) -> str:
-    """'te-en' if the text has Telugu words, else 'en'."""
-    return "te-en" if language_signal(text) == "te-en" else "en"
+    """'hi-en' / 'te-en' from the words, else 'en'."""
+    signal = language_signal(text)
+    return signal if signal in ("te-en", "hi-en") else "en"
 
 
 def _ms(start: float) -> int:
@@ -137,30 +147,61 @@ def merge_readers(primary: dict, primary_found: set[str], backup: dict, backup_f
     return data, found, checks
 
 
-def read_listing(text_en: str, text_original: str,
-                 two_readers: bool = False) -> tuple[dict, set[str], list[dict]]:
+def read_listing(text_en: str, text_original: str, two_readers: bool = False,
+                 broker_id: str = store.DEFAULT_BROKER,
+                 language: str | None = None) -> tuple[dict, set[str], list[dict]]:
     """Parse a listing with one reader (English) or two (English + romanized).
 
-    With a Gemini key + model (OPT-A), Gemini then fills only the fields still empty.
+    The broker's learned areas count as known areas; `language` ('hi-en') goes to the
+    romanized reader. With a Gemini key + model (OPT-A), Gemini then fills only the
+    fields still empty.
     """
-    data, found = parse_listing(text_en, today())
+    learned = areas.learned(broker_id)
+    data, found = parse_listing(text_en, today(), learned)
     checks: list[dict] = []
     if two_readers and (text_original or "").strip() and text_original != text_en:
-        backup, backup_found = parse_listing(text_original, today())
+        backup, backup_found = parse_listing(text_original, today(), learned, language)
         data, found, checks = merge_readers(data, found, backup, backup_found, CHECK_FIELDS)
+        if data.get("locality") and "locality_heard" in data:
+            del data["locality_heard"]
     data, found = llm.fill(data, found, text_en, today())
     return data, found, checks
 
 
-def read_requirement(text_en: str, text_original: str,
-                     two_readers: bool = False) -> tuple[dict, set[str]]:
+def read_requirement(text_en: str, text_original: str, two_readers: bool = False,
+                     broker_id: str = store.DEFAULT_BROKER,
+                     language: str | None = None) -> tuple[dict, set[str]]:
     """Parse a requirement with one or two readers (gaps filled, no checks)."""
-    req, found = parse_requirement(text_en, today())
+    learned = areas.learned(broker_id)
+    req, found = parse_requirement(text_en, today(), learned)
     if not two_readers or not (text_original or "").strip() or text_original == text_en:
         return req, found
-    backup, backup_found = parse_requirement(text_original, today())
+    backup, backup_found = parse_requirement(text_original, today(), learned, language)
     req, found, _ = merge_readers(req, found, backup, backup_found)
+    if req.get("localities") and "locality_heard" in req:
+        del req["locality_heard"]
     return req, found
+
+
+def fuzzy_for(data: dict, texts: list[tuple[str, str | None]], kind: str = "listing",
+              broker_id: str = store.DEFAULT_BROKER) -> dict:
+    """Fields of `data` that every reader giving that same value read only by fuzzy
+    matching -> {field: {score, heard}} (an exact reading anywhere makes the field sure)."""
+    learned = areas.learned(broker_id)
+    exact: set[str] = set()
+    fuzzy: dict[str, dict] = {}
+    for text, language in texts:
+        if not (text or "").strip():
+            continue
+        got, found, hits = parse_full(text, today(), kind, learned, language)
+        for name in found:
+            if _empty(got.get(name)) or got.get(name) != data.get(name):
+                continue
+            if name in hits:
+                fuzzy.setdefault(name, hits[name])
+            else:
+                exact.add(name)
+    return {name: hit for name, hit in fuzzy.items() if name not in exact}
 
 
 # ---------------------------------------------------------------- listing results
@@ -172,10 +213,15 @@ def listing_result(listing: dict, meta: dict, stt_ms: int = 0, parse_ms: int = 0
     start = perf_counter()
     found = set(meta.get("found", []))
     checks = meta.get("checks", [])
-    fields = listing_fields(listing, found, {c["field"] for c in checks})
+    language = meta.get("language", "en")
+    view = listing if listing.get("locality") else {**listing,
+                                                    "locality_heard": meta.get("locality_heard")}
+    fields = listing_fields(view, found, {c["field"] for c in checks}, meta.get("fuzzy"),
+                            areas.names(broker_id))
     matches = [
         {"client_id": client["id"], "name": client["name"], "score": points,
-         "reasons": reasons, "whatsapp_url": wa_link(client_message(listing, client["name"]))}
+         "reasons": reasons,
+         "whatsapp_url": wa_link(client_message(listing, client["name"], language))}
         for client, points, reasons in match_listing(listing, store.list_clients(broker_id))
     ]
     match_ms = _ms(start)
@@ -184,7 +230,7 @@ def listing_result(listing: dict, meta: dict, stt_ms: int = 0, parse_ms: int = 0
         "kind": "listing",
         "demo_mode": config.demo_mode(),
         "source": meta.get("source", "text"),
-        "language": meta.get("language", "en"),
+        "language": language,
         "transcript_original": privacy.mask_phones(meta.get("transcript_original", "")),
         "transcript_en": privacy.mask_phones(meta.get("transcript_en", "")),
         "heard": privacy.safe_heard(meta.get("heard", [])),
@@ -195,7 +241,7 @@ def listing_result(listing: dict, meta: dict, stt_ms: int = 0, parse_ms: int = 0
         "checks": checks,
         "readback": listing_readback(listing, fields, checks),
         "matches": matches,
-        "share": listing_share(listing),
+        "share": listing_share(listing, language),
     }
 
 
@@ -204,7 +250,7 @@ def run_listing(text_en: str, text_original: str, source: str, language: str,
                 two_readers: bool = False, broker_id: str = store.DEFAULT_BROKER) -> dict:
     """Parse a spoken listing, save it (new id) and return its RESULT."""
     start = perf_counter()
-    data, found, checks = read_listing(text_en, text_original, two_readers)
+    data, found, checks = read_listing(text_en, text_original, two_readers, broker_id, language)
     parse_ms = _ms(start)
     return save_new_listing(data, found, checks, text_en, text_original, source, language,
                             source_key, stt_ms, parse_ms, broker_id)
@@ -216,10 +262,15 @@ def save_new_listing(data: dict, found: set[str], checks: list[dict], text_en: s
                      broker_id: str = store.DEFAULT_BROKER) -> dict:
     """Save already-read listing data (new id, or the row for source_key) -> its RESULT."""
     data = {**data, "listed_on": today().isoformat(), "status": "active"}
+    heard_area = data.pop("locality_heard", None)
     meta = {"found": sorted(found), "checks": checks, "source": source, "language": language,
             "transcript_original": privacy.mask_phones(text_original),
             "transcript_en": privacy.mask_phones(text_en),
-            "heard": privacy.safe_heard(heard_list(text_original))}
+            "heard": privacy.safe_heard(heard_list(text_original)),
+            "fuzzy": fuzzy_for(data, [(text_en, None), (text_original, language)],
+                               "listing", broker_id)}
+    if heard_area and not data.get("locality"):
+        meta["locality_heard"] = heard_area
     privacy.owner_phone_meta(meta, text_en, text_original)  # full number: encrypted only
     existing = store.find_by_source(source_key, broker_id) if source_key else None
     saved = store.save_listing(data, meta, existing, source_key, broker_id)
@@ -249,7 +300,7 @@ def amend_listing(listing_id: str, text: str,
         return None
     listing, meta = got
     start = perf_counter()
-    new, new_found = parse_listing(text, today())
+    new, new_found, new_fuzzy = parse_full(text, today(), "listing", areas.learned(broker_id))
     _with_months_deposit(listing, text, new, new_found)
     parse_ms = _ms(start)
     changed = {name for name in new_found if new.get(name) is not None}
@@ -259,6 +310,10 @@ def amend_listing(listing_id: str, text: str,
     found = (set(meta.get("found", [])) | changed)
     meta["found"] = sorted(found)
     meta["checks"] = [c for c in meta.get("checks", []) if c["field"] not in changed]
+    meta["fuzzy"] = {**{k: v for k, v in meta.get("fuzzy", {}).items() if k not in changed},
+                     **{k: v for k, v in new_fuzzy.items() if k in changed}}
+    if "locality" in changed:
+        meta.pop("locality_heard", None)
     return _save_and_result(listing, meta, parse_ms, broker_id)
 
 
@@ -278,7 +333,7 @@ def _to_int(value) -> int:
     return int(number)
 
 
-def clean_value(field: str, value):
+def clean_value(field: str, value, broker_id: str = store.DEFAULT_BROKER):
     """Validate and normalise a value typed or picked for a listing field."""
     if value is None or value == "":
         return None
@@ -291,8 +346,7 @@ def clean_value(field: str, value):
                              + ", ".join(sorted(CHOICES[field])))
         return text
     if field == "locality":
-        names = {loc["name"].lower(): loc["name"] for loc in localities()}
-        name = names.get(str(value).strip().lower())
+        name = areas.resolve(str(value), broker_id)   # built-in list + the broker's own areas
         if not name:
             raise ValueError("Pick an area from the list")
         return name
@@ -313,7 +367,10 @@ def fix_listing(listing_id: str, field: str, value,
     if not got:
         return None
     listing, meta = got
-    listing[field] = clean_value(field, value)
+    listing[field] = clean_value(field, value, broker_id)
+    meta["fuzzy"] = {k: v for k, v in meta.get("fuzzy", {}).items() if k != field}
+    if field == "locality":
+        meta.pop("locality_heard", None)
     found = set(meta.get("found", []))
     if listing[field] is None:
         found.discard(field)
@@ -337,24 +394,25 @@ def _title(listing: dict) -> str:
     return f"{bhk} · {listing.get('locality') or 'Area not said'} · {money_text}"
 
 
-def requirement_fields(req: dict, found: set[str]) -> list[dict]:
-    """Field chips for a requirement (green / yellow / grey / red)."""
+def requirement_fields(req: dict, found: set[str], fuzzy: dict | None = None,
+                       options: list[str] | None = None) -> list[dict]:
+    """Field chips for a requirement (green / yellow / grey / red), each with a confidence."""
     fields = []
     for name, label in REQ_LABELS.items():
         value = req.get(name)
-        item = {"name": name, "label": label, "value": value, "status": "grey", "question": None}
-        if name == "deal":
-            item["status"] = "green"
-        elif value not in (None, []):
-            item["status"] = "green"
+        item = {"name": name, "label": label, "value": value, "status": "grey", "question": None,
+                "confidence": None}
+        if name == "deal" or value not in (None, []):
+            item.update(status="green", confidence=1.0)
         elif name == "localities" and "localities" in found:
             item.update(status="red", question="Area not recognised — pick from the list / "
                                                "Area teliyaledu — list lo select cheyyandi",
-                        options=[loc["name"] for loc in localities()])
+                        options=options or areas.names(store.DEFAULT_BROKER))
+            new_area_offer(item, req.get("locality_heard"))
         elif name in REQ_QUESTIONS:
             item.update(status="yellow", question=REQ_QUESTIONS[name])
         fields.append(item)
-    return fields
+    return apply_confidence(fields, set(), fuzzy)
 
 
 def run_requirement(text_en: str, text_original: str, source: str, language: str,
@@ -362,13 +420,15 @@ def run_requirement(text_en: str, text_original: str, source: str, language: str
                     broker_id: str = store.DEFAULT_BROKER) -> dict:
     """Parse a client requirement and return matching listings ("Ask your inventory")."""
     start = perf_counter()
-    req, found = read_requirement(text_en, text_original, two_readers)
+    req, found = read_requirement(text_en, text_original, two_readers, broker_id, language)
+    fuzzy = fuzzy_for(req, [(text_en, None), (text_original, language)], "requirement", broker_id)
     parse_ms = _ms(start)
     start = perf_counter()
     top = match_requirement(req, store.list_listings(broker_id))
     matches = [
         {"listing_id": listing["id"], "title": _title(listing), "score": points,
-         "reasons": reasons, "whatsapp_url": wa_link(client_message(listing, req.get("name")))}
+         "reasons": reasons,
+         "whatsapp_url": wa_link(client_message(listing, req.get("name"), language))}
         for listing, points, reasons in top
     ]
     match_ms = _ms(start)
@@ -387,7 +447,7 @@ def run_requirement(text_en: str, text_original: str, source: str, language: str
         "timings_ms": {"stt": stt_ms, "parse": parse_ms, "match": match_ms,
                        "total": stt_ms + parse_ms + match_ms},
         "requirement": req,
-        "fields": requirement_fields(req, found),
+        "fields": requirement_fields(req, found, fuzzy, areas.names(broker_id)),
         "checks": [],
         "readback": requirement_readback(req, shorts),
         "matches": matches,

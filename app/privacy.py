@@ -16,15 +16,6 @@ from typing import Iterator
 from app import auth, crypto, store
 from app.parse import PHONE_RE
 
-LOG_SCHEMA = """
-CREATE TABLE IF NOT EXISTS privacy_log (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    broker_id TEXT NOT NULL,
-    action TEXT NOT NULL,
-    target TEXT NOT NULL DEFAULT '',
-    at REAL NOT NULL
-);
-"""
 ACTIONS = {
     "owner_number_viewed": "You viewed the owner number of {target}",
     "client_number_viewed": "You viewed the number of client {target}",
@@ -35,7 +26,7 @@ ACTIONS = {
 }
 LOG_LIMIT = 20
 COUNT_TABLES = ("listings", "clients", "deals", "photos")
-SKIP_EXPORT = {"sessions", "brokers", "listings", "clients"}
+SKIP_EXPORT = {"sessions", "brokers", "listings", "clients", "schema_version", "rate_hits"}
 DELETE_WORD = "DELETE"
 
 
@@ -86,10 +77,9 @@ def safe_heard(items: list[dict]) -> list[dict]:
 
 
 @contextmanager
-def connect() -> Iterator[sqlite3.Connection]:
-    """store.connect() plus the privacy_log table."""
-    with store.connect() as conn:
-        conn.executescript(LOG_SCHEMA)
+def connect(write: bool = True) -> Iterator[sqlite3.Connection]:
+    """store.connect() (table privacy_log comes from app/migrations.py)."""
+    with store.connect(write) as conn:
         yield conn
 
 
@@ -104,7 +94,7 @@ def log_event(broker_id: str, action: str, target: str = "") -> None:
 
 def recent_log(broker_id: str, limit: int = LOG_LIMIT) -> list[dict]:
     """The broker's last `limit` log lines, newest first: {action, target, at, text}."""
-    with connect() as conn:
+    with connect(write=False) as conn:
         rows = conn.execute("SELECT action, target, at FROM privacy_log WHERE broker_id = ? "
                             "ORDER BY at DESC, id DESC LIMIT ?", (broker_id, limit)).fetchall()
     return [{"action": a, "target": t, "at": at, "text": ACTIONS[a].format(target=t)}
@@ -117,7 +107,7 @@ def _tables(conn: sqlite3.Connection) -> set[str]:
 
 def counts(broker_id: str) -> dict:
     """How many listings, clients, deals and photos the broker has (0 if no table yet)."""
-    with connect() as conn:
+    with connect(write=False) as conn:
         tables = _tables(conn)
         return {name: conn.execute(f"SELECT COUNT(*) FROM {name} WHERE broker_id = ?",
                                    (broker_id,)).fetchone()[0] if name in tables else 0

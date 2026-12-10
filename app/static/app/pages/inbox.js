@@ -31,7 +31,7 @@ function topMatch(item) {
         <p class="text-sm font-semibold truncate">${esc(first)}${/\(sample\)/i.test(top.name) ? '<span class="text-xs font-normal text-slate-500"> (sample)</span>' : ""}</p>
         <p class="text-xs text-slate-600">Top match · score ${esc(top.score)}</p>
       </div>
-      <a href="${esc(top.whatsapp_url)}" target="_blank" rel="noopener" class="btn-outline !px-3 !min-h-[44px] flex-none text-sm" data-toast="Opening WhatsApp" aria-label="Send to ${esc(first)} on WhatsApp">${icon("chat", "w-5 h-5")} WhatsApp</a>
+      <a href="${esc(top.whatsapp_url)}" target="_blank" rel="noopener" class="btn-outline !px-3 !min-h-[44px] flex-none text-sm" data-toast="Opening WhatsApp"${item.id && top.client_id ? ` data-deal-listing="${esc(item.id)}" data-deal-client="${esc(top.client_id)}"` : ""} aria-label="Send to ${esc(first)} on WhatsApp">${icon("chat", "w-5 h-5")} WhatsApp</a>
     </div>`;
 }
 

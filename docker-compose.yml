@@ -14,3 +14,8 @@ services:
       WHATSAPP_VERIFY_TOKEN: ${WHATSAPP_VERIFY_TOKEN:-}
       WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-}
       WISPR_API_KEY: ${WISPR_API_KEY:-}
+    volumes:
+      - cheeti_data:/data   # the SQLite DB + its secret file: survives down / up --build
+
+volumes:
+  cheeti_data:

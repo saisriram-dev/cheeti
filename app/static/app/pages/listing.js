@@ -4,8 +4,9 @@
 import { api, app } from "../api.js";
 import { chitHTML, resultSkeleton, tailHTML } from "../components/result.js";
 import { revealNumber } from "../components/pin.js";
+import { bindDeals, dealsSection, followDeals } from "../components/deals.js";
 import { shareCard } from "../share.js";
-import { $, copyText, display, errorState, esc, fillBars, icon, toast } from "../ui.js";
+import { $, closeSheet, copyText, display, errorState, esc, fillBars, icon, sheet, toast } from "../ui.js";
 import { capture, say } from "../voice.js";
 
 const LISTING_KEYS = ["deal", "property_type", "bhk", "locality", "area_sqft", "floor", "rent", "price",
@@ -43,15 +44,23 @@ export default {
     const view = { editing: null, via: "", changed: null, localities: [] };
     let r = null;
     let busy = false;
+    let follow = null;
+    const DEALS_EMPTY = "No deal yet. Tap Send on WhatsApp on a client above to start one.";
+    const drawDeals = (deals) => {
+      const slot = $("[data-deals]", root);
+      if (slot) slot.innerHTML = dealsSection(deals, DEALS_EMPTY);
+    };
 
     const paint = () => {
       for (const f of r.fields || []) if (f.options && f.options.length) view.localities = f.options;
       root.innerHTML = `
         <datalist id="loc-list">${view.localities.map((n) => `<option value="${esc(n)}"></option>`).join("")}</datalist>
-        <div class="result-wrap max-w-3xl mx-auto"><div class="story">${chitHTML(r, view)}${ownerHTML(r)}${tailHTML(r)}</div></div>`;
+        <div class="result-wrap max-w-3xl mx-auto"><div class="story">${chitHTML(r, view)}${ownerHTML(r)}${tailHTML(r)}</div>
+          <div class="card card-pad mt-4" data-deals>${dealsSection(follow ? follow.get() : null, DEALS_EMPTY)}</div></div>`;
       const focusMe = $("[data-autofocus]", root);
       if (focusMe) { const input = focusMe.parentElement.querySelector("input, select"); if (input) input.focus(); }
       fillBars(root);
+      if (!follow) follow = followDeals({ url: `/api/deals?listing_id=${encodeURIComponent(r.id)}`, alive, draw: drawDeals });
       if (view.changed) {
         setTimeout(() => root.querySelectorAll(".old").forEach((el) => el.remove()), 1800);
         view.changed = null;
@@ -124,6 +133,39 @@ export default {
       if (!accept(res, { prev, saved: "Saved" })) toast(res.error);
     });
 
+    // "New area? Add 'Shanti Nagar'": name (editable) + one optional nearby area -> POST /api/areas,
+    // then this listing's locality is set to it. The parser knows it from the next note on.
+    const addArea = (heard) => {
+      const near = (view.localities || []).map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join("");
+      const s = sheet({
+        title: "Add a new area",
+        body: `<form data-area-form>
+            <label for="area-name" class="text-sm font-semibold">Area name</label>
+            <input id="area-name" class="field mt-1" value="${esc(heard)}" maxlength="40" autocomplete="off" required>
+            <label for="area-near" class="text-sm font-semibold block mt-3">Near which area? <span class="font-normal text-slate-600">(optional, helps matching)</span></label>
+            <select id="area-near" class="field mt-1"><option value="">Not sure</option>${near}</select>
+            <p class="text-xs text-slate-600 mt-2">Only you see this area. Cheeti will recognise it in your next voice notes.</p>
+            <button type="submit" class="btn-ink w-full mt-3">Add and use it</button>
+          </form>`,
+      });
+      $("[data-area-form]", s.el).addEventListener("submit", (event) => {
+        event.preventDefault();
+        const name = $("#area-name", s.el).value.trim();
+        const nearby = $("#area-near", s.el).value;
+        if (!name) { toast("Type the area name first"); return; }
+        guarded(async () => {
+          const res = await api("/api/areas", { method: "POST", body: { name, near: nearby ? [nearby] : [] } });
+          if (!alive()) return;
+          if (!res.ok) { toast(res.error); return; }
+          closeSheet();
+          const prev = r.listing;
+          const fixed = await api(`/api/listings/${encodeURIComponent(r.id)}/fix`, { method: "POST", body: { field: "locality", value: res.data.area.name } });
+          if (!alive()) return;
+          if (!accept(fixed, { prev, saved: `Added ${res.data.area.name}` })) toast(fixed.error);
+        });
+      });
+    };
+
     const setStatus = (cmd) => guarded(async () => {
       const res = await api("/api/command", { method: "POST", body: { text: `${r.id} ${cmd}` } });
       if (!alive()) return;
@@ -155,16 +197,21 @@ export default {
       else if (action === "cancel-edit") { view.editing = null; paint(); }
       else if (action === "hear") {
         const label = $("span", el);
-        say(r.readback && r.readback.te, r.readback && r.readback.en, { onState: (on) => { label.textContent = on ? "Stop" : "Hear it"; } });
+        say(r.readback && r.readback.te, r.readback && r.readback.en, {
+          hi: r.language === "hi-en" && r.readback ? r.readback.hi : null,
+          onState: (on) => { label.textContent = on ? "Stop" : "Hear it"; },
+        });
       } else if (action === "say-fix") sayFix(el);
       else if (action === "fix-text-retry") { const form = $("#fix-text-form", root); if (form) form.requestSubmit(); }
       else if (action === "copy") copyText((r.share && r.share.text) || "");
       else if (action === "share-card") shareCard({ ...r.listing, id: r.id });
+      else if (action === "add-area") addArea(el.dataset.name);
       else if (action === "status") setStatus(el.dataset.cmd);
       else if (action === "reveal-owner") {
         revealNumber({ url: `/api/listings/${encodeURIComponent(r.id)}/owner-phone`, el: $("[data-number]", root), button: el });
       }
     });
+    bindDeals(root, { find: (dealId) => (follow && follow.get() || []).find((d) => d.id === dealId), changed: (deal) => follow.set(deal) });
     root.addEventListener("submit", (event) => {
       const form = event.target;
       event.preventDefault();
@@ -185,5 +232,6 @@ export default {
       if (event.key === "Escape" && view.editing) { view.editing = null; paint(); }
     });
     await load();
+    return () => { if (follow) follow.stop(); };
   },
 };

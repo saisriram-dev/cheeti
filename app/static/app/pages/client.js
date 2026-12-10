@@ -3,6 +3,7 @@
 import { api, loadMe } from "../api.js";
 import { clientNeed } from "../components/cards.js";
 import { revealNumber } from "../components/pin.js";
+import { bindDeals, dealsSection, followDeals } from "../components/deals.js";
 import { matchRow } from "../components/result.js";
 import { $, colourFor, confirmSheet, emptyState, errorState, esc, fillBars, icon, initials, skeletonCards, toast } from "../ui.js";
 
@@ -12,6 +13,11 @@ export default {
   async render({ root, params, alive, go }) {
     const id = String(params.id || "");
     let data = null;
+    let follow = null;
+    const drawDeals = (deals) => {
+      const slot = $("[data-deals]", root);
+      if (slot) slot.innerHTML = dealsSection(deals, "No deal yet. Send this client a flat on WhatsApp to start one.");
+    };
     const load = async () => {
       root.innerHTML = `<div class="stack max-w-3xl mx-auto">${skeletonCards(1, "h-28")}${skeletonCards(2, "h-40")}</div>`;
       const res = await api(`/api/clients/${encodeURIComponent(id)}`);
@@ -25,7 +31,7 @@ export default {
       data = res.data;
       const c = data.client;
       const fake = { kind: "requirement", requirement: c };
-      const rows = (data.matches || []).map((m, i) => matchRow(fake, m, i, { clientName: c.name })).join("");
+      const rows = (data.matches || []).map((m, i) => matchRow(fake, m, i, { clientName: c.name, clientId: c.id })).join("");
       root.innerHTML = `
         <div class="stack max-w-3xl mx-auto">
           <section class="card card-pad">
@@ -43,10 +49,14 @@ export default {
             <h2 id="fit-title" class="section-title">Flats that fit <span class="count">${esc(String((data.matches || []).length))}</span></h2>
             ${rows ? `<ul class="matches">${rows}</ul>` : emptyState({ eyebrow: "No match yet", say: "No listing scores 50+ for this client yet.", href: "#/home", label: "Speak a new listing" })}
           </section>
+          <div data-deals>${dealsSection(follow ? follow.get() : null, "")}</div>
           <button type="button" class="btn-link justify-self-start c-brick" data-action="delete">${icon("trash", "w-4 h-4 inline -mt-0.5")} Delete this client</button>
         </div>`;
       fillBars(root);
+      if (follow) drawDeals(follow.get());
+      else follow = followDeals({ url: `/api/deals?client_id=${encodeURIComponent(id)}`, alive, draw: drawDeals });
     };
+    bindDeals(root, { find: (dealId) => (follow && follow.get() || []).find((d) => d.id === dealId), changed: (deal) => follow.set(deal) });
 
     root.addEventListener("click", async (event) => {
       const el = event.target.closest("[data-action]");
@@ -66,5 +76,6 @@ export default {
       }
     });
     await load();
+    return () => { if (follow) follow.stop(); };
   },
 };

@@ -1,0 +1,197 @@
+"""Numbered schema migrations (F08B), run once per process by store.connect().
+
+Table `schema_version` lists the migrations already applied. Each migration runs in
+its own BEGIN IMMEDIATE transaction, so two processes starting together apply it once.
+Migrations are written to also bring an OLDER database (made before F08B, when every
+module created its own tables) up to date: CREATE ... IF NOT EXISTS + missing columns.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import datetime, timezone
+from typing import Callable
+
+VERSION_TABLE = """
+CREATE TABLE IF NOT EXISTS schema_version (
+    version INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    applied_at TEXT NOT NULL
+);
+"""
+
+
+def ensure_column(conn: sqlite3.Connection, table: str, column: str, sql: str) -> bool:
+    """Add `column` to `table` if missing (only used inside migrations). True if added."""
+    names = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+    if column in names:
+        return False
+    conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {sql}")
+    return True
+
+
+def _run(conn: sqlite3.Connection, sql: str) -> None:
+    """Run several statements without executescript (which would COMMIT our transaction)."""
+    for statement in sql.split(";"):
+        if statement.strip():
+            conn.execute(statement)
+
+
+def m001_core(conn: sqlite3.Connection) -> None:
+    """Listings + clients (Round 2), each row owned by a broker; client phones encrypted."""
+    _run(conn, """
+    CREATE TABLE IF NOT EXISTS listings (
+        id TEXT PRIMARY KEY,
+        seq INTEGER NOT NULL,
+        listed_on TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'active',
+        source_key TEXT,
+        data TEXT NOT NULL,
+        meta TEXT NOT NULL DEFAULT '{}'
+    );
+    CREATE TABLE IF NOT EXISTS clients (
+        id TEXT PRIMARY KEY,
+        seq INTEGER NOT NULL,
+        data TEXT NOT NULL
+    )""")
+    for table in ("listings", "clients"):
+        ensure_column(conn, table, "broker_id", "TEXT NOT NULL DEFAULT 'B01'")
+    ensure_column(conn, "clients", "phone_enc", "TEXT")
+    ensure_column(conn, "clients", "phone_hash", "TEXT")
+
+
+def m002_accounts(conn: sqlite3.Connection) -> None:
+    """Brokers (phone + PIN) and their sessions."""
+    _run(conn, """
+    CREATE TABLE IF NOT EXISTS brokers (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        phone_enc TEXT,
+        phone_hash TEXT UNIQUE,
+        pin_hash TEXT NOT NULL,
+        pin_salt TEXT NOT NULL,
+        city TEXT NOT NULL DEFAULT 'Hyderabad',
+        language TEXT NOT NULL DEFAULT 'te-en',
+        is_demo INTEGER NOT NULL DEFAULT 0,
+        demo_pin TEXT,
+        failed_pins INTEGER NOT NULL DEFAULT 0,
+        locked_until REAL NOT NULL DEFAULT 0,
+        created_at REAL NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS sessions (
+        token TEXT PRIMARY KEY,
+        broker_id TEXT NOT NULL,
+        created_at REAL NOT NULL,
+        last_seen REAL NOT NULL
+    )""")
+
+
+def m003_features(conn: sqlite3.Connection) -> None:
+    """Group-inbox counts, privacy log, voice settings, learned areas (F05-F07)."""
+    _run(conn, """
+    CREATE TABLE IF NOT EXISTS inbox_seen (
+        listing_id TEXT PRIMARY KEY,
+        seen_count INTEGER NOT NULL,
+        broker_count INTEGER NOT NULL,
+        updated_on TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS privacy_log (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        broker_id TEXT NOT NULL,
+        action TEXT NOT NULL,
+        target TEXT NOT NULL DEFAULT '',
+        at REAL NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS voice_settings (
+        broker_id TEXT PRIMARY KEY,
+        settings TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS areas (
+        broker_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        near TEXT NOT NULL DEFAULT '[]',
+        added_on TEXT NOT NULL,
+        PRIMARY KEY (broker_id, name)
+    )""")
+
+
+def m004_deals(conn: sqlite3.Connection) -> None:
+    """Deals + commission (F08)."""
+    _run(conn, """
+    CREATE TABLE IF NOT EXISTS deals (
+        id TEXT PRIMARY KEY,
+        broker_id TEXT NOT NULL,
+        listing_id TEXT NOT NULL,
+        client_id TEXT,
+        stage TEXT NOT NULL DEFAULT 'new',
+        commission_expected INTEGER,
+        commission_earned INTEGER,
+        split_pct INTEGER NOT NULL DEFAULT 100,
+        partner_broker_id TEXT,
+        next_action_at TEXT,
+        next_action_note TEXT,
+        history TEXT NOT NULL DEFAULT '[]',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    )""")
+
+
+def m005_indexes(conn: sqlite3.Connection) -> None:
+    """Every per-broker lookup uses an index (intros get theirs with their table in F09)."""
+    _run(conn, """
+    CREATE INDEX IF NOT EXISTS idx_listings_broker ON listings (broker_id, listed_on);
+    CREATE INDEX IF NOT EXISTS idx_listings_source ON listings (broker_id, source_key);
+    CREATE INDEX IF NOT EXISTS idx_clients_broker ON clients (broker_id, seq);
+    CREATE INDEX IF NOT EXISTS idx_deals_broker ON deals (broker_id, stage);
+    CREATE INDEX IF NOT EXISTS idx_sessions_broker ON sessions (broker_id);
+    CREATE INDEX IF NOT EXISTS idx_privacy_log_broker ON privacy_log (broker_id, at)""")
+
+
+def m006_rate_limits(conn: sqlite3.Connection) -> None:
+    """Login / PIN attempts, for the 10-a-minute limit (shared by every worker)."""
+    _run(conn, """
+    CREATE TABLE IF NOT EXISTS rate_hits (
+        key TEXT NOT NULL,
+        at REAL NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_rate_hits ON rate_hits (key, at)""")
+
+
+MIGRATIONS: list[tuple[int, str, Callable[[sqlite3.Connection], None]]] = [
+    (1, "core listings + clients", m001_core),
+    (2, "accounts + sessions", m002_accounts),
+    (3, "inbox, privacy log, voice, areas", m003_features),
+    (4, "deals", m004_deals),
+    (5, "broker_id indexes", m005_indexes),
+    (6, "rate limits", m006_rate_limits),
+]
+LATEST = MIGRATIONS[-1][0]
+
+
+def applied(conn: sqlite3.Connection) -> set[int]:
+    """Versions already in schema_version."""
+    conn.execute(VERSION_TABLE)
+    return {row[0] for row in conn.execute("SELECT version FROM schema_version")}
+
+
+def migrate(conn: sqlite3.Connection) -> list[int]:
+    """Apply the missing migrations in order (each in BEGIN IMMEDIATE). Returns those applied.
+
+    `conn` must be in autocommit mode (isolation_level=None), as store connections are.
+    """
+    done: list[int] = []
+    for version, name, step in MIGRATIONS:
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            if version in applied(conn):  # checked under the write lock: another process may have run it
+                conn.execute("COMMIT")
+                continue
+            step(conn)
+            conn.execute("INSERT INTO schema_version (version, name, applied_at) VALUES (?, ?, ?)",
+                         (version, name, datetime.now(timezone.utc).isoformat(timespec="seconds")))
+            conn.execute("COMMIT")
+            done.append(version)
+        except BaseException:
+            conn.execute("ROLLBACK")
+            raise
+    return done

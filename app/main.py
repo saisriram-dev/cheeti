@@ -43,6 +43,23 @@ async def revalidate_static(request: Request, call_next) -> Response:
     return response
 
 
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Content-Security-Policy": "frame-ancestors 'none'",
+    "X-Frame-Options": "DENY",
+}
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next) -> Response:
+    """No MIME sniffing, no full URLs to other sites, and Cheeti is never shown inside a frame."""
+    response = await call_next(request)
+    for name, value in SECURITY_HEADERS.items():
+        response.headers.setdefault(name, value)
+    return response
+
+
 def include_route_modules(target: FastAPI) -> list[str]:
     """Include the `router` of every app/routes_*.py module. Returns module names."""
     loaded: list[str] = []
@@ -99,8 +116,19 @@ def load_samples() -> list[dict]:
     return json.loads((FIXTURES / "samples.json").read_text(encoding="utf-8"))
 
 
+FINALE_SAMPLES = ("hi1", "hi2")   # F07 Hindi-English; k1/k2 (Kannada) arrive in F12
+
+
+@lru_cache
+def load_finale_samples() -> list[dict]:
+    """Finale samples live so far (no audio): hi1, hi2."""
+    rows = json.loads((FIXTURES / "samples_finale.json").read_text(encoding="utf-8"))
+    return [s for s in rows if s["id"] in FINALE_SAMPLES]
+
+
 def sample_by_id(sample_id: str) -> dict | None:
-    return next((s for s in load_samples() if s["id"] == sample_id), None)
+    return next((s for s in [*load_samples(), *load_finale_samples()] if s["id"] == sample_id),
+                None)
 
 
 def audio_path(sample: dict) -> Path | None:
@@ -111,12 +139,14 @@ def audio_path(sample: dict) -> Path | None:
 
 
 @app.get("/api/samples")
-def samples() -> list[dict]:
-    """Sample buttons; audio_url is null when the recording is missing."""
+def samples(all: int = 0) -> list[dict]:  # noqa: A002 - query name the UI sends
+    """Sample buttons; audio_url is null when the recording is missing.
+    ?all=1 adds the finale samples (Hindi-English hi1, hi2) after the Round 2 ones."""
+    rows = [*load_samples(), *load_finale_samples()] if all else load_samples()
     return [
         {"id": s["id"], "title": s["title"], "language": s["language"], "kind": s["kind"],
          "audio_url": f"/api/samples/{s['id']}/audio" if audio_path(s) else None}
-        for s in load_samples()
+        for s in rows
     ]
 
 

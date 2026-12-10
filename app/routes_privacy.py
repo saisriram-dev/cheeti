@@ -8,7 +8,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
-from app import auth, privacy
+from app import auth, privacy, ratelimit
 
 router = APIRouter()
 
@@ -31,11 +31,23 @@ def _broker_id(request: Request) -> str:
     return auth.current_broker(request)["id"]
 
 
+def _pin_limited(request: Request, broker_id: str) -> JSONResponse | None:
+    """429 if this IP or broker tried a PIN 10 times in the last minute, else None."""
+    if ratelimit.allow(ratelimit.pin_keys(request, broker_id)):
+        return None
+    return JSONResponse({"error": ratelimit.MESSAGE}, status_code=429,
+                        headers={"Retry-After": str(int(ratelimit.WINDOW))})
+
+
 @router.post("/api/listings/{listing_id}/owner-phone")
 def owner_phone(listing_id: str, body: PinIn, request: Request) -> JSONResponse:
-    """{pin} -> {phone}; 401 wrong PIN, 423 locked (same lockout as login)."""
+    """{pin} -> {phone}; 401 wrong PIN, 423 locked (same lockout as login), 429 too many."""
+    broker_id = _broker_id(request)
+    limited = _pin_limited(request, broker_id)
+    if limited:
+        return limited
     try:
-        found = privacy.owner_phone(listing_id.strip().upper(), _broker_id(request), body.pin)
+        found = privacy.owner_phone(listing_id.strip().upper(), broker_id, body.pin)
     except privacy.PrivacyError as exc:
         return error(exc.message, exc.status)
     return JSONResponse(found, headers={"Cache-Control": "no-store"})
@@ -44,8 +56,12 @@ def owner_phone(listing_id: str, body: PinIn, request: Request) -> JSONResponse:
 @router.post("/api/clients/{client_id}/phone")
 def client_phone(client_id: str, body: PinIn, request: Request) -> JSONResponse:
     """{pin} -> {phone} of one of the broker's clients."""
+    broker_id = _broker_id(request)
+    limited = _pin_limited(request, broker_id)
+    if limited:
+        return limited
     try:
-        found = privacy.client_phone(client_id.strip().upper(), _broker_id(request), body.pin)
+        found = privacy.client_phone(client_id.strip().upper(), broker_id, body.pin)
     except privacy.PrivacyError as exc:
         return error(exc.message, exc.status)
     return JSONResponse(found, headers={"Cache-Control": "no-store"})
@@ -71,6 +87,9 @@ def export(request: Request) -> Response:
 def delete_me(body: DeleteIn, request: Request) -> JSONResponse:
     """{confirm: "DELETE", pin} -> delete everything (demo brokers: reset to samples)."""
     broker_id = _broker_id(request)
+    limited = _pin_limited(request, broker_id)
+    if limited:
+        return limited
     try:
         gone = privacy.delete_everything(broker_id, body.confirm, body.pin)
     except privacy.PrivacyError as exc:

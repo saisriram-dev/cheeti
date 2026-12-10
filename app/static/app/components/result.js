@@ -11,6 +11,11 @@ function secLabel(n, text, side = "") {
   return `<h3 class="sec-label"><span class="n" aria-hidden="true">0${n}</span>${esc(text)}${side ? `<span class="side">${side}</span>` : ""}</h3>`;
 }
 
+/** The read-back in the broker's language: Hindi-English for a hi-en note, else Telugu-English. */
+function mainReadback(r) {
+  return r.language === "hi-en" && r.readback.hi ? r.readback.hi : r.readback.te;
+}
+
 function splitQuestion(q) {
   const [en, te] = String(q || "").split(" / ");
   return { en: en || "", te: te || "" };
@@ -64,10 +69,11 @@ function chipHTML(r, f, view) {
     const disagree = Boolean(checkQuestion(r, f.name));
     const ask = editable ? "say it or type it" : "ask the client";
     const todo = disagree ? `Check the ${f.label.toLowerCase()} — two numbers were heard`
+      : f.check ? `Check: ${f.check.replace(/ — check it$/, "")}`
       : (shown ? `${f.label} not said — ${ask}` : `${f.label} missing — ${ask}`);
     body = `
       <p class="chip-todo">${esc(todo)}</p>
-      ${shown ? `<p class="chip-value mt-0.5">${disagree ? "Kept" : "Guessed"}: ${esc(shown)}${old}</p>` : ""}
+      ${shown ? `<p class="chip-value mt-0.5">${disagree || f.check ? "Kept" : "Guessed"}: ${esc(shown)}${old}</p>` : ""}
       <p class="chip-q mt-0.5">${esc(q.en)}${q.te ? ` · <span>${esc(q.te)}</span>` : ""}</p>
       ${editable ? editorHTML(f.name, f.value, view, { cancel: false }) : ""}`;
   } else if (f.status === "red") {
@@ -78,7 +84,8 @@ function chipHTML(r, f, view) {
       <p class="chip-q mt-0.5">${esc(q.en)}${q.te ? ` · ${esc(q.te)}` : ""}</p>
       ${editable ? `<label class="sr-only" for="loc-pick-${esc(f.name)}">Pick the area</label>
         <select id="loc-pick-${esc(f.name)}" data-fix="${esc(f.name)}" class="field mt-2 !h-11 !py-0 !rounded-xl !text-sm !border-brick">
-          <option value="">Pick the area…</option>${options}</select>` : ""}`;
+          <option value="">Pick the area…</option>${options}</select>` : ""}
+      ${editable && f.heard ? `<button type="button" class="btn-outline btn-sm mt-2 w-full" data-action="add-area" data-name="${esc(f.heard)}">${icon("plus", "w-4 h-4")} ${esc(f.add_label)}</button>` : ""}`;
   } else if (f.status === "grey") {
     body = editable
       ? `<button type="button" class="tap w-full text-left text-sm text-slate-500" data-action="edit" data-field="${esc(f.name)}" aria-label="Add ${esc(f.label)}">Not said · <span class="font-semibold text-ink underline underline-offset-2">Add</span></button>`
@@ -163,7 +170,7 @@ export function chitHTML(r, view) {
         ${timingHTML(r.timings_ms)}
       </section>` : "";
   const readback = r.readback ? `
-      <p class="readback">“${esc(r.readback.te)}”</p>
+      <p class="readback">“${esc(mainReadback(r))}”</p>
       ${r.readback.en && r.readback.en !== r.readback.te ? `<p class="readback-en">${esc(r.readback.en)}</p>` : ""}` : "";
   return `
     <article class="story-card" aria-label="${esc(h.title)}">
@@ -216,7 +223,7 @@ function reasonHTML(reason) {
 }
 
 /** One match: a client (for a listing) or a flat (for a requirement). */
-export function matchRow(r, m, i, { clientName = "" } = {}) {
+export function matchRow(r, m, i, { clientName = "", clientId = "" } = {}) {
   const best = i === 0;
   const isListing = r.kind === "listing";
   const name = isListing ? m.name : m.title;
@@ -226,6 +233,10 @@ export function matchRow(r, m, i, { clientName = "" } = {}) {
   const client = isListing ? firstName(m.name) : firstName(clientName || (r.requirement && r.requirement.name) || "");
   const send = isListing ? `Send to ${client || "client"} on WhatsApp`
     : (client ? `Send this flat to ${client} on WhatsApp` : "Send this flat on WhatsApp");
+  // "Send on WhatsApp" also starts a deal (stage sent) for a saved listing + saved client (F08).
+  const dealListing = isListing ? (r.id || (r.listing && r.listing.id) || "") : (m.listing_id || "");
+  const dealClient = isListing ? (m.client_id || "") : clientId;
+  const dealAttrs = dealListing && dealClient ? ` data-deal-listing="${esc(dealListing)}" data-deal-client="${esc(dealClient)}"` : "";
   const open = !isListing && m.listing_id ? `<a href="#/listings/${esc(m.listing_id)}" class="id-tag underline underline-offset-2">${esc(m.listing_id)} · open</a>` : "";
   return `
     <li class="match ${best ? "best" : ""}">
@@ -239,7 +250,7 @@ export function matchRow(r, m, i, { clientName = "" } = {}) {
         ${scoreBar(m.score)}
       </div>
       <ul class="mt-2.5 space-y-1 text-sm text-slate-700">${(m.reasons || []).map(reasonHTML).join("")}</ul>
-      <a href="${esc(m.whatsapp_url)}" target="_blank" rel="noopener" class="${best ? "btn-solid" : "btn-outline"} w-full mt-3" data-toast="Opening WhatsApp">
+      <a href="${esc(m.whatsapp_url)}" target="_blank" rel="noopener" class="${best ? "btn-solid" : "btn-outline"} w-full mt-3" data-toast="Opening WhatsApp"${dealAttrs}>
         ${icon("chat", "w-5 h-5")} ${esc(send)}
       </a>
     </li>`;
@@ -327,7 +338,7 @@ export function askHTML(r, { save = true } = {}) {
       </section>
       <section class="story-sec">
         ${secLabel(2, "Flats that fit", esc(count))}
-        ${r.readback ? `<p class="readback">“${esc(r.readback.te)}”</p>` : ""}
+        ${r.readback ? `<p class="readback">“${esc(mainReadback(r))}”</p>` : ""}
         <div class="actions !mt-3">
           <button type="button" class="btn-outline" data-action="ask-hear" aria-label="Hear the summary of matches">${icon("speaker", "w-4 h-4")} <span>Hear it</span></button>
         </div>

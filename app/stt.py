@@ -17,7 +17,7 @@ STT_URL = "https://api.sarvam.ai/speech-to-text"
 MODEL = "saaras:v4"
 TIMEOUT_S = 30.0
 CACHE_SIZE = 64
-LANGUAGES = {"te-IN": "te-en", "en-IN": "en"}
+LANGUAGES = {"te-IN": "te-en", "hi-IN": "hi-en", "en-IN": "en"}
 log = logging.getLogger("cheeti")
 _cache: OrderedDict[str, dict] = OrderedDict()
 
@@ -77,7 +77,7 @@ async def _call_safe(client: httpx.AsyncClient, chunk: bytes, mode: str) -> dict
 
 
 def language_of(codes: list[str | None], fallback: str = "en") -> tuple[str, str | None]:
-    """Most common detected code -> ('te-en' | 'en', 'te-IN' | 'en-IN' | None)."""
+    """Most common detected code -> ('te-en' | 'hi-en' | 'en', 'te-IN' | 'hi-IN' | ... | None)."""
     known = [code for code in codes if code]
     if not known:
         return fallback, None
@@ -91,7 +91,7 @@ def _join(parts: list[dict]) -> str:
 
 async def transcribe(chunks: list[bytes], audio_hash: str | None = None) -> dict:
     """All chunks, both modes in parallel. Returns transcript_en, transcript_original,
-    language ('te-en' | 'en'), language_code and stt_ms. Raises SarvamError."""
+    language ('te-en' | 'hi-en' | 'en'), language_code and stt_ms. Raises SarvamError."""
     key = audio_hash or hashlib.sha256(b"".join(chunks)).hexdigest()
     if key in _cache:
         _cache.move_to_end(key)

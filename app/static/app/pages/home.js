@@ -1,6 +1,7 @@
-// #/home: greeting, the big mic (speak a listing), Talk mode, Today's brief, quick actions, Deals.
+// #/home: greeting, the big mic (speak a listing), Talk mode, Today's brief, quick actions, money card.
 
 import { api, app, loadSamples, shortName } from "../api.js";
+import { countUp, whenText } from "../components/deals.js";
 import { bigMicHTML, bindBigMic } from "../components/mic.js";
 import { $, esc, icon, sheet, closeSheet, toast } from "../ui.js";
 import { VOICE_ERRORS, say, sendNote } from "../voice.js";
@@ -19,11 +20,38 @@ function briefChips(s) {
     `<span class="tag tag-paper">${esc(s.new_today)} new today</span>`,
     s.stale ? `<span class="tag tag-amber">${esc(s.stale)} stale — still free?</span>` : "",
     s.closed ? `<span class="tag tag-closed">${esc(s.closed)} closed</span>` : "",
+    s.visits_today ? `<span class="tag tag-saffron">${esc(s.visits_today)} visit${s.visits_today === 1 ? "" : "s"} today</span>` : "",
   ].join("");
 }
 
+const plainName = (name) => String(name || "Client").replace(/\s*\((sample|demo)\)/i, "").trim();
+
+/** One row of the money card: who, which flat, and when / since when. */
+function moneyRow(d, right) {
+  return `<li><a href="#/deals" class="money-row"><span class="min-w-0 flex-1 truncate"><b>${esc(plainName(d.client && d.client.name))}</b> ↔ ${esc(d.listing_id)} ${esc((d.listing && d.listing.title) || "")}</span><span class="flex-none text-xs font-semibold text-slate-600">${esc(right)}</span></a></li>`;
+}
+
+function moneyLists(m) {
+  const needs = m.needs_reply || [];
+  const today = m.today || [];
+  const since = (d) => {
+    const hit = [...(d.history || [])].reverse().find((h) => h.to === "sent");
+    const days = hit ? Math.floor((Date.now() - new Date(hit.at).getTime()) / 86400000) : 0;
+    return days >= 2 ? `sent ${days} days ago` : "sent yesterday";
+  };
+  return `
+    <div class="mt-4">
+      <p class="eyebrow">Needs your reply (${needs.length})</p>
+      ${needs.length ? `<ul class="money-list">${needs.map((d) => moneyRow(d, since(d))).join("")}</ul>` : '<p class="text-sm text-slate-600 mt-1">All caught up.</p>'}
+    </div>
+    <div class="mt-3">
+      <p class="eyebrow">Today (${today.length})</p>
+      ${today.length ? `<ul class="money-list">${today.map((d) => moneyRow(d, whenText(d.next_action_at).replace(/^Today\s*/, "") || "today")).join("")}</ul>` : '<p class="text-sm text-slate-600 mt-1">Nothing booked for today.</p>'}
+    </div>`;
+}
+
 function sampleChip(s) {
-  const tag = s.language === "en" ? "EN" : "TE-EN";
+  const tag = { en: "EN", "hi-en": "HI-EN" }[s.language] || "TE-EN";
   return `<button type="button" class="sample-chip" data-sample="${esc(s.id)}" title="${esc(s.title)}"><span class="tag">${tag}</span><span>${esc(s.title)}</span>${s.audio_url ? icon("speaker", "w-3.5 h-3.5 flex-none opacity-70") : ""}</button>`;
 }
 
@@ -64,11 +92,17 @@ export default {
               <a href="#/inbox"><span class="q-ico">${icon("inbox", "w-5 h-5")}</span>Group inbox<span class="q-sub">Clean a WhatsApp group</span></a>
               <a href="#/update"><span class="q-ico">${icon("bolt", "w-5 h-5")}</span>Update by voice<span class="q-sub">“Kondapur 2BHK rented”</span></a>
             </nav>
-            <a href="#/deals" class="card card-pad money-card block" aria-label="Deals: track commission, coming soon">
-              <p class="eyebrow">Deals · this month</p>
-              <p class="money-big mt-2">₹0</p>
-              <p class="page-sub">No deals yet. Track every deal and your commission here, soon.</p>
-            </a>
+            <section class="card card-pad money-card" aria-labelledby="money-title">
+              <div class="flex items-center justify-between gap-2">
+                <h2 id="money-title" class="card-title">Your <em>money</em></h2>
+                <a href="#/deals" class="btn-outline btn-sm">All deals</a>
+              </div>
+              <div class="grid grid-cols-2 gap-3 mt-3">
+                <div><p class="money-big !text-[30px]" data-pipe><span class="sk h-8 w-24"></span></p><p class="text-xs font-semibold text-slate-600 mt-1">₹ in pipeline</p></div>
+                <div><p class="money-big !text-[30px]" data-earned><span class="sk h-8 w-24"></span></p><p class="text-xs font-semibold text-slate-600 mt-1">₹ earned this month</p></div>
+              </div>
+              <div data-money-lists aria-live="polite"></div>
+            </section>
           </div>
         </div>
       </div>`;
@@ -140,12 +174,30 @@ export default {
       box.innerHTML = briefChips(brief.stats || {});
     }
 
+    async function loadMoney() {
+      const res = await api("/api/money");
+      if (!alive()) return;
+      const lists = $("[data-money-lists]", root);
+      if (!res.ok) {
+        $("[data-pipe]", root).textContent = "—";
+        $("[data-earned]", root).textContent = "—";
+        lists.innerHTML = '<button type="button" class="btn-outline btn-sm mt-3" data-action="money-retry">Couldn\'t load your money · Retry</button>';
+        return;
+      }
+      countUp($("[data-pipe]", root), res.data.pipeline_expected);
+      countUp($("[data-earned]", root), res.data.earned_this_month);
+      lists.innerHTML = moneyLists(res.data);
+    }
+
     function playBrief(btn) {
       if (!brief) { toast("The brief is still loading"); return; }
       const text = $("[data-brief-text]", root);
-      text.textContent = brief.text_en || brief.text_te || "";
+      const lang = (app.me && app.me.language) || "te-en";
+      const hi = lang === "hi-en" ? brief.text_hi : null;
+      text.textContent = hi || (lang === "te-en" ? brief.text_te : "") || brief.text_en || "";
       text.hidden = false;
-      say(brief.text_te, brief.text_en, {
+      say(lang === "en" ? null : brief.text_te, brief.text_en, {
+        hi,
         onState: (on) => {
           btn.setAttribute("aria-pressed", String(on));
           btn.setAttribute("aria-label", on ? "Stop the brief" : "Play today's brief");
@@ -165,9 +217,11 @@ export default {
       else if (action === "talk") go("#/talk");
       else if (action === "brief") playBrief(el);
       else if (action === "brief-retry") loadBrief();
+      else if (action === "money-retry") loadMoney();
     });
 
     loadBrief();
+    loadMoney();
     const samples = await loadSamples();
     if (!alive()) return;
     $("[data-samples]", root).innerHTML = samples.length

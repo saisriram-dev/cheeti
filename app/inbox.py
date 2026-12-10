@@ -50,14 +50,7 @@ VOICE_OMITTED = {"audio omitted"}
 REQUIREMENT_RE = re.compile(
     r"\b(need|needs|required|requirement|wanted|looking\s+for|kavali|client)\b", re.IGNORECASE)
 COMPARE_GAP = 0.05
-SEEN_SCHEMA = """
-CREATE TABLE IF NOT EXISTS inbox_seen (
-    listing_id TEXT PRIMARY KEY,
-    seen_count INTEGER NOT NULL,
-    broker_count INTEGER NOT NULL,
-    updated_on TEXT NOT NULL
-);
-"""
+
 
 
 class InboxError(ValueError):
@@ -280,7 +273,8 @@ def dedupe(listings: list[Found]) -> list[Found]:
 def read_item(item: Item, broker_id: str = store.DEFAULT_BROKER) -> tuple[str, Found | dict | None]:
     """('listing', Found) | ('requirement', RESULT) | ('chatter', None)."""
     if is_requirement_text(item.text_en) or is_requirement_text(item.text_original):
-        req, found = pipeline.read_requirement(item.text_en, item.text_original, item.two_readers)
+        req, found = pipeline.read_requirement(item.text_en, item.text_original, item.two_readers,
+                                               broker_id)
         if not is_requirement(req, found):
             return "chatter", None
         result = pipeline.run_requirement(item.text_en, item.text_original, SOURCE,
@@ -291,7 +285,7 @@ def read_item(item: Item, broker_id: str = store.DEFAULT_BROKER) -> tuple[str, F
         return "requirement", result
     start = perf_counter()
     data, found, checks = pipeline.read_listing(item.text_en, item.text_original,
-                                                item.two_readers)
+                                                item.two_readers, broker_id)
     if not is_listing(data, found):
         return "chatter", None
     parse_ms = int(round((perf_counter() - start) * 1000))
@@ -304,7 +298,6 @@ def read_item(item: Item, broker_id: str = store.DEFAULT_BROKER) -> tuple[str, F
 def save_seen(listing_id: str, seen_count: int, broker_count: int) -> None:
     """Remember how often a listing was posted in the group (table inbox_seen)."""
     with store.connect() as conn:
-        conn.executescript(SEEN_SCHEMA)
         conn.execute(
             "INSERT INTO inbox_seen (listing_id, seen_count, broker_count, updated_on) "
             "VALUES (?, ?, ?, ?) ON CONFLICT(listing_id) DO UPDATE SET "
@@ -314,12 +307,13 @@ def save_seen(listing_id: str, seen_count: int, broker_count: int) -> None:
         )
 
 
-def get_seen(listing_id: str) -> dict | None:
-    """{'seen_count', 'broker_count'} for a listing imported from a group, or None."""
-    with store.connect() as conn:
-        conn.executescript(SEEN_SCHEMA)
-        row = conn.execute("SELECT seen_count, broker_count FROM inbox_seen WHERE listing_id = ?",
-                           (listing_id,)).fetchone()
+def get_seen(listing_id: str, broker_id: str = store.DEFAULT_BROKER) -> dict | None:
+    """{'seen_count', 'broker_count'} for one of the broker's imported listings, or None."""
+    with store.connect(write=False) as conn:
+        row = conn.execute(
+            "SELECT s.seen_count, s.broker_count FROM inbox_seen s JOIN listings l "
+            "ON l.id = s.listing_id WHERE s.listing_id = ? AND l.broker_id = ?",
+            (listing_id, broker_id)).fetchone()
     return {"seen_count": row[0], "broker_count": row[1]} if row else None
 
 

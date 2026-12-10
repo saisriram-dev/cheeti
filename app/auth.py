@@ -1,7 +1,7 @@
 """Broker accounts: phone + 4-digit PIN, sessions, lockout and the demo brokers.
 
-Tables `brokers` and `sessions` live in the same SQLite file as listings (created
-here). Phones are stored only encrypted (crypto.encrypt) plus a lookup hash; a PIN
+Tables `brokers` and `sessions` live in the same SQLite file as listings (created by
+app/migrations.py). Phones are stored only encrypted (crypto.encrypt) plus a lookup hash; a PIN
 only as a salted PBKDF2 hash. A request without a valid session acts as demo broker
 B01 ("via_default": true), so "/" and CI keep working without logging in.
 """
@@ -12,6 +12,7 @@ import hashlib
 import hmac
 import json
 import math
+import os
 import re
 import secrets
 import sqlite3
@@ -29,36 +30,12 @@ SESSION_DAYS = 30
 SESSION_SECONDS = SESSION_DAYS * 24 * 3600
 MAX_TRIES = 5
 LOCK_SECONDS = 5 * 60
+SEEN_EVERY = 60  # seconds between last_seen updates
 PIN_ROUNDS = 200_000
 LANGUAGES = ("te-en", "hi-en", "en", "kn-en")
 FIRST_NEW_NUMBER = 100  # new brokers: B101, B102 ...
 PIN_RE = re.compile(r"^\d{4}$")
 MOBILE_RE = re.compile(r"^[6-9]\d{9}$")
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS brokers (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    phone_enc TEXT,
-    phone_hash TEXT UNIQUE,
-    pin_hash TEXT NOT NULL,
-    pin_salt TEXT NOT NULL,
-    city TEXT NOT NULL DEFAULT 'Hyderabad',
-    language TEXT NOT NULL DEFAULT 'te-en',
-    is_demo INTEGER NOT NULL DEFAULT 0,
-    demo_pin TEXT,
-    failed_pins INTEGER NOT NULL DEFAULT 0,
-    locked_until REAL NOT NULL DEFAULT 0,
-    created_at REAL NOT NULL
-);
-CREATE TABLE IF NOT EXISTS sessions (
-    token TEXT PRIMARY KEY,
-    broker_id TEXT NOT NULL,
-    created_at REAL NOT NULL,
-    last_seen REAL NOT NULL
-);
-"""
-
-
 class AuthError(Exception):
     """A friendly message and an HTTP status for the API."""
 
@@ -76,8 +53,11 @@ def now() -> float:
 # ---------------------------------------------------------------- storage
 
 
-def _seed_brokers(conn: sqlite3.Connection) -> None:
-    """Load seed_brokers.json (and each demo broker's seed data) into an empty table."""
+_brokers_ready: set[str] = set()
+
+
+def insert_demo_brokers(conn: sqlite3.Connection) -> None:
+    """Load seed_brokers.json (and each demo broker's seed data) into an EMPTY brokers table."""
     if conn.execute("SELECT COUNT(*) FROM brokers").fetchone()[0]:
         return
     for broker in json.loads((store.DATA_DIR / "seed_brokers.json").read_text(encoding="utf-8")):
@@ -92,13 +72,22 @@ def _seed_brokers(conn: sqlite3.Connection) -> None:
             store.seed_broker(conn, broker["id"])
 
 
-@contextmanager
-def connect() -> Iterator[sqlite3.Connection]:
-    """store.connect() plus the auth tables and seed brokers."""
+def ensure_demo_brokers() -> None:
+    """Once per process and DB: the demo brokers exist (only added when there are no brokers)."""
+    path = store.db_path()
+    if path in _brokers_ready and os.path.exists(path):
+        return
     with store.connect() as conn:
+        insert_demo_brokers(conn)
+    _brokers_ready.add(path)
+
+
+@contextmanager
+def connect(write: bool = True) -> Iterator[sqlite3.Connection]:
+    """store.connect() with rows as sqlite3.Row (and the demo brokers in place)."""
+    ensure_demo_brokers()
+    with store.connect(write) as conn:
         conn.row_factory = sqlite3.Row
-        conn.executescript(SCHEMA)
-        _seed_brokers(conn)
         yield conn
 
 
@@ -124,14 +113,14 @@ def public(row: sqlite3.Row, via_default: bool = False) -> dict:
 
 def get_broker(broker_id: str) -> dict | None:
     """Public view of one broker, or None."""
-    with connect() as conn:
+    with connect(write=False) as conn:
         row = _row(conn, broker_id)
     return public(row) if row else None
 
 
 def demo_brokers() -> list[dict]:
     """The one-tap demo brokers: id, name, city, demo_pin."""
-    with connect() as conn:
+    with connect(write=False) as conn:
         rows = conn.execute("SELECT id, name, city, demo_pin FROM brokers "
                             "WHERE is_demo = 1 ORDER BY id").fetchall()
     return [dict(row) for row in rows]
@@ -222,19 +211,27 @@ def _new_session(conn: sqlite3.Connection, broker_id: str) -> str:
 
 
 def session_broker(token: str | None) -> dict | None:
-    """The broker of a live session (and refresh last_seen), or None."""
+    """The broker of a live session, or None (an expired session is deleted).
+
+    Reads only; last_seen is written at most once a minute, so requests don't queue on writes.
+    """
     if not token:
         return None
-    with connect() as conn:
-        row = conn.execute("SELECT broker_id, created_at FROM sessions WHERE token = ?",
+    with connect(write=False) as conn:
+        row = conn.execute("SELECT broker_id, created_at, last_seen FROM sessions WHERE token = ?",
                            (token,)).fetchone()
-        if not row:
-            return None
-        if now() - row["created_at"] > SESSION_SECONDS:
-            conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
-            return None
-        conn.execute("UPDATE sessions SET last_seen = ? WHERE token = ?", (now(), token))
-        broker = _row(conn, row["broker_id"])
+        broker = _row(conn, row["broker_id"]) if row else None
+    if not row:
+        return None
+    expired = now() - row["created_at"] > SESSION_SECONDS
+    if expired or now() - row["last_seen"] > SEEN_EVERY:
+        with connect() as conn:
+            if expired:
+                conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
+            else:
+                conn.execute("UPDATE sessions SET last_seen = ? WHERE token = ?", (now(), token))
+    if expired:
+        return None
     return public(broker) if broker else None
 
 
@@ -243,7 +240,7 @@ def current_broker(request: Request) -> dict:
     broker = session_broker(request.cookies.get(COOKIE))
     if broker:
         return broker
-    with connect() as conn:
+    with connect(write=False) as conn:
         return public(_row(conn, store.DEFAULT_BROKER), via_default=True)
 
 
@@ -252,6 +249,12 @@ def end_session(token: str | None) -> None:
     if token:
         with connect() as conn:
             conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
+
+
+def end_all_sessions(broker_id: str) -> int:
+    """Log out all devices: delete every session of the broker. Returns how many."""
+    with connect() as conn:
+        return conn.execute("DELETE FROM sessions WHERE broker_id = ?", (broker_id,)).rowcount
 
 
 # ---------------------------------------------------------------- actions

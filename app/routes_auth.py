@@ -6,7 +6,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from app import auth, privacy, store
+from app import auth, privacy, ratelimit, store
 
 router = APIRouter()
 
@@ -43,6 +43,12 @@ def error(message: str, status: int = 400) -> JSONResponse:
     return JSONResponse({"error": message}, status_code=status)
 
 
+def too_many() -> JSONResponse:
+    """429 with Retry-After (login / PIN rate limit)."""
+    return JSONResponse({"error": ratelimit.MESSAGE}, status_code=429,
+                        headers={"Retry-After": str(int(ratelimit.WINDOW))})
+
+
 def _is_https(request: Request) -> bool:
     forwarded = request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
     return request.url.scheme == "https" or forwarded == "https"
@@ -75,7 +81,9 @@ def signup(body: SignupIn, request: Request) -> JSONResponse:
 
 @router.post("/api/auth/login")
 def login(body: LoginIn, request: Request) -> JSONResponse:
-    """{phone, pin} -> session cookie, or 401 wrong PIN / 423 locked."""
+    """{phone, pin} -> session cookie, or 401 wrong PIN / 423 locked / 429 too many tries."""
+    if not ratelimit.allow(ratelimit.login_keys(request, body.phone)):
+        return too_many()
     try:
         broker, token = auth.login(body.phone, body.pin)
     except auth.AuthError as exc:
@@ -107,10 +115,25 @@ def logout(request: Request) -> JSONResponse:
     return response
 
 
+@router.post("/api/auth/logout-all")
+def logout_all(request: Request) -> JSONResponse:
+    """Log out all devices: delete every session of this broker (this one too)."""
+    broker = auth.current_broker(request)
+    if broker["via_default"]:
+        return error("Please log in first", 401)
+    ended = auth.end_all_sessions(broker["id"])
+    privacy.log_event(broker["id"], "logout")
+    response = JSONResponse({"ok": True, "sessions_ended": ended})
+    response.delete_cookie(auth.COOKIE, path="/")
+    return response
+
+
 @router.post("/api/auth/verify-pin")
 def verify_pin(body: PinIn, request: Request) -> JSONResponse:
-    """{pin} -> {ok: true}, or 401 / 423 (same lockout as login)."""
+    """{pin} -> {ok: true}, or 401 / 423 (same lockout as login) / 429 too many tries."""
     broker = auth.current_broker(request)
+    if not ratelimit.allow(ratelimit.pin_keys(request, broker["id"])):
+        return too_many()
     try:
         auth.verify_pin(broker["id"], body.pin)
     except auth.AuthError as exc:

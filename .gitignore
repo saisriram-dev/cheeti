@@ -16,3 +16,6 @@ cheeti_starter_kit/
 VIDEO_SCRIPT.md
 *.secret
 *.db-journal
+*.db-wal
+*.db-shm
+backups/

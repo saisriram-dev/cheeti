@@ -431,10 +431,11 @@ function chipHTML(result, f, i, opts) {
     const disagree = Boolean(checkQuestion(result, f.name));
     const ask = editable ? "say it or type it" : "ask the client";
     const todo = disagree ? `Check the ${f.label.toLowerCase()} — two numbers were heard`
+      : f.check ? `Check: ${f.check.replace(/ — check it$/, "")}`
       : (shown ? `${f.label} not said — ${ask}` : `${f.label} missing — ${ask}`);
     body = `
       <p class="chip-todo">${esc(todo)}</p>
-      ${shown ? `<p class="chip-value mt-0.5">${disagree ? "Kept" : "Guessed"}: ${esc(shown)}${old}</p>` : ""}
+      ${shown ? `<p class="chip-value mt-0.5">${disagree || f.check ? "Kept" : "Guessed"}: ${esc(shown)}${old}</p>` : ""}
       <p class="chip-q mt-0.5">${esc(q.en)}${q.te ? ` · <span>${esc(q.te)}</span>` : ""}</p>
       ${editable ? editorHTML(f.name, f.value, { cancel: false }) : ""}`;
   } else if (f.status === "red") {
@@ -445,7 +446,8 @@ function chipHTML(result, f, i, opts) {
       <p class="chip-q mt-0.5">${esc(q.en)}${q.te ? ` · ${esc(q.te)}` : ""}</p>
       ${editable ? `<label class="sr-only" for="loc-pick-${i}">Pick the area</label>
         <select id="loc-pick-${i}" data-fix="${esc(f.name)}" class="field mt-2 !h-11 !py-0 !rounded-xl !text-sm !border-brick">
-          <option value="">Pick the area…</option>${options}</select>` : ""}`;
+          <option value="">Pick the area…</option>${options}</select>` : ""}
+      ${editable && f.heard ? `<button type="button" class="btn-outline btn-sm mt-2" data-action="add-area" data-name="${esc(f.heard)}">${icon("plus", "w-4 h-4")} ${esc(f.add_label)}</button>` : ""}`;
   } else if (f.status === "grey") {
     body = editable
       ? `<button type="button" class="tap w-full text-left text-sm text-slate-500" data-action="edit" data-field="${esc(f.name)}" aria-label="Add ${esc(f.label)}">Not said · <span class="font-semibold text-ink underline underline-offset-2">Add</span></button>`
@@ -533,7 +535,7 @@ function chitHTML(r, opts) {
   const chips = fields.map((f, i) => chipHTML(r, f, i, opts)).join("");
   const todo = fields.filter((f) => f.status === "yellow" || f.status === "red").length;
   const readback = r.readback ? `
-    <p class="readback">“${esc(r.readback.te)}”</p>
+    <p class="readback">“${esc(mainReadback(r))}”</p>
     ${r.readback.en && r.readback.en !== r.readback.te ? `<p class="readback-en">${esc(r.readback.en)}</p>` : ""}` : "";
   const todoLine = isListing ? `
     <p class="todo-line ${todo ? "" : "ok"}"><span class="dot" aria-hidden="true"></span>${todo
@@ -783,7 +785,7 @@ function askHTML(r) {
       </section>
       <section class="story-sec">
         ${secLabel(2, "Flats that fit", esc(count))}
-        <p class="readback">“${esc(r.readback ? r.readback.te : "")}”</p>
+        <p class="readback">“${esc(r.readback ? mainReadback(r) : "")}”</p>
         <div class="actions !mt-3">
           <button type="button" class="btn-outline" data-action="ask-hear" aria-label="Hear the summary of matches">${icon("speaker", "w-4 h-4")} <span>Hear it</span></button>
         </div>
@@ -1185,6 +1187,21 @@ function amend(text, retryAction = "say-fix") {
   });
 }
 
+/** The read-back in the broker's language: Hindi-English for a hi-en note, else Telugu-English. */
+function mainReadback(r) {
+  return r.language === "hi-en" && r.readback.hi ? r.readback.hi : r.readback.te;
+}
+
+/** Red area chip: "New area? Add 'Shanti Nagar'" -> save it for this broker, then use it. */
+async function addArea(name) {
+  const r = state.result;
+  if (!r || r.kind !== "listing" || !name) return;
+  const res = await api("/api/areas", { method: "POST", body: { name, near: [] } });
+  if (!res.ok) { toast(res.error); return; }
+  toast(`Added ${res.data.area.name} — Cheeti knows it from now on`);
+  await fix("locality", res.data.area.name);
+}
+
 function fix(field, value) {
   const r = state.result;
   if (!r || r.kind !== "listing") return;
@@ -1289,7 +1306,8 @@ async function hear(r = state.result, action = "hear") {
   const button = $(`[data-action="${action}"] span`);
   if (button) button.textContent = "Loading…";
   try {
-    const tries = [[r.readback.te, "te"], [r.readback.en, "en"]].filter(([text]) => text && text.trim());
+    const first = r.language === "hi-en" && r.readback.hi ? [r.readback.hi, "hi"] : [r.readback.te, "te"];
+    const tries = [first, [r.readback.en, "en"]].filter(([text]) => text && text.trim());
     for (const [text, language] of tries) {
       const url = await ttsUrl(text, language);
       if (!url || !shown(r)) continue;
@@ -2784,7 +2802,7 @@ function initCoach() {
 // ------------------------------------------------------------------ boot
 
 function sampleChip(s) {
-  const tag = s.language === "en" ? "EN" : "TE-EN";
+  const tag = { en: "EN", "hi-en": "HI-EN" }[s.language] || "TE-EN";
   const play = s.audio_url ? icon("speaker", "w-3.5 h-3.5 flex-none opacity-70") : "";
   const label = s.title;
   const title = s.audio_url ? `${s.title} · plays the recording` : s.title;
@@ -2824,7 +2842,7 @@ async function loadHealth() {
 }
 
 async function loadSamples() {
-  const res = await api("/api/samples");
+  const res = await api("/api/samples?all=1");
   state.samples = res.ok ? res.data : [];
   renderSamples();
 }
@@ -2852,6 +2870,7 @@ function onClick(event) {
   else if (action === "update-example") { $("#update-input").value = "Kondapur 2BHK rented out"; $("#update-input").focus(); }
   else if (action === "say-fix") listen("fix");
   else if (action === "hear") hear(state.result, "hear");
+  else if (action === "add-area") addArea(el.dataset.name);
   else if (action === "ask-hear") hear(state.ask, "ask-hear");
   else if (action === "copy") copyText((state.result && state.result.share && state.result.share.text) || "");
   else if (action === "ask-copy") copyText((state.ask && state.ask.share && state.ask.share.text) || "");

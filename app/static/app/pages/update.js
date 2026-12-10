@@ -1,6 +1,8 @@
-// #/update: Update by voice: "Kondapur 2BHK rented out", "L06 available again", "L02 rent 29 thousand".
+// #/update: Update by voice: "Kondapur 2BHK rented out", "L06 available again", "L02 rent 29 thousand",
+// and deals (F08): "Priya visit tomorrow 11 am", "Priya deal closed", "Rahul not interested".
 
 import { api } from "../api.js";
+import { bindDeals, dealList } from "../components/deals.js";
 import { bindMiniMic, miniMicHTML } from "../components/mic.js";
 import { $, display, errorState, esc, freshnessChips, icon, inr, money, toast } from "../ui.js";
 import { say } from "../voice.js";
@@ -9,10 +11,15 @@ const HEAD = {
   closed: (L) => `✓ Marked ${L && L.deal === "sale" ? "sold" : "rented"}`,
   reopened: () => "✓ Available again",
   amended: (L, out) => ((out.changes || []).length ? "✓ Updated" : "Nothing changed"),
-  ask: () => "Which listing?",
+  ask: (L, out) => (out.kind === "deal" ? "Which one?" : "Which listing?"),
+  deal_visit: () => "✓ Visit booked",
+  deal_closed: () => "✓ Deal closed",
+  deal_lost: () => "Marked lost",
   not_found: () => "Couldn't find it",
 };
-const EXAMPLES = ["Kondapur 2BHK rented out", "L06 available again", "L02 rent 29 thousand"];
+const EXAMPLES = ["Kondapur 2BHK rented out", "L06 available again", "L02 rent 29 thousand",
+  "Priya visit tomorrow 11 am", "Priya ki deal ho gayi", "Rahul vaddu annadu"];
+const SAY_KEY = { "te-en": "te", "hi-en": "hi", en: "en" };
 
 function title(L) {
   if (!L) return "";
@@ -27,10 +34,17 @@ function changeRow(c) {
   return `<li class="text-sm"><span class="text-slate-600">${esc(c.label)}:</span> <s class="text-slate-500">${esc(show(c.old))}</s> → <b>${esc(show(c.new))}</b></li>`;
 }
 
+/** What Cheeti says: in the language the broker spoke first, English below it. */
+function spokenHTML(out) {
+  const spoken = out.say || {};
+  const own = out.language && out.language !== "en" ? spoken[SAY_KEY[out.language]] : spoken.te;
+  return `<p class="mt-3 text-sm text-slate-700">${esc(spoken.en || "")}</p>
+      ${own && own !== spoken.en ? `<p class="mt-1 text-sm italic text-slate-600">“${esc(own)}”</p>` : ""}`;
+}
+
 function resultHTML(out) {
   const L = out.listing;
   const head = (HEAD[out.action] || HEAD.not_found)(L, out);
-  const spoken = out.say || {};
   const changes = out.changes || [];
   const options = out.options || [];
   return `
@@ -39,8 +53,8 @@ function resultHTML(out) {
       <h2 class="font-display text-[1.8rem] font-extrabold leading-none tracking-tight mt-1">${esc(head)}</h2>
       ${L ? `<p class="mt-2 text-sm flex flex-wrap items-center gap-1.5"><a href="#/listings/${esc(L.id)}" class="font-semibold underline underline-offset-2">${esc(L.id)}</a> ${esc(title(L))} ${freshnessChips(L)}</p>` : ""}
       ${changes.length ? `<ul class="mt-3 space-y-1">${changes.map(changeRow).join("")}</ul>` : ""}
-      <p class="mt-3 text-sm text-slate-700">${esc(spoken.en || "")}</p>
-      ${spoken.te ? `<p class="mt-1 text-sm italic text-slate-600">“${esc(spoken.te)}”</p>` : ""}
+      ${out.deal ? `<div class="mt-3">${dealList([out.deal])}</div>` : ""}
+      ${spokenHTML(out)}
       ${options.length ? `<div class="mt-3 flex flex-wrap gap-2">${options.map((o) => `<button type="button" class="btn-outline" data-action="pick" data-id="${esc(o.id)}"><b>${esc(o.id)}</b> <span class="font-normal">${esc(o.title)}</span></button>`).join("")}</div>` : ""}
       <div class="mt-4 flex flex-wrap gap-2">
         <button type="button" class="btn-outline" data-action="hear" aria-label="Hear what changed">${icon("speaker", "w-4 h-4")} <span>Hear it</span></button>
@@ -98,6 +112,11 @@ export default {
       if (changed) toast(HEAD[result.action](result.listing, result).replace("✓ ", ""));
     };
 
+    bindDeals(out, {
+      find: (id) => (result && result.deal && result.deal.id === id ? result.deal : null),
+      changed: (deal) => { result = { ...result, deal }; out.innerHTML = resultHTML(result); },
+    });
+
     const mic = $('[data-action="mini-mic"]', root);
     mic.addEventListener("click", bindMiniMic(mic, input, {
       onText: (text, original) => run(text, original),
@@ -120,7 +139,8 @@ export default {
       else if (action === "hear" && result) {
         const label = $("span", el);
         const s = result.say || {};
-        say(s.te, s.en, { onState: (on) => { label.textContent = on ? "Stop" : "Hear it"; } });
+        const lang = result.language || "te-en";
+        say(lang === "en" ? null : s.te, s.en, { hi: lang === "hi-en" ? s.hi : null, onState: (on) => { label.textContent = on ? "Stop" : "Hear it"; } });
       }
     });
   },

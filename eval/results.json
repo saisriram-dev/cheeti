@@ -1,0 +1,574 @@
+{
+  "run_on": "2026-12-10",
+  "today_for_dates": "2026-11-29",
+  "csv": "test_set.csv",
+  "rows": 60,
+  "dev_real_rows": 0,
+  "normalisation": [
+    "areas compared through their aliases (KPHB = Kukatpally, hitechcity = Hitech City)",
+    "plural tenant words (bachelors = bachelor, families = family)",
+    "furnishing words (fully = full, semi-furnished = semi, nil/nill = unfurnished)",
+    "deposit given as months ('3months') = months x the row's rent",
+    "case and spaces"
+  ],
+  "summary": {
+    "all": {
+      "rows": 60,
+      "fields": 352,
+      "field_ok_raw": 339,
+      "field_ok": 347,
+      "exact_rows": 55,
+      "wrong_but_green": 2,
+      "wrong_but_amber": 0
+    },
+    "dev": {
+      "rows": 50,
+      "fields": 287,
+      "field_ok_raw": 287,
+      "field_ok": 287,
+      "exact_rows": 50,
+      "wrong_but_green": 0,
+      "wrong_but_amber": 0
+    },
+    "heldout": {
+      "rows": 10,
+      "fields": 65,
+      "field_ok_raw": 52,
+      "field_ok": 60,
+      "exact_rows": 5,
+      "wrong_but_green": 2,
+      "wrong_but_amber": 0
+    },
+    "en": {
+      "rows": 24,
+      "fields": 146,
+      "field_ok_raw": 138,
+      "field_ok": 143,
+      "exact_rows": 21,
+      "wrong_but_green": 1,
+      "wrong_but_amber": 0
+    },
+    "hi-en": {
+      "rows": 10,
+      "fields": 56,
+      "field_ok_raw": 56,
+      "field_ok": 56,
+      "exact_rows": 10,
+      "wrong_but_green": 0,
+      "wrong_but_amber": 0
+    },
+    "te-en": {
+      "rows": 26,
+      "fields": 150,
+      "field_ok_raw": 145,
+      "field_ok": 148,
+      "exact_rows": 24,
+      "wrong_but_green": 1,
+      "wrong_but_amber": 0
+    }
+  },
+  "per_field": {
+    "area_sqft": {
+      "all": {
+        "ok": 13,
+        "fields": 13
+      },
+      "dev": {
+        "ok": 12,
+        "fields": 12
+      },
+      "heldout": {
+        "ok": 1,
+        "fields": 1
+      },
+      "en": {
+        "ok": 7,
+        "fields": 7
+      },
+      "hi-en": {
+        "ok": 2,
+        "fields": 2
+      },
+      "te-en": {
+        "ok": 4,
+        "fields": 4
+      }
+    },
+    "available_from": {
+      "all": {
+        "ok": 9,
+        "fields": 9
+      },
+      "dev": {
+        "ok": 9,
+        "fields": 9
+      },
+      "en": {
+        "ok": 3,
+        "fields": 3
+      },
+      "hi-en": {
+        "ok": 2,
+        "fields": 2
+      },
+      "te-en": {
+        "ok": 4,
+        "fields": 4
+      }
+    },
+    "bhk": {
+      "all": {
+        "ok": 60,
+        "fields": 60
+      },
+      "dev": {
+        "ok": 50,
+        "fields": 50
+      },
+      "heldout": {
+        "ok": 10,
+        "fields": 10
+      },
+      "en": {
+        "ok": 24,
+        "fields": 24
+      },
+      "hi-en": {
+        "ok": 10,
+        "fields": 10
+      },
+      "te-en": {
+        "ok": 26,
+        "fields": 26
+      }
+    },
+    "budget": {
+      "all": {
+        "ok": 7,
+        "fields": 7
+      },
+      "dev": {
+        "ok": 7,
+        "fields": 7
+      },
+      "en": {
+        "ok": 3,
+        "fields": 3
+      },
+      "hi-en": {
+        "ok": 2,
+        "fields": 2
+      },
+      "te-en": {
+        "ok": 2,
+        "fields": 2
+      }
+    },
+    "deal": {
+      "all": {
+        "ok": 12,
+        "fields": 12
+      },
+      "dev": {
+        "ok": 12,
+        "fields": 12
+      },
+      "en": {
+        "ok": 5,
+        "fields": 5
+      },
+      "hi-en": {
+        "ok": 2,
+        "fields": 2
+      },
+      "te-en": {
+        "ok": 5,
+        "fields": 5
+      }
+    },
+    "deposit": {
+      "all": {
+        "ok": 16,
+        "fields": 16
+      },
+      "dev": {
+        "ok": 15,
+        "fields": 15
+      },
+      "heldout": {
+        "ok": 1,
+        "fields": 1
+      },
+      "en": {
+        "ok": 6,
+        "fields": 6
+      },
+      "hi-en": {
+        "ok": 2,
+        "fields": 2
+      },
+      "te-en": {
+        "ok": 8,
+        "fields": 8
+      }
+    },
+    "facing": {
+      "all": {
+        "ok": 8,
+        "fields": 8
+      },
+      "dev": {
+        "ok": 6,
+        "fields": 6
+      },
+      "heldout": {
+        "ok": 2,
+        "fields": 2
+      },
+      "en": {
+        "ok": 4,
+        "fields": 4
+      },
+      "hi-en": {
+        "ok": 1,
+        "fields": 1
+      },
+      "te-en": {
+        "ok": 3,
+        "fields": 3
+      }
+    },
+    "floor": {
+      "all": {
+        "ok": 21,
+        "fields": 21
+      },
+      "dev": {
+        "ok": 13,
+        "fields": 13
+      },
+      "heldout": {
+        "ok": 8,
+        "fields": 8
+      },
+      "en": {
+        "ok": 10,
+        "fields": 10
+      },
+      "hi-en": {
+        "ok": 2,
+        "fields": 2
+      },
+      "te-en": {
+        "ok": 9,
+        "fields": 9
+      }
+    },
+    "furnishing": {
+      "all": {
+        "ok": 16,
+        "fields": 16
+      },
+      "dev": {
+        "ok": 11,
+        "fields": 11
+      },
+      "heldout": {
+        "ok": 5,
+        "fields": 5
+      },
+      "en": {
+        "ok": 7,
+        "fields": 7
+      },
+      "hi-en": {
+        "ok": 2,
+        "fields": 2
+      },
+      "te-en": {
+        "ok": 7,
+        "fields": 7
+      }
+    },
+    "localities": {
+      "all": {
+        "ok": 7,
+        "fields": 7
+      },
+      "dev": {
+        "ok": 7,
+        "fields": 7
+      },
+      "en": {
+        "ok": 3,
+        "fields": 3
+      },
+      "hi-en": {
+        "ok": 2,
+        "fields": 2
+      },
+      "te-en": {
+        "ok": 2,
+        "fields": 2
+      }
+    },
+    "locality": {
+      "all": {
+        "ok": 52,
+        "fields": 53
+      },
+      "dev": {
+        "ok": 43,
+        "fields": 43
+      },
+      "heldout": {
+        "ok": 9,
+        "fields": 10
+      },
+      "en": {
+        "ok": 21,
+        "fields": 21
+      },
+      "hi-en": {
+        "ok": 8,
+        "fields": 8
+      },
+      "te-en": {
+        "ok": 23,
+        "fields": 24
+      }
+    },
+    "maintenance": {
+      "all": {
+        "ok": 8,
+        "fields": 9
+      },
+      "dev": {
+        "ok": 4,
+        "fields": 4
+      },
+      "heldout": {
+        "ok": 4,
+        "fields": 5
+      },
+      "en": {
+        "ok": 3,
+        "fields": 4
+      },
+      "hi-en": {
+        "ok": 1,
+        "fields": 1
+      },
+      "te-en": {
+        "ok": 4,
+        "fields": 4
+      }
+    },
+    "move_in": {
+      "all": {
+        "ok": 4,
+        "fields": 4
+      },
+      "dev": {
+        "ok": 4,
+        "fields": 4
+      },
+      "en": {
+        "ok": 2,
+        "fields": 2
+      },
+      "hi-en": {
+        "ok": 1,
+        "fields": 1
+      },
+      "te-en": {
+        "ok": 1,
+        "fields": 1
+      }
+    },
+    "name": {
+      "all": {
+        "ok": 7,
+        "fields": 7
+      },
+      "dev": {
+        "ok": 7,
+        "fields": 7
+      },
+      "en": {
+        "ok": 3,
+        "fields": 3
+      },
+      "hi-en": {
+        "ok": 2,
+        "fields": 2
+      },
+      "te-en": {
+        "ok": 2,
+        "fields": 2
+      }
+    },
+    "owner_name": {
+      "all": {
+        "ok": 2,
+        "fields": 2
+      },
+      "dev": {
+        "ok": 2,
+        "fields": 2
+      },
+      "en": {
+        "ok": 1,
+        "fields": 1
+      },
+      "te-en": {
+        "ok": 1,
+        "fields": 1
+      }
+    },
+    "parking": {
+      "all": {
+        "ok": 21,
+        "fields": 21
+      },
+      "dev": {
+        "ok": 15,
+        "fields": 15
+      },
+      "heldout": {
+        "ok": 6,
+        "fields": 6
+      },
+      "en": {
+        "ok": 8,
+        "fields": 8
+      },
+      "hi-en": {
+        "ok": 3,
+        "fields": 3
+      },
+      "te-en": {
+        "ok": 10,
+        "fields": 10
+      }
+    },
+    "phone_masked": {
+      "all": {
+        "ok": 2,
+        "fields": 2
+      },
+      "dev": {
+        "ok": 2,
+        "fields": 2
+      },
+      "en": {
+        "ok": 1,
+        "fields": 1
+      },
+      "te-en": {
+        "ok": 1,
+        "fields": 1
+      }
+    },
+    "price": {
+      "all": {
+        "ok": 11,
+        "fields": 11
+      },
+      "dev": {
+        "ok": 10,
+        "fields": 10
+      },
+      "heldout": {
+        "ok": 1,
+        "fields": 1
+      },
+      "en": {
+        "ok": 5,
+        "fields": 5
+      },
+      "hi-en": {
+        "ok": 2,
+        "fields": 2
+      },
+      "te-en": {
+        "ok": 4,
+        "fields": 4
+      }
+    },
+    "property_type": {
+      "all": {
+        "ok": 7,
+        "fields": 7
+      },
+      "dev": {
+        "ok": 7,
+        "fields": 7
+      },
+      "en": {
+        "ok": 3,
+        "fields": 3
+      },
+      "hi-en": {
+        "ok": 2,
+        "fields": 2
+      },
+      "te-en": {
+        "ok": 2,
+        "fields": 2
+      }
+    },
+    "rent": {
+      "all": {
+        "ok": 40,
+        "fields": 43
+      },
+      "dev": {
+        "ok": 34,
+        "fields": 34
+      },
+      "heldout": {
+        "ok": 6,
+        "fields": 9
+      },
+      "en": {
+        "ok": 14,
+        "fields": 16
+      },
+      "hi-en": {
+        "ok": 6,
+        "fields": 6
+      },
+      "te-en": {
+        "ok": 20,
+        "fields": 21
+      }
+    },
+    "tenant": {
+      "all": {
+        "ok": 24,
+        "fields": 24
+      },
+      "dev": {
+        "ok": 17,
+        "fields": 17
+      },
+      "heldout": {
+        "ok": 7,
+        "fields": 7
+      },
+      "en": {
+        "ok": 10,
+        "fields": 10
+      },
+      "hi-en": {
+        "ok": 4,
+        "fields": 4
+      },
+      "te-en": {
+        "ok": 10,
+        "fields": 10
+      }
+    }
+  }
+}

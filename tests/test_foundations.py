@@ -68,7 +68,7 @@ def test_health_has_new_keys_in_demo_mode() -> None:
     data = TestClient(app).get("/api/health").json()
     assert data["demo_mode"] is True
     assert data["whatsapp"] == "off" and data["accounts"] is True
-    assert data["languages"] == ["te-en", "en"] and data["version"] == "finale"
+    assert data["languages"] == ["te-en", "hi-en", "en"] and data["version"] == "finale"  # F07
 
 
 def test_whatsapp_needs_all_three(monkeypatch: pytest.MonkeyPatch) -> None:

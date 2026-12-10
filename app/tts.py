@@ -136,14 +136,9 @@ def with_overrides(voice: Voice, speaker=None, pace=None, temperature=None,
     return replace(voice, **changes)
 
 
-VOICE_TABLE = """CREATE TABLE IF NOT EXISTS voice_settings (
-    broker_id TEXT PRIMARY KEY, settings TEXT NOT NULL)"""
-
-
 def saved_settings(broker_id: str) -> dict | None:
     """The broker's saved voice-lab choice {speaker, pace, temperature, preprocess}, or None."""
-    with store.connect() as conn:
-        conn.execute(VOICE_TABLE)
+    with store.connect(write=False) as conn:
         row = conn.execute("SELECT settings FROM voice_settings WHERE broker_id = ?",
                            (broker_id,)).fetchone()
     try:
@@ -171,7 +166,6 @@ def save_settings(broker_id: str, speaker=None, pace=None, temperature=None,
     settings = {"speaker": voice.speaker, "pace": voice.pace,
                 "temperature": voice.temperature, "preprocess": voice.preprocess}
     with store.connect() as conn:
-        conn.execute(VOICE_TABLE)
         conn.execute("INSERT OR REPLACE INTO voice_settings (broker_id, settings) VALUES (?, ?)",
                      (broker_id, json.dumps(settings)))
     return voice

@@ -354,3 +354,44 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 .talk-note { text-align: center; font-size: 12px; margin-top: 2px; padding-inline: 16px; color: color-mix(in srgb, var(--bone) 66%, transparent); }
 .talk-type .btn-solid { min-width: 52px; padding-inline: 14px; }
 .talk-bar-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+/* ---------------------------------------------------------------- deals + money (F08) */
+.deal-sums { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.deal-sum { border-radius: 20px; background: var(--paper); border: 1px solid var(--line); padding: 14px; box-shadow: var(--shadow); }
+.deal-sum:first-child { background: color-mix(in srgb, var(--saffron) 14%, var(--paper)); }
+.deal-sum .money-big { font-size: 30px; }
+.deal-list { display: grid; gap: 12px; list-style: none; margin: 0; padding: 0; }
+.deal-card { border-radius: 20px; background: var(--paper); border: 1px solid var(--line); padding: 16px; box-shadow: var(--shadow); min-width: 0; }
+.deal-who { font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
+.deal-amt-btn { flex: none; min-height: 44px; min-width: 44px; text-align: right; border-radius: 12px; padding: 2px 4px; }
+.deal-amt-btn:hover .deal-amt-note { text-decoration: underline; }
+.deal-amt { font-family: var(--f-display); font-weight: 800; font-size: 22px; letter-spacing: -.02em; line-height: 1; font-variant-numeric: tabular-nums; }
+.deal-amt-none { color: var(--ink-3); }
+.deal-amt-note { display: block; margin-top: 4px; font-family: var(--f-sans); font-size: 11px; font-weight: 600; letter-spacing: 0; color: var(--ink-3); }
+.deal-next { display: flex; align-items: flex-start; gap: 6px; margin-top: 12px; font-size: 14px; color: var(--ink-2); }
+.deal-next-warn { color: var(--turmeric-ink); }
+.deal-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.deal-lost { color: var(--brick-ink); }
+.deal-count { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 9999px; font-size: 12px; font-weight: 700;
+  background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.fchip[aria-pressed="true"] .deal-count { background: color-mix(in srgb, var(--bone) 22%, transparent); }
+.deal-board { display: none; }
+.deal-col { border-radius: 20px; background: color-mix(in srgb, var(--ink) 4%, var(--bone)); padding: 10px; min-width: 0; }
+.deal-col-head { font-family: var(--f-display); font-weight: 800; font-size: 16px; display: flex; align-items: center; justify-content: space-between; padding: 4px 6px 10px; }
+.deal-col-empty { font-size: 13px; color: var(--ink-3); padding: 8px 6px; }
+@media (min-width: 1024px) {
+  .deal-phone { display: none; }
+  .deal-board { display: grid; grid-template-columns: repeat(6, minmax(190px, 1fr)); gap: 10px; overflow-x: auto; padding-bottom: 8px; align-items: start; }
+  .deal-board .deal-card { padding: 12px; }
+  .deal-board .deal-card > div:first-child { flex-direction: column-reverse; gap: 8px; }
+  .deal-board .deal-amt-btn { text-align: left; padding: 0; }
+  .deal-board .deal-amt { font-size: 20px; }
+  .deal-board .deal-amt-note { display: inline; margin: 0 0 0 6px; }
+  .deal-board .deal-who { font-size: 14px; }
+  .deal-board .deal-btns { display: grid; gap: 6px; }
+  .deal-board .deal-btns .btn-sm { width: 100%; padding: 0 10px; font-size: 12.5px; }
+}
+.money-row { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.money-row:first-child { border-top: 0; }
+.money-row b { font-weight: 700; }
+.money-list { list-style: none; margin: 6px 0 0; padding: 0; }

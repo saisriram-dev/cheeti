@@ -18,7 +18,7 @@ import secrets
 import threading
 import time
 
-from app import auth, llm, pipeline, store
+from app import areas, auth, llm, pipeline, store
 from app.parse import listing_fields, localities, normalise, parse_listing, tokenize
 from app.share import first_name, floor_text, listing_readback
 
@@ -202,19 +202,19 @@ def _phrase_in(text: str, words: set[str]) -> bool:
     return any(f" {w} " in low for w in words)
 
 
-def _first_number(*texts: str) -> int | None:
-    """First number said in any of the texts (digits, English or Telugu number words)."""
+def _first_number(*texts: str, hindi: bool = False) -> int | None:
+    """First number said in any of the texts (digits, English, Telugu or Hindi number words)."""
     for text in texts:
-        for tok in tokenize(normalise(text or "")):
+        for tok in tokenize(normalise(text or ""), hindi):
             if tok.is_num:
                 return int(tok.value)
     return None
 
 
-def _fuzzy_locality(*texts: str) -> str | None:
-    """Closest known locality to the whole answer or any of its words."""
+def _fuzzy_locality(*texts: str, learned: list[dict] = ()) -> str | None:
+    """Closest known locality (built-in or the broker's own) to the answer or any of its words."""
     names = {}
-    for loc in localities():
+    for loc in [*localities(), *learned]:
         names[loc["name"].lower()] = loc["name"]
         for alias in loc["aliases"]:
             names[alias.lower()] = loc["name"]
@@ -229,11 +229,18 @@ def _fuzzy_locality(*texts: str) -> str | None:
     return None
 
 
-def _read_answer(text_en: str, text_original: str, draft: dict) -> dict:
-    """Fields explicitly said in an answer (both readers; months-deposit uses the draft rent)."""
-    new, found = parse_listing(text_en, pipeline.today())
+def _hindi(session: dict) -> bool:
+    return session.get("language") == "hi-en"
+
+
+def _read_answer(text_en: str, text_original: str, draft: dict, session: dict) -> dict:
+    """Fields explicitly said in an answer (both readers; months-deposit uses the draft rent).
+    In a Hindi talk, Hindi number words count even in a short answer ('pachchees hazaar')."""
+    learned = areas.learned(session["broker_id"])
+    lang = session.get("language")
+    new, found = parse_listing(text_en, pipeline.today(), learned, lang)
     if text_original and text_original != text_en:
-        backup, backup_found = parse_listing(text_original, pipeline.today())
+        backup, backup_found = parse_listing(text_original, pipeline.today(), learned, lang)
         new, found, _ = pipeline.merge_readers(new, found, backup, backup_found)
     pipeline._with_months_deposit(draft, text_en, new, found)
     if text_original != text_en:
@@ -253,17 +260,18 @@ def _merge(session: dict, said: dict) -> set[str]:
     return set(said)
 
 
-def _fallback(asking: str, text_en: str, text_original: str) -> dict:
+def _fallback(session: dict, asking: str, text_en: str, text_original: str) -> dict:
     """Nothing parsed: take the first number (bhk/rent/price) or a fuzzy locality."""
     if asking in ("bhk", "rent", "price"):
-        number = _first_number(text_en, text_original)
+        number = _first_number(text_en, text_original, hindi=_hindi(session))
         if number is None or number <= 0:
             return {}
         if asking == "rent" and number < SMALL_RENT:
             number *= 1000
         return {asking: number}
     if asking == "locality":
-        name = _fuzzy_locality(text_original, text_en)
+        name = _fuzzy_locality(text_original, text_en,
+                               learned=areas.learned(session["broker_id"]))
         return {"locality": name} if name else {}
     return {}
 
@@ -282,7 +290,8 @@ def _missing(session: dict) -> str | None:
 
 def _fields(session: dict) -> list[dict]:
     disputed = {c["field"] for c in session["checks"]}
-    return listing_fields(session["data"], session["found"], disputed)
+    return listing_fields(session["data"], session["found"], disputed,
+                          options=areas.names(session["broker_id"]))
 
 
 def _readback(session: dict) -> dict:
@@ -292,7 +301,7 @@ def _readback(session: dict) -> dict:
 def _body(text: str) -> str:
     """Read-back without its closing question ("Is that right?", or "Which area?" when a
     skipped field is still open)."""
-    for end in ENDINGS:
+    for end in (*ENDINGS, "Sahi hai?"):
         if text.endswith(end):
             return text[: -len(end)].rstrip()
     return re.sub(r"\s*[^.?!]*\?$", "", text) if text.endswith("?") else text
@@ -377,10 +386,11 @@ def te_readback(data: dict, script: bool = True) -> str:
 
 
 def _confirm_lines(session: dict) -> tuple[dict, dict]:
-    en = _body(_readback(session)["en"])
+    readback = _readback(session)
+    en, hi = _body(readback["en"]), _body(readback["hi"])
     data = session["data"]
     say = {"te": f"{te_readback(data, False)} {TE_CAPTIONS['confirm']}",
-           "hi": f"{en} {LINES['confirm']['hi']}", "en": f"{en} {LINES['confirm']['en']}"}
+           "hi": f"{hi} {LINES['confirm']['hi']}", "en": f"{en} {LINES['confirm']['en']}"}
     return say, {**say, "te": f"{te_readback(data)} {LINES['confirm']['te']}"}
 
 
@@ -426,7 +436,8 @@ def _next_question(session: dict, retry: bool = False) -> None:
 
 
 def _first_turn(session: dict, text_en: str, text_original: str) -> None:
-    data, found, checks = pipeline.read_listing(text_en, text_original, two_readers=True)
+    data, found, checks = pipeline.read_listing(text_en, text_original, True,
+                                                session["broker_id"], session["language"])
     if not found and not session.get("misses", {}).get("start"):
         if _short(text_original, 3) and _said_any(REPEAT | HELP, text_original, text_en):
             session["turns"] -= 1
@@ -465,10 +476,11 @@ def understand(session: dict, text_en: str, text_original: str) -> tuple[str, di
     repeat, help, unclear. Rules first; Gemini only when the rules found nothing."""
     texts = (text_original, text_en)
     asking = session["asking"]
-    said = _read_answer(text_en, text_original, session["data"] or {}) if session["data"] else {}
+    said = (_read_answer(text_en, text_original, session["data"] or {}, session)
+            if session["data"] else {})
     if asking in ("bhk", "locality", "rent", "price"):
         if asking not in said:
-            said = {**_fallback(asking, text_en, text_original), **said}
+            said = {**_fallback(session, asking, text_en, text_original), **said}
         if not set(said) - WEAK_FIELDS:   # "owner tho matladi..." is not an owner called "Tho"
             said = {}
     if dont_know(*texts) and not said:
@@ -516,7 +528,7 @@ def _prompt_back(session: dict, asking: str, lines: tuple[dict, dict]) -> None:
 
 def _bare_correction(session: dict, text_en: str, text_original: str) -> dict:
     """'kaadu, 27 velu' at the read-back: a lone number fixes BHK (1-10) or the rent/price."""
-    number = _first_number(text_original, text_en)
+    number = _first_number(text_original, text_en, hindi=_hindi(session))
     if not number:
         return {}
     if number <= 10:
@@ -620,7 +632,7 @@ def _at_confirm(session: dict, asking: str, intent: str, said: dict,
         _save(session)
     elif asking == "change" and intent in ("yes", "done"):  # nothing to change after all
         _ask(session, "confirm", _confirm_lines(session))
-    elif asking == "change" and _first_number(text_original, text_en):
+    elif asking == "change" and _first_number(text_original, text_en, hindi=_hindi(session)):
         _merge(session, _bare_correction(session, text_en, text_original))
         _ask(session, "confirm", _confirm_lines(session))
     else:
@@ -634,7 +646,7 @@ def decide_language(current: str, text_original: str, picked: str | None = None,
     the romanized words. A short answer with no language words keeps `current`."""
     if picked:
         return picked
-    shrug = dont_know(text_original)  # "Naaku teliyadu" is Telugu; Hindi words wait for F07
+    shrug = dont_know(text_original)  # "Naaku teliyadu" is Telugu; "pata nahi" alone stays
     words = pipeline.language_signal(text_original) or (shrug if shrug != "hi-en" else None)
     if not words and _phrase_in(text_original, TE_WORDS) and not _short(text_original, 1):
         words = "te-en"

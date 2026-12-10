@@ -59,7 +59,7 @@ export async function loadMe() {
 
 export async function loadSamples() {
   if (app.samples) return app.samples;
-  const res = await api("/api/samples");
+  const res = await api("/api/samples?all=1");
   app.samples = res.ok ? res.data : [];
   return app.samples;
 }

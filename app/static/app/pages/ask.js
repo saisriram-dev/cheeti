@@ -91,7 +91,7 @@ export default {
       else if (action === "ask-copy") copyText((r && r.share && r.share.text) || "");
       else if (action === "ask-hear" && r && r.readback) {
         const label = $("span", el);
-        say(r.readback.te, r.readback.en, { onState: (on) => { label.textContent = on ? "Stop" : "Hear it"; } });
+        say(r.readback.te, r.readback.en, { hi: r.language === "hi-en" ? r.readback.hi : null, onState: (on) => { label.textContent = on ? "Stop" : "Hear it"; } });
       } else if (action === "save-client" && r) {
         openAddClient({ result: r, onSaved: (c) => go(`#/clients/${encodeURIComponent(c.id)}`) });
       }
@@ -100,6 +100,6 @@ export default {
     const samples = await loadSamples();
     if (!alive()) return;
     const req = samples.filter((s) => s.kind === "requirement");
-    $("[data-samples]", root).innerHTML = req.map((s) => `<button type="button" class="sample-chip" data-action="sample"><span class="tag">${s.language === "en" ? "EN" : "TE-EN"}</span><span>${esc(s.title)}</span></button>`).join("");
+    $("[data-samples]", root).innerHTML = req.map((s) => `<button type="button" class="sample-chip" data-action="sample"><span class="tag">${{ en: "EN", "hi-en": "HI-EN" }[s.language] || "TE-EN"}</span><span>${esc(s.title)}</span></button>`).join("");
   },
 };

@@ -10,3 +10,4 @@ venv
 *.db
 .pytest_cache
 cheeti_private
+backups

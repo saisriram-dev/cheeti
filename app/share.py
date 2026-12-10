@@ -102,8 +102,9 @@ def _price_part(listing: dict) -> str | None:
 # ---------------------------------------------------------------- listing texts
 
 
-def listing_message(listing: dict) -> str:
-    """The client-facing WhatsApp message for a listing."""
+def listing_message(listing: dict, language: str = "te-en") -> str:
+    """The client-facing WhatsApp message for a listing (last line in Telugu-English, or in
+    Hindi-English for a hi-en listing)."""
     sale = listing.get("deal") == "sale"
     place = listing.get("locality")
     title = f"🏠 {_bhk(listing)} for {'sale' if sale else 'rent'}" + (f" in {place}" if place else "")
@@ -125,7 +126,9 @@ def listing_message(listing: dict) -> str:
     when = short_date(listing.get("available_from"))
     terms = [TENANT.get(listing.get("tenant") or ""), f"Available from {when}" if when else None]
     lines = [title, " · ".join(money_parts), " · ".join(p for p in details if p),
-             " · ".join(p for p in terms if p), _telugu_line(listing), "— Shared via Cheeti"]
+             " · ".join(p for p in terms if p),
+             _hindi_line(listing) if language == "hi-en" else _telugu_line(listing),
+             "— Shared via Cheeti"]
     return scrub("\n".join(line for line in lines if line))
 
 
@@ -141,10 +144,22 @@ def _telugu_line(listing: dict) -> str:
     return f"{head}{tail}. Visit kosam reply cheyyandi."
 
 
-def client_message(listing: dict, client_name: str | None) -> str:
+def _hindi_line(listing: dict) -> str:
+    """'Kondapur mein 2BHK kiraye ke liye — ₹25,000. Visit ke liye reply karein.'"""
+    where = f"{listing['locality']} mein " if listing.get("locality") else ""
+    if listing.get("deal") == "sale":
+        head = f"{where}{_bhk(listing)} sale ke liye"
+        tail = f" — {price_text(listing['price'])}" if listing.get("price") else ""
+    else:
+        head = f"{where}{_bhk(listing)} kiraye ke liye"
+        tail = f" — ₹{inr(listing['rent'])}" if listing.get("rent") else ""
+    return f"{head}{tail}. Visit ke liye reply karein."
+
+
+def client_message(listing: dict, client_name: str | None, language: str = "te-en") -> str:
     """Listing message addressed to one client: starts with 'Hi <first name>,'."""
     name = first_name(client_name)
-    body = listing_message(listing)
+    body = listing_message(listing, language)
     return f"Hi {name},\n{body}" if name else body
 
 
@@ -169,9 +184,9 @@ def group_post(listing: dict) -> str:
     return scrub(" · ".join(p for p in parts if p) + "\n— Listed by voice on Cheeti")
 
 
-def listing_share(listing: dict) -> dict:
+def listing_share(listing: dict, language: str = "te-en") -> dict:
     """{text, whatsapp_url, group_text, group_whatsapp_url} for a listing."""
-    text, group = listing_message(listing), group_post(listing)
+    text, group = listing_message(listing, language), group_post(listing)
     return {"text": text, "whatsapp_url": wa_link(text),
             "group_text": group, "group_whatsapp_url": wa_link(group)}
 
@@ -228,6 +243,11 @@ SPOKEN_PARKING = {"car": "car parking", "bike": "bike parking", "none": "no park
 TENANT_EN = {"family": "family only", "bachelor": "bachelors only", "any": "family or bachelors"}
 TENANT_TE = {"family": "family ki matrame", "bachelor": "bachelors ki matrame",
              "any": "family or bachelors ok"}
+ASK_HI = {"bhk": "Kitne BHK?", "locality": "Kahan pe?", "rent": "Kiraya kitna?",
+          "price": "Keemat kitni?", "deal": "Kiraye pe hai ya bechna hai?"}
+TENANT_HI = {"family": "sirf family", "bachelor": "sirf bachelors",
+             "any": "family ya bachelors chalega"}
+PARKING_HI = {"car": "car parking hai", "bike": "bike parking hai", "none": "parking nahi hai"}
 
 
 # ---- Telugu-English (Tenglish) read-back: English field words and English numbers,
@@ -402,8 +422,39 @@ def _fit(head: str, details: list[str], ending: str) -> str:
         details.pop()
 
 
+def _hindi_head(listing: dict, said: set[str]) -> str:
+    """'Kondapur mein 2BHK' / 'Kukatpally mein 3BHK sale ke liye'."""
+    bhk = f"{listing['bhk']}BHK" if "bhk" in said else ""
+    ptype = listing.get("property_type") if "property_type" in said else ""
+    what = " ".join(p for p in (bhk, ptype) if p) or "flat"
+    sale = "deal" in said and listing.get("deal") == "sale"
+    place = listing.get("locality") if "locality" in said else None
+    head = f"{place} mein {what}" if place else what
+    return head[0].upper() + head[1:] + (" sale ke liye" if sale else "")
+
+
+def _hindi_details(listing: dict, said: set[str]) -> list[str]:
+    """'kiraya 25,000', 'advance 50,000', '3rd floor', 'car parking hai', 'sirf family'."""
+    sale = listing.get("deal") == "sale"
+    when = short_date(listing.get("available_from")) if "available_from" in said else None
+    parts = [
+        f"keemat {price_text(listing['price'])[1:]}" if sale and "price" in said else None,
+        f"kiraya {inr(listing['rent'])}" if not sale and "rent" in said else None,
+        f"advance {inr(listing['deposit'])}" if "deposit" in said else None,
+        f"maintenance {inr(listing['maintenance'])}" if "maintenance" in said else None,
+        f"{inr(listing['area_sqft'])} square feet" if "area_sqft" in said else None,
+        floor_text(listing.get("floor")) if "floor" in said else None,
+        SPOKEN_FURNISHING.get(listing.get("furnishing") or "") if "furnishing" in said else None,
+        f"{listing['facing']} facing" if "facing" in said else None,
+        PARKING_HI.get(listing.get("parking") or "") if "parking" in said else None,
+        TENANT_HI.get(listing.get("tenant") or "") if "tenant" in said else None,
+        f"{when} se ready" if when else None,
+    ]
+    return [p for p in parts if p]
+
+
 def listing_readback(listing: dict, fields: list[dict], checks: list[dict] | None = None) -> dict:
-    """Spoken summary {te, en} of every said field; ends with a question if one is open."""
+    """Spoken summary {te, en, hi} of every said field; ends with a question if one is open."""
     said = _said(fields)
     _, en_head = _heads(listing, said)
     open_fields = {f["name"] for f in fields if f["status"] in ("yellow", "red") and f["value"] is None}
@@ -411,24 +462,29 @@ def listing_readback(listing: dict, fields: list[dict], checks: list[dict] | Non
     if checks:
         en_q, _, te_q = checks[0]["question"].partition(" / ")
         te_end, en_end = te_q or en_q, en_q
+        hi_end = f"{checks[0]['field'].replace('_', ' ').capitalize()} check karein — sahi hai?"
     elif ask:
-        te_end, en_end = ASK_TE[ask], ASK_EN[ask]
+        te_end, en_end, hi_end = ASK_TE[ask], ASK_EN[ask], ASK_HI[ask]
     else:
-        te_end, en_end = "Correct-aa?", "Is that right?"
+        te_end, en_end, hi_end = "Correct-aa?", "Is that right?", "Sahi hai?"
     return {"te": _fit(_tenglish_head(listing, said), _tenglish_details(listing, said), te_end),
-            "en": _fit(en_head, _details(listing, said, False), en_end)}
+            "en": _fit(en_head, _details(listing, said, False), en_end),
+            "hi": _fit(_hindi_head(listing, said), _hindi_details(listing, said), hi_end)}
 
 
 def requirement_readback(req: dict, matches: list[dict]) -> dict:
     """Spoken summary of the top matching listings {te, en}."""
     who = first_name(req.get("name"))
     client = f"client {who} ki " if who else ""
+    hi_client = f"client {who} ke liye " if who else ""
     if not matches:
         return {"te": f"Anna, {client}match ledu inka.",
-                "en": f"No matching listings{' for ' + who if who else ''} yet."}
+                "en": f"No matching listings{' for ' + who if who else ''} yet.",
+                "hi": f"Bhaiya, {hi_client}abhi koi match nahi hai."}
     items = "; ".join(m["short"] for m in matches)
     n = len(matches)
     word = "match" if n == 1 else "matches"
     spoken = "; ".join(_say_amounts(m["short"]) for m in matches)
     return {"te": f"Anna, {client}{say_number(n)} {word} undi: {spoken}.",
-            "en": f"{n} {word}{' for ' + who if who else ''}: {items}."}
+            "en": f"{n} {word}{' for ' + who if who else ''}: {items}.",
+            "hi": f"Bhaiya, {hi_client}{n} {'match hai' if n == 1 else 'match hain'}: {items}."}
