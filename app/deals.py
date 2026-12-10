@@ -92,11 +92,12 @@ def _insert(conn: sqlite3.Connection, broker_id: str, listing_id: str, client_id
     conn.execute(
         "INSERT INTO deals (id, broker_id, listing_id, client_id, stage, commission_expected, "
         "commission_earned, split_pct, partner_broker_id, next_action_at, next_action_note, "
-        "history, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "history, created_at, updated_at, intro_id) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (deal_id, broker_id, listing_id, client_id, stage, expected,
          extra.get("earned"), extra.get("split_pct", 100), extra.get("partner_broker_id"),
          extra.get("next_action_at"), extra.get("next_action_note"), json.dumps(history),
-         stamp(at), stamp(at)))
+         stamp(at), stamp(at), extra.get("intro_id")))
     return deal_id
 
 
@@ -162,6 +163,10 @@ def public(deal: dict) -> dict:
                        "deal": listing.get("deal"), "status": listing.get("status")}
                       if listing else {"id": deal["listing_id"], "title": "Listing removed"})
     out["client"] = {"id": deal["client_id"], "name": _client_name(client) or "No client"}
+    if deal.get("intro_id"):
+        from app import network  # late import: network imports deals
+
+        network.decorate_deal(deal, out)
     return out
 
 

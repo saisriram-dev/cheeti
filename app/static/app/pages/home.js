@@ -1,6 +1,6 @@
 // #/home: greeting, the big mic (speak a listing), Talk mode, Today's brief, quick actions, money card.
 
-import { api, app, loadSamples, shortName } from "../api.js";
+import { api, app, loadNetwork, loadSamples, shortName } from "../api.js";
 import { countUp, whenText } from "../components/deals.js";
 import { bigMicHTML, bindBigMic } from "../components/mic.js";
 import { $, esc, icon, sheet, closeSheet, toast } from "../ui.js";
@@ -87,6 +87,7 @@ export default {
               <div class="mt-4 flex flex-wrap gap-1.5" data-brief-stats aria-live="polite"><span class="sk h-6 w-24"></span><span class="sk h-6 w-24"></span></div>
               <p class="brief-text mt-3 text-sm" data-brief-text hidden></p>
             </section>
+            <a href="#/network" class="card card-pad net-home" data-net-home hidden></a>
             <nav class="quick" aria-label="Quick actions">
               <a href="#/ask"><span class="q-ico">${icon("ask", "w-5 h-5")}</span>Ask inventory<span class="q-sub">Find a flat for a client</span></a>
               <a href="#/inbox"><span class="q-ico">${icon("inbox", "w-5 h-5")}</span>Group inbox<span class="q-sub">Clean a WhatsApp group</span></a>
@@ -220,6 +221,23 @@ export default {
       else if (action === "money-retry") loadMoney();
     });
 
+    const drawNet = () => {
+      const box = $("[data-net-home]", root);
+      const net = app.network || {};
+      const n = Number(net.opportunities || 0);
+      const counters = Number(net.counter_offers || 0);
+      if (!box) return;
+      box.hidden = !n && !counters;
+      const head = counters ? `${counters} counter offer${counters === 1 ? "" : "s"} to answer` : `${n} network match${n === 1 ? "" : "es"} for your clients`;
+      const sub = counters ? "Another broker answered your split · agree, counter or walk away" : "Shared blind by other brokers · request an intro";
+      box.innerHTML = n || counters ? `<span class="q-ico">${icon("network", "w-5 h-5")}</span>
+        <span class="min-w-0 flex-1"><b class="block">${esc(head)}</b>
+        <span class="block text-xs text-slate-600">${esc(sub)}</span></span>${icon("chev", "w-5 h-5 flex-none")}` : "";
+    };
+    const onNet = () => { if (alive()) drawNet(); else document.removeEventListener("cheeti:network", onNet); };
+    document.addEventListener("cheeti:network", onNet);
+    drawNet();
+    loadNetwork();
     loadBrief();
     loadMoney();
     const samples = await loadSamples();

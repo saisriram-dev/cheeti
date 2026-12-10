@@ -10,6 +10,7 @@ export const app = {
   ask: null,              // a requirement RESULT handed to #/ask (from Home samples or the inbox)
   inbox: null,            // last INBOX RESULT
   samples: null,          // GET /api/samples
+  network: null,          // GET /api/network/summary {opportunities, incoming_requests, active}
 };
 
 export function friendly(message) {
@@ -53,6 +54,18 @@ export async function loadMe() {
   if (res.ok) {
     app.me = res.data;
     document.dispatchEvent(new CustomEvent("cheeti:me", { detail: res.data }));
+  }
+  return res;
+}
+
+/** Refresh the network badge counts; tells the shell (and Home) when they change. */
+export async function loadNetwork() {
+  const res = await api("/api/network/summary");
+  if (!res.ok) return res;
+  const before = JSON.stringify(app.network);
+  app.network = res.data;
+  if (JSON.stringify(res.data) !== before) {
+    document.dispatchEvent(new CustomEvent("cheeti:network", { detail: res.data }));
   }
   return res;
 }

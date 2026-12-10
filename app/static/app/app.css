@@ -395,3 +395,46 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 .money-row:first-child { border-top: 0; }
 .money-row b { font-weight: 700; }
 .money-list { list-style: none; margin: 6px 0 0; padding: 0; }
+
+/* ------------------------------------------------------------ Cheeti Network (F09) */
+.nav-badge { position: absolute; top: 4px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9999px;
+  background: var(--tomato); color: var(--paper); font-size: 11px; font-weight: 800; line-height: 18px; text-align: center; }
+.side-link .nav-badge { position: static; margin-left: auto; }
+.seg-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.seg-3 button { font-size: 13px; padding: 0 6px; line-height: 1.15; }
+.net-count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 9999px;
+  background: var(--tomato); color: var(--paper); font-size: 11px; font-weight: 800; }
+.net-list { display: grid; gap: 12px; list-style: none; margin: 0; padding: 0; }
+.net-card { border-radius: 20px; background: var(--paper); border: 1px solid var(--line); padding: 16px; box-shadow: var(--shadow); min-width: 0; }
+.net-line { font-family: var(--f-display); font-weight: 800; font-size: 19px; letter-spacing: -.01em; line-height: 1.25; overflow-wrap: anywhere; }
+.net-score { flex: none; min-width: 52px; text-align: center; border-radius: 14px; padding: 6px 8px; font-family: var(--f-display); font-weight: 800;
+  font-size: 18px; background: color-mix(in srgb, var(--leaf) 12%, var(--paper)); color: color-mix(in srgb, var(--leaf) 60%, var(--ink));
+  border: 1px solid color-mix(in srgb, var(--leaf) 40%, transparent); }
+.net-reasons { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: 13.5px; color: var(--ink-2); }
+.net-hidden { display: flex; align-items: flex-start; gap: 6px; font-size: 12.5px; color: var(--ink-2); }
+.net-hidden svg { margin-top: 2px; color: var(--tomato); }
+.net-fee { font-size: 12px; font-weight: 600; color: var(--turmeric-ink); background: var(--turmeric-tint); border-radius: 10px; padding: 6px 10px; }
+.net-partner { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 10px;
+  padding: 10px 12px; border-radius: 14px; background: var(--bone); }
+.net-steps { margin: 0; padding-left: 20px; display: grid; gap: 10px; font-size: 14.5px; }
+.net-range { width: 100%; height: 44px; accent-color: var(--tomato); }
+.net-home { display: flex; align-items: center; gap: 12px; min-height: 64px; background: color-mix(in srgb, var(--leaf) 9%, var(--paper)); }
+.net-home .q-ico { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; background: var(--paper); flex: none; }
+.net-home:hover { border-color: var(--ink); }
+.net-share { margin-top: 12px; }
+.net-share .m-ico { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--bone); flex: none; }
+.deal-net { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 13.5px; }
+.switch { position: relative; flex: none; width: 56px; height: 44px; border-radius: 9999px; }
+.switch::before { content: ""; position: absolute; left: 2px; right: 2px; top: 8px; bottom: 8px; border-radius: 9999px;
+  background: color-mix(in srgb, var(--ink) 18%, var(--bone)); transition: background .2s var(--ease); }
+.switch-knob { position: absolute; top: 11px; left: 5px; width: 22px; height: 22px; border-radius: 9999px; background: var(--paper);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--ink) 30%, transparent); transition: transform .2s var(--ease); }
+.switch[aria-checked="true"]::before { background: var(--leaf); }
+.switch[aria-checked="true"] .switch-knob { transform: translateX(24px); }
+.switch:disabled { opacity: .45; cursor: not-allowed; }
+@media (prefers-reduced-motion: reduce) { .switch::before, .switch-knob { transition: none; } }
+.net-card-you { border-color: var(--tomato); box-shadow: 0 0 0 1px var(--tomato), var(--shadow); }
+.net-offer { border-radius: 14px; padding: 10px 12px; background: var(--bone); }
+.net-offer-you { background: color-mix(in srgb, var(--saffron) 18%, var(--paper)); }
+.net-offer-split { font-family: var(--f-display); font-weight: 800; font-size: 18px; letter-spacing: -.01em; margin-top: 2px; }
+.contents { display: contents; }

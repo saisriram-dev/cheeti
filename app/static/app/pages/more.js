@@ -12,6 +12,15 @@ function item({ href = "", action = "", ico, title, sub = "", danger = false }) 
     : `<button type="button" class="${cls}" data-action="${esc(action)}">${inner}</button>`;
 }
 
+/** "2 requests waiting" when brokers asked for intros, else what the network is. */
+function networkSub() {
+  const n = app.network || {};
+  if (n.counter_offers) return `${n.counter_offers} counter offer${n.counter_offers === 1 ? "" : "s"} to answer`;
+  if (n.incoming_requests) return `${n.incoming_requests} request${n.incoming_requests === 1 ? "" : "s"} waiting for you`;
+  if (n.opportunities) return `${n.opportunities} blind match${n.opportunities === 1 ? "" : "es"} for your clients`;
+  return "Co-broke without showing your inventory";
+}
+
 export default {
   title: "More",
   render({ root, go }) {
@@ -29,7 +38,7 @@ export default {
         </section>
         <nav class="menu" aria-label="Account and tools">
           ${item({ href: "#/privacy", ico: "shield", title: "Privacy", sub: "Access log, export, delete everything" })}
-          ${item({ href: "#/network", ico: "network", title: "Network", sub: "Co-broke without showing your inventory · soon" })}
+          ${item({ href: "#/network", ico: "network", title: "Network", sub: networkSub() })}
           ${item({ href: "#/stats", ico: "stats", title: "Stats", sub: "Listings, matches, deals · soon" })}
           ${item({ href: "#/settings", ico: "gear", title: "Settings", sub: "Name, city, language" })}
           ${item({ action: "lock", ico: "lock", title: "Lock", sub: "PIN to open again · locks itself after 5 minutes idle" })}

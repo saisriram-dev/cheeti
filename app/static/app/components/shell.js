@@ -54,13 +54,32 @@ function topBar(route, page) {
     </div>`;
 }
 
+/** Where a "requests waiting" badge goes: the More tab and the Network side link. */
+const BADGED = ["more", "network"];
+const badgeSlot = (name) => (BADGED.includes(name) ? `<span class="nav-badge" data-badge hidden></span>` : "");
+
 function tabLink([name, label, ico], active, cls) {
   const on = name === active;
-  return `<a href="#/${name}" class="${cls}" ${on ? 'aria-current="page"' : ""}>${icon(ico)}<span>${esc(label)}</span></a>`;
+  return `<a href="#/${name}" class="${cls}" ${on ? 'aria-current="page"' : ""}>${icon(ico)}<span>${esc(label)}</span>${badgeSlot(name)}</a>`;
+}
+
+/** Show how many network requests / counter offers wait for my answer (no redraw of the frame). */
+export function paintBadges() {
+  const n = app.network || {};
+  const waiting = Number(n.incoming_requests || 0) + Number(n.counter_offers || 0);
+  for (const el of document.querySelectorAll("[data-badge]")) {
+    el.hidden = !waiting;
+    el.textContent = waiting > 9 ? "9+" : String(waiting);
+    const link = el.closest("a");
+    if (link) {
+      const base = link.querySelector("span:not([data-badge])").textContent;
+      link.setAttribute("aria-label", waiting ? `${base}, ${waiting} network answer${waiting === 1 ? "" : "s"} waiting for you` : base);
+    }
+  }
 }
 
 function sideNav(active, routeName) {
-  const link = (item, isOn) => `<a href="#/${item[0]}" class="side-link" ${isOn ? 'aria-current="page"' : ""}>${icon(item[2])}<span>${esc(item[1])}</span></a>`;
+  const link = (item, isOn) => `<a href="#/${item[0]}" class="side-link" ${isOn ? 'aria-current="page"' : ""}>${icon(item[2])}<span>${esc(item[1])}</span>${item[0] === "network" ? badgeSlot("network") : ""}</a>`;
   return `
     <a href="#/home" class="wordmark" aria-label="Cheeti home">${WORDMARK}<span class="wordmark-name">Cheeti</span><span class="wordmark-te" lang="te">చీటీ</span></a>
     ${TABS.map((t) => link(t, t[0] === routeName || (t[0] === active && !SIDE_EXTRA.concat(SIDE_MORE).some((x) => x[0] === routeName)))).join("")}
@@ -91,4 +110,5 @@ export function drawShell(route = current.route, page = current.page) {
   $("#tabbar").innerHTML = TABS.map((t) => tabLink(t, active, "tab")).join("");
   $("#sidenav").innerHTML = sideNav(active, name);
   banner();
+  paintBadges();
 }

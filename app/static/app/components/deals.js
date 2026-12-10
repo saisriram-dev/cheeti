@@ -64,6 +64,14 @@ function nextHTML(d) {
   return "";
 }
 
+/** A co-deal from Cheeti Network: partner, my share, the Cheeti fee note. */
+function networkHTML(d) {
+  const n = d.network;
+  if (!n) return "";
+  return `<p class="deal-net">${icon("network", "w-4 h-4 flex-none")}<span>Co-deal with <b>${esc(n.partner_name)}</b> · your share ${esc(n.split_pct)}%${n.agreed_by_both ? " · split agreed by both" : ""}</span></p>
+    <p class="net-fee mt-1">${esc(n.fee_note)}</p>`;
+}
+
 /** One deal card. */
 export function dealCard(d) {
   const open = OPEN.includes(d.stage);
@@ -75,10 +83,11 @@ export function dealCard(d) {
       <div class="flex items-start justify-between gap-3">
         <div class="min-w-0">
           <p class="flex flex-wrap items-center gap-1.5"><span class="tag ${STAGE_TAG[d.stage] || ""}">${esc(STAGE_LABEL[d.stage] || d.stage)}</span><span class="id-tag">${esc(d.id)}</span></p>
-          <p class="deal-who mt-1.5">${clientLink} <span aria-label="and" class="text-slate-500">↔</span> <a href="#/listings/${esc(listing.id)}" class="underline-offset-2 hover:underline"><span class="font-semibold">${esc(listing.id)}</span> ${esc(listing.title || "")}</a></p>
+          <p class="deal-who mt-1.5">${clientLink} <span aria-label="and" class="text-slate-500">↔</span> <a href="${d.network ? "#/network" : `#/listings/${esc(listing.id)}`}" class="underline-offset-2 hover:underline"><span class="font-semibold">${esc(listing.id)}</span> ${esc(listing.title || "")}</a></p>
         </div>
         <button type="button" class="deal-amt-btn" data-deal-action="estimate" data-id="${esc(d.id)}" aria-label="Change the commission for ${esc(d.id)}">${amountHTML(d)}</button>
       </div>
+      ${networkHTML(d)}
       ${nextHTML(d)}
       <div class="deal-btns">
         <button type="button" class="btn-outline btn-sm" data-deal-action="move" data-id="${esc(d.id)}">${icon("deals", "w-4 h-4")} Move stage</button>

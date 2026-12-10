@@ -333,14 +333,18 @@ def delete_broker_rows(conn: sqlite3.Connection, broker_id: str,
         elif "listing_id" in columns[table] and ids:
             marks = ",".join("?" * len(ids))
             conn.execute(f"DELETE FROM {table} WHERE listing_id IN ({marks})", ids)
+    if "intros" in tables:  # network intros name the broker on either side
+        conn.execute("DELETE FROM intros WHERE client_broker_id = ? OR listing_broker_id = ?",
+                     (broker_id, broker_id))
 
 
 def reset_broker(broker_id: str) -> None:
-    """Delete everything a demo broker has and load their seeds (and demo deals) again."""
-    from app import deals  # late import: deals imports store
+    """Delete everything a demo broker has and load their seeds (demo deals, blind shares) again."""
+    from app import deals, network  # late import: both import store
 
     with connect() as conn:
         delete_broker_rows(conn, broker_id)
         seed_broker(conn, broker_id)
         if broker_id == DEFAULT_BROKER:
             deals.seed_demo(conn)
+        network.seed_shares(conn, broker_id)

@@ -157,6 +157,38 @@ def m006_rate_limits(conn: sqlite3.Connection) -> None:
     CREATE INDEX IF NOT EXISTS idx_rate_hits ON rate_hits (key, at)""")
 
 
+def m007_network(conn: sqlite3.Connection) -> None:
+    """Cheeti Network (F09): blind shares, intros between brokers, deals made from an intro."""
+    _run(conn, """
+    CREATE TABLE IF NOT EXISTS network_shares (
+        listing_id TEXT NOT NULL,
+        broker_id TEXT NOT NULL,
+        shared_at TEXT NOT NULL,
+        PRIMARY KEY (listing_id, broker_id)
+    );
+    CREATE TABLE IF NOT EXISTS intros (
+        id TEXT PRIMARY KEY,
+        client_broker_id TEXT NOT NULL,
+        client_id TEXT NOT NULL,
+        listing_broker_id TEXT NOT NULL,
+        listing_id TEXT NOT NULL,
+        score INTEGER NOT NULL,
+        status TEXT NOT NULL DEFAULT 'requested',
+        split_client_pct INTEGER NOT NULL DEFAULT 50,
+        created_at TEXT NOT NULL,
+        decided_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_shares_broker ON network_shares (broker_id);
+    CREATE INDEX IF NOT EXISTS idx_intros_client_side ON intros (client_broker_id, status);
+    CREATE INDEX IF NOT EXISTS idx_intros_listing_side ON intros (listing_broker_id, status)""")
+    ensure_column(conn, "deals", "intro_id", "TEXT")
+
+
+def m008_split_offers(conn: sqlite3.Connection) -> None:
+    """Network intros keep every split offer, so both brokers must agree before the reveal."""
+    ensure_column(conn, "intros", "offers", "TEXT NOT NULL DEFAULT '[]'")
+
+
 MIGRATIONS: list[tuple[int, str, Callable[[sqlite3.Connection], None]]] = [
     (1, "core listings + clients", m001_core),
     (2, "accounts + sessions", m002_accounts),
@@ -164,6 +196,8 @@ MIGRATIONS: list[tuple[int, str, Callable[[sqlite3.Connection], None]]] = [
     (4, "deals", m004_deals),
     (5, "broker_id indexes", m005_indexes),
     (6, "rate limits", m006_rate_limits),
+    (7, "cheeti network", m007_network),
+    (8, "network split offers", m008_split_offers),
 ]
 LATEST = MIGRATIONS[-1][0]
 

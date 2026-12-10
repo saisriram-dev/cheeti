@@ -5,6 +5,7 @@ import { api, app } from "../api.js";
 import { chitHTML, resultSkeleton, tailHTML } from "../components/result.js";
 import { revealNumber } from "../components/pin.js";
 import { bindDeals, dealsSection, followDeals } from "../components/deals.js";
+import { netShareHTML, previewSheet } from "../components/netshare.js";
 import { shareCard } from "../share.js";
 import { $, closeSheet, copyText, display, errorState, esc, fillBars, icon, sheet, toast } from "../ui.js";
 import { capture, say } from "../voice.js";
@@ -45,6 +46,7 @@ export default {
     let r = null;
     let busy = false;
     let follow = null;
+    let net = null;   // GET /api/network/share/<id>: shared?, can_share, preview
     const DEALS_EMPTY = "No deal yet. Tap Send on WhatsApp on a client above to start one.";
     const drawDeals = (deals) => {
       const slot = $("[data-deals]", root);
@@ -55,7 +57,7 @@ export default {
       for (const f of r.fields || []) if (f.options && f.options.length) view.localities = f.options;
       root.innerHTML = `
         <datalist id="loc-list">${view.localities.map((n) => `<option value="${esc(n)}"></option>`).join("")}</datalist>
-        <div class="result-wrap max-w-3xl mx-auto"><div class="story">${chitHTML(r, view)}${ownerHTML(r)}${tailHTML(r)}</div>
+        <div class="result-wrap max-w-3xl mx-auto"><div class="story">${chitHTML(r, view)}${ownerHTML(r)}<div data-net-share>${netShareHTML(net)}</div>${tailHTML(r)}</div>
           <div class="card card-pad mt-4" data-deals>${dealsSection(follow ? follow.get() : null, DEALS_EMPTY)}</div></div>`;
       const focusMe = $("[data-autofocus]", root);
       if (focusMe) { const input = focusMe.parentElement.querySelector("input, select"); if (input) input.focus(); }
@@ -166,6 +168,27 @@ export default {
       });
     };
 
+    const drawNet = () => { const slot = $("[data-net-share]", root); if (slot) slot.innerHTML = netShareHTML(net); };
+    const loadNet = async () => {
+      const res = await api(`/api/network/share/${encodeURIComponent(id)}`);
+      if (!alive()) return;
+      net = res.ok ? res.data : { error: res.error };
+      drawNet();
+    };
+    const setShared = (shared) => guarded(async () => {
+      const res = await api(`/api/network/share/${encodeURIComponent(id)}`, { method: "PUT", body: { shared } });
+      if (!alive()) return;
+      if (!res.ok) { toast(res.error); return; }
+      net = res.data;
+      drawNet();
+      toast(shared ? "Shared blind. Brokers with a matching client can ask for an intro." : "Stopped sharing. Other brokers can't see it now.");
+    });
+    const toggleNet = () => {
+      if (!net || net.error) { loadNet(); return; }
+      if (net.shared) { setShared(false); return; }
+      previewSheet(net, { onShare: () => setShared(true) });
+    };
+
     const setStatus = (cmd) => guarded(async () => {
       const res = await api("/api/command", { method: "POST", body: { text: `${r.id} ${cmd}` } });
       if (!alive()) return;
@@ -174,6 +197,7 @@ export default {
       const again = await api(`/api/listings/${encodeURIComponent(r.id)}`);
       if (!alive()) return;
       accept(again);
+      loadNet();   // a closed listing leaves the network
       toast(done || (res.data.say && res.data.say.en) || "Updated");
     });
 
@@ -207,6 +231,9 @@ export default {
       else if (action === "share-card") shareCard({ ...r.listing, id: r.id });
       else if (action === "add-area") addArea(el.dataset.name);
       else if (action === "status") setStatus(el.dataset.cmd);
+      else if (action === "net-toggle") toggleNet();
+      else if (action === "net-preview") previewSheet(net, { onShare: net && !net.shared ? () => setShared(true) : null });
+      else if (action === "net-retry") loadNet();
       else if (action === "reveal-owner") {
         revealNumber({ url: `/api/listings/${encodeURIComponent(r.id)}/owner-phone`, el: $("[data-number]", root), button: el });
       }
@@ -232,6 +259,7 @@ export default {
       if (event.key === "Escape" && view.editing) { view.editing = null; paint(); }
     });
     await load();
+    if (alive() && r) loadNet();
     return () => { if (follow) follow.stop(); };
   },
 };

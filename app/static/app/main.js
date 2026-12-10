@@ -1,12 +1,20 @@
 // Cheeti app entry: boot the broker, the frame and the hash router.
 
-import { api, loadMe } from "./api.js";
+import { api, loadMe, loadNetwork } from "./api.js";
 import { startLock } from "./components/lock.js";
-import { drawShell } from "./components/shell.js";
+import { drawShell, paintBadges } from "./components/shell.js";
 import { DEFAULT, match, start } from "./router.js";
 import { storageGet, toast } from "./ui.js";
 
 export const WELCOME_KEY = "cheeti.welcome.v1";
+const NETWORK_POLL_MS = 15000;
+
+/** Network badges: now, every 15 s while the app is visible, and when the broker changes. */
+function pollNetwork() {
+  loadNetwork();
+  setInterval(() => { if (document.visibilityState === "visible") loadNetwork(); }, NETWORK_POLL_MS);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") loadNetwork(); });
+}
 
 /** /app/listings (a path deep link) -> /app#/listings, so the hash router takes over. */
 function pathToHash() {
@@ -46,10 +54,12 @@ async function boot() {
   const want = firstHash();
   if (location.hash !== want) history.replaceState(null, "", `/app${want}`);
   document.addEventListener("click", onClick);
-  document.addEventListener("cheeti:me", () => drawShell());
+  document.addEventListener("cheeti:me", () => { drawShell(); loadNetwork(); });
+  document.addEventListener("cheeti:network", () => paintBadges());
   await loadMe();   // not logged in -> Ravi Realty (demo) with via_default; a judge is never blocked
   start(drawShell);
   startLock();      // "Lock" in More + auto-lock after 5 minutes idle
+  pollNetwork();    // badges: requests waiting (More), matches for my clients (Home)
 }
 
 boot();

@@ -28,12 +28,18 @@ MAX_OPTIONS = 3
 
 
 def _listing_id(text: str, broker_id: str) -> tuple[str | None, str]:
-    """('L06', text without the id) if an id like L06 / L009 is said and exists."""
+    """('L06', text without the id) if an id like L06 / L009 / LB01 is said and exists."""
+    listings = store.list_listings(broker_id)
+    for listing in listings:  # an exact id first: LB01 (B02's ids) has no plain number
+        exact = re.search(rf"\b{re.escape(listing['id'])}\b", text, re.IGNORECASE)
+        if exact:
+            rest = (text[:exact.start()] + " " + text[exact.end():]).strip()
+            return listing["id"], rest
     found = ID_RE.search(text)
     if not found:
         return None, text
     number = int(found.group(1))
-    for listing in store.list_listings(broker_id):
+    for listing in listings:
         if listing["id"][1:].isdigit() and int(listing["id"][1:]) == number:
             rest = (text[:found.start()] + " " + text[found.end():]).strip()
             return listing["id"], rest
