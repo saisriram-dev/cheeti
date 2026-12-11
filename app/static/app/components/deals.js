@@ -69,6 +69,7 @@ function networkHTML(d) {
   const n = d.network;
   if (!n) return "";
   return `<p class="deal-net">${icon("network", "w-4 h-4 flex-none")}<span>Co-deal with <b>${esc(n.partner_name)}</b> · your share ${esc(n.split_pct)}%${n.agreed_by_both ? " · split agreed by both" : ""}</span></p>
+    ${n.fee ? `<p class="text-xs font-semibold mt-1 font-num">${esc(n.fee.line)}</p>` : ""}
     <p class="net-fee mt-1">${esc(n.fee_note)}</p>`;
 }
 

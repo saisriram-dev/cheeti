@@ -58,7 +58,7 @@ export default {
       show(res.data);
       if (window.matchMedia("(max-width: 1023px)").matches) out.scrollIntoView({ block: "start", behavior: "smooth" });
     };
-    const ask = (text) => run(() => api("/api/text", { method: "POST", body: { text, kind: "requirement" } }), () => ask(text));
+    const ask = (text, source) => run(() => api("/api/text", { method: "POST", body: { text, kind: "requirement", source } }), () => ask(text, source));
     const sample = async () => {
       const samples = await loadSamples();
       const s = samples.find((x) => x.kind === "requirement");
@@ -72,7 +72,7 @@ export default {
 
     const mic = $('[data-action="mini-mic"]', root);
     mic.addEventListener("click", bindMiniMic(mic, input, {
-      onText: (text) => ask(text),
+      onText: (text) => ask(text, "speech"),
       onError: (message) => { retry = null; out.innerHTML = errorState(message, { title: "Didn't catch that" }); },
     }));
     root.addEventListener("submit", (event) => {

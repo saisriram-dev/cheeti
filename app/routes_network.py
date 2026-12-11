@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 
-from app import auth, network
+from app import auth, entitlements, network
 
 router = APIRouter()
 BODY_DOCS = {"requestBody": {"content": {"application/json": {"schema": {"type": "object"}}}}}
@@ -63,13 +63,22 @@ def opportunities(request: Request) -> JSONResponse:
 
 @router.post("/api/network/request", openapi_extra=BODY_DOCS)
 async def request_intro(request: Request) -> JSONResponse:
-    """{opp_id, split_client_pct?} -> an intro request with my proposed split (default 50)."""
+    """{opp_id, split_client_pct?} -> an intro request with my proposed split (default 50).
+
+    Free plan: 1 outgoing request a month (402 after that); receiving is always unlimited.
+    """
     body = await _body(request)
+    broker = auth.current_broker(request)
     try:
-        return JSONResponse(network.request_intro(_me(request), str(body.get("opp_id") or ""),
-                                                  body.get("split_client_pct")), status_code=201)
+        entitlements.guard(broker, "network_request")
+        out = network.request_intro(broker["id"], str(body.get("opp_id") or ""),
+                                    body.get("split_client_pct"))
+    except entitlements.PlanLimit as exc:
+        return JSONResponse(exc.payload(), status_code=402)
     except network.NetworkError as exc:
         return error(exc.message, exc.status)
+    entitlements.record(broker["id"], "network_request")
+    return JSONResponse(out, status_code=201)
 
 
 @router.get("/api/network/requests")

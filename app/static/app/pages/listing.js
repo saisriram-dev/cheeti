@@ -123,7 +123,8 @@ export default {
 
     const amend = (text, retry = "say-fix") => guarded(async () => {
       const prev = r.listing;
-      const res = await api(`/api/listings/${encodeURIComponent(r.id)}/amend`, { method: "POST", body: { text } });
+      const res = await api(`/api/listings/${encodeURIComponent(r.id)}/amend`, { method: "POST",
+        body: { text, source: retry === "say-fix" ? "speech" : undefined } });   // spoken fix = a voice note
       if (!alive()) return;
       if (!accept(res, { prev, saved: "Updated" })) alert(res.error, retry);
     });

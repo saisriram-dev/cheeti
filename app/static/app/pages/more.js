@@ -21,6 +21,15 @@ function networkSub() {
   return "Co-broke without showing your inventory";
 }
 
+/** "Pro trial · 9 days left", "Free · upgrade any time", "Pro · ₹299 founding". */
+function planSub() {
+  const p = app.billing && app.billing.plan;
+  if (!p) return "Free, Pro or Team · see what you use";
+  if (p.trial && p.trial_days_left !== null) return `${p.label} · ${p.trial_days_left} days left`;
+  if (p.plan === "free") return "Free · upgrade any time";
+  return p.coupon === "FOUNDING299" && p.plan === "pro" ? `${p.label} · founding price` : p.label;
+}
+
 export default {
   title: "More",
   render({ root, go }) {
@@ -38,6 +47,8 @@ export default {
         </section>
         <nav class="menu" aria-label="Account and tools">
           ${item({ href: "#/privacy", ico: "shield", title: "Privacy", sub: "Access log, export, delete everything" })}
+          ${item({ href: "#/plans", ico: "rupee", title: "Plan & billing", sub: planSub() })}
+          ${item({ href: "#/team", ico: "users", title: "Team", sub: "Team plan: up to 5 brokers, one dashboard" })}
           ${item({ href: "#/network", ico: "network", title: "Network", sub: networkSub() })}
           ${item({ href: "#/stats", ico: "stats", title: "Stats", sub: "Listings, matches, deals · soon" })}
           ${item({ href: "#/settings", ico: "gear", title: "Settings", sub: "Name, city, language" })}

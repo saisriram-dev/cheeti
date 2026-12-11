@@ -1,7 +1,8 @@
 // Cheeti app entry: boot the broker, the frame and the hash router.
 
-import { api, loadMe, loadNetwork } from "./api.js";
+import { api, app, loadMe, loadNetwork } from "./api.js";
 import { startLock } from "./components/lock.js";
+import { upgradeSheet } from "./components/upgrade.js";
 import { drawShell, paintBadges } from "./components/shell.js";
 import { DEFAULT, match, start } from "./router.js";
 import { storageGet, toast } from "./ui.js";
@@ -54,8 +55,9 @@ async function boot() {
   const want = firstHash();
   if (location.hash !== want) history.replaceState(null, "", `/app${want}`);
   document.addEventListener("click", onClick);
-  document.addEventListener("cheeti:me", () => { drawShell(); loadNetwork(); });
+  document.addEventListener("cheeti:me", () => { drawShell(); loadNetwork(); app.billing = null; });
   document.addEventListener("cheeti:network", () => paintBadges());
+  document.addEventListener("cheeti:limit", (event) => upgradeSheet(event.detail));   // any 402 -> upgrade
   await loadMe();   // not logged in -> Ravi Realty (demo) with via_default; a judge is never blocked
   start(drawShell);
   startLock();      // "Lock" in More + auto-lock after 5 minutes idle

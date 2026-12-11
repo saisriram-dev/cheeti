@@ -60,6 +60,26 @@ def whatsapp_app_secret() -> str | None:
     return get_key("WHATSAPP_APP_SECRET")
 
 
+def razorpay_key_id() -> str | None:
+    """Razorpay key id (test mode for the pilot)."""
+    return get_key("RAZORPAY_KEY_ID")
+
+
+def razorpay_key_secret() -> str | None:
+    """Razorpay key secret: signs orders and checks payment signatures. Never logged."""
+    return get_key("RAZORPAY_KEY_SECRET")
+
+
+def razorpay_webhook_secret() -> str | None:
+    """Razorpay webhook secret, for checking webhook signatures."""
+    return get_key("RAZORPAY_WEBHOOK_SECRET")
+
+
+def razorpay_enabled() -> bool:
+    """Real (test-mode) Razorpay only when both its key id and secret are set."""
+    return razorpay_key_id() is not None and razorpay_key_secret() is not None
+
+
 def wispr_key() -> str | None:
     """Wispr Flow API key."""
     return get_key("WISPR_API_KEY")

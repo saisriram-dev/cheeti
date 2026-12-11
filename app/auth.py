@@ -23,7 +23,7 @@ from typing import Iterator
 
 from fastapi import Request
 
-from app import crypto, store
+from app import crypto, entitlements, store
 
 COOKIE = "cheeti_session"
 SESSION_DAYS = 30
@@ -68,6 +68,7 @@ def insert_demo_brokers(conn: sqlite3.Connection) -> None:
             (broker["id"], broker["name"], pin_hash, salt, broker.get("city", "Hyderabad"),
              broker.get("language", "te-en"), int(bool(broker.get("is_demo"))),
              broker["demo_pin"], now()))
+        entitlements.apply_demo_plan(conn, broker["id"])  # B01 Pro (FOUNDING299), B02 free
         if broker["id"] != store.DEFAULT_BROKER:  # B01's seeds are the Round 2 seeds
             store.seed_broker(conn, broker["id"])
 
@@ -293,11 +294,14 @@ def signup(name: str, phone: str, pin: str, city: str = "", language: str = "") 
             raise AuthError("This phone number already has an account. Please log in.", 409)
         broker_id = _next_broker_id(conn)
         salt, pin_hash = _new_pin_hash(pin)
+        trial = entitlements.trial_values()  # every new broker: a 14-day Pro trial
         conn.execute(
             "INSERT INTO brokers (id, name, phone_enc, phone_hash, pin_hash, pin_salt, city, "
-            "language, is_demo, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)",
+            "language, is_demo, created_at, plan, plan_period, plan_until, trial_ends_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)",
             (broker_id, name, crypto.encrypt(digits), phone_hash, pin_hash, salt, city,
-             language, now()))
+             language, now(), trial["plan"], trial["plan_period"], trial["plan_until"],
+             trial["trial_ends_at"]))
         token = _new_session(conn, broker_id)
         return public(_row(conn, broker_id)), token
 
@@ -359,4 +363,5 @@ def reset_demo(broker_id: str) -> None:
             raise AuthError("Only demo brokers can be reset", 403)
         conn.execute("UPDATE brokers SET failed_pins = 0, locked_until = 0 WHERE id = ?",
                      (broker_id,))
+        entitlements.apply_demo_plan(conn, broker_id)  # the demo plan comes back too
     store.reset_broker(broker_id)

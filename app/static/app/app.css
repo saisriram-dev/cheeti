@@ -438,3 +438,38 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 .net-offer-you { background: color-mix(in srgb, var(--saffron) 18%, var(--paper)); }
 .net-offer-split { font-family: var(--f-display); font-weight: 800; font-size: 18px; letter-spacing: -.01em; margin-top: 2px; }
 .contents { display: contents; }
+
+/* ---------------------------------------------------------------- F09B plans + billing */
+.plan-chip { display: inline-flex; align-items: center; min-height: 32px; padding: 0 12px; border-radius: 9999px; font-size: 12.5px; font-weight: 700; background: var(--saffron); color: var(--ink); border: 1px solid var(--ink); }
+.plan-chip.is-free { background: var(--paper); }
+.plan-chip:focus-visible { outline: 3px solid var(--tomato); outline-offset: 2px; }
+.plan-chip[hidden] { display: none; }
+.plan-badge { display: inline-block; padding: 4px 12px; border-radius: 9999px; font-weight: 800; font-size: 14px; background: var(--ink); color: var(--bone); }
+.plan-badge.plan-free { background: var(--bone); color: var(--ink); border: 1px solid var(--line-2); }
+.plan-meters { display: grid; gap: 12px; }
+.plan-meter-label { display: flex; justify-content: space-between; gap: 8px; font-size: 13.5px; font-weight: 600; }
+.plan-meter { display: block; height: 10px; margin-top: 6px; border-radius: 9999px; background: color-mix(in srgb, var(--ink) 8%, var(--bone)); overflow: hidden; }
+.plan-meter > span { display: block; height: 100%; border-radius: inherit; background: var(--leaf); }
+.plan-meter.is-warn > span { background: var(--turmeric); }
+.plan-meter.is-full > span { background: var(--brick); }
+.plan-grid { display: grid; gap: 16px; }
+@media (min-width: 900px) { .plan-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.plan-card { display: flex; flex-direction: column; }
+.plan-card > .mt-4:last-child { margin-top: auto; padding-top: 16px; }
+.plan-card.is-pick { border: 2px solid var(--ink); }
+.plan-card.is-current { box-shadow: 0 0 0 3px var(--saffron); }
+.plan-price { font-family: var(--f-display); font-weight: 800; font-size: 34px; letter-spacing: -.03em; line-height: 1; }
+.plan-price small { font-family: var(--f-sans); font-size: 13px; font-weight: 600; letter-spacing: 0; color: var(--ink-2); margin-left: 4px; }
+.plan-points { display: grid; gap: 8px; font-size: 14px; }
+.plan-points li { display: flex; gap: 8px; align-items: flex-start; }
+.plan-points svg { color: var(--leaf); margin-top: 2px; }
+.plan-seg { min-width: 280px; }
+.sandbox-banner { display: flex; gap: 8px; align-items: center; justify-content: center; text-align: center; padding: 10px 14px; border-radius: 14px; font-weight: 800; letter-spacing: .02em; background: var(--turmeric-tint); color: var(--turmeric-ink); border: 2px dashed var(--turmeric); }
+.sandbox-big { font-size: 18px; padding: 18px; }
+.bill { display: grid; gap: 0; }
+.bill > div { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
+.bill dd { font-weight: 700; }
+.bill .bill-total { border-bottom: 0; font-size: 18px; font-weight: 800; }
+.team-list { padding: 4px 0; }
+.team-member { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--line); }
+.team-member:first-child { border-top: 0; }

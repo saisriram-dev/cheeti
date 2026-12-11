@@ -23,6 +23,9 @@ const ROUTES = [
   ["privacy", "more", () => import("./pages/privacy.js")],
   ["voicelab", "more", () => import("./pages/voicelab.js")],
   ["network", "more", () => import("./pages/network.js")],
+  ["plans", "more", () => import("./pages/plans.js")],
+  ["pay/:id", "more", () => import("./pages/pay.js")],
+  ["team", "more", () => import("./pages/team.js")],
   ["stats", "more", () => import("./pages/soon.js")],
 ];
 export const DEFAULT = "#/home";

@@ -41,7 +41,7 @@ export function explainer() {
         <li><b>A broker with a matching client asks for an intro.</b> You see their client blind too: what they want, not who they are.</li>
         <li><b>You both agree on the split.</b> The asking broker proposes one; you accept it, counter or decline, and they can counter back. Only when you both agree do you see each other: name, city, WhatsApp, the flat and the client. A deal lands in both pipelines.</li>
       </ol>
-      <p class="text-sm text-slate-600 mt-3">Everything is private by default. Cheeti fee: 10% of the commission, only when a network deal closes.</p>
+      <p class="text-sm text-slate-600 mt-3">Everything is private by default. Cheeti fee, only when a network deal closes: 10% of your share on Free, 7% on Pro, 5% on Team.</p>
       <button type="button" class="btn-ink w-full mt-4" data-sheet-close autofocus>Got it</button>`,
   });
 }
@@ -226,6 +226,7 @@ function activeCard(a) {
       <p class="text-sm mt-3"><b>Flat:</b> ${esc(flat)}</p>
       <p class="text-sm mt-1"><b>Client:</b> ${esc(person)} — ${esc(want)}</p>
       <p class="text-sm mt-2"><b>Split agreed by both:</b> you ${esc(a.split.mine)}% · them ${esc(a.split.theirs)}%${a.commission_expected ? ` · you ≈ <b class="font-num">${esc(rupees(a.commission_expected))}</b>` : ""}</p>
+      ${a.fee ? `<p class="text-sm font-semibold mt-2 font-num">${esc(a.fee.line)}</p>` : ""}
       <p class="net-fee mt-2">${esc(a.fee_note)}</p>
       ${a.deal ? `<a href="#/deals" class="btn-outline btn-sm mt-3">${icon("deals", "w-4 h-4")} Deal ${esc(a.deal.id)} in Deals</a>` : ""}
     </li>`;

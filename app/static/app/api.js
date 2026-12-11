@@ -11,6 +11,7 @@ export const app = {
   inbox: null,            // last INBOX RESULT
   samples: null,          // GET /api/samples
   network: null,          // GET /api/network/summary {opportunities, incoming_requests, active}
+  billing: null,          // GET /api/billing/me {plan, usage, invoices, sandbox}
 };
 
 export function friendly(message) {
@@ -34,7 +35,12 @@ export async function api(path, { method = "GET", body, form, timeout = REQUEST_
     const res = await fetch(path, opts);
     let data = null;
     try { data = await res.json(); } catch (_) { data = null; }
-    if (!res.ok) return { ok: false, status: res.status, error: friendly(data && data.error) };
+    if (res.status === 402 && data && data.error === "plan limit") {
+      document.dispatchEvent(new CustomEvent("cheeti:limit", { detail: data }));   // -> upgrade sheet
+      const said = data.say && (data.say.en || "");
+      return { ok: false, status: 402, error: friendly(said || "Plan limit reached"), data };
+    }
+    if (!res.ok) return { ok: false, status: res.status, error: friendly(data && data.error), data };
     return { ok: true, status: res.status, data };
   } catch (err) {
     if (err && err.name === "AbortError") {
@@ -68,6 +74,19 @@ export async function loadNetwork() {
     document.dispatchEvent(new CustomEvent("cheeti:network", { detail: res.data }));
   }
   return res;
+}
+
+/** My plan + this month's usage (Home chip, Plans page). */
+export async function loadBilling() {
+  const res = await api("/api/billing/me");
+  if (res.ok) app.billing = res.data;
+  return res;
+}
+
+/** The broker's language as a say-key: te / hi / en. */
+export function sayLang(me = app.me) {
+  const lang = (me && me.language) || "te-en";
+  return lang.startsWith("hi") ? "hi" : (lang === "en" ? "en" : "te");
 }
 
 export async function loadSamples() {

@@ -19,7 +19,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app import audio, auth, clients as client_book, config, pipeline, store, stt, tts
+from app import audio, auth, clients as client_book, config, entitlements, pipeline, store, stt, tts
 
 APP_DIR = Path(__file__).resolve().parent
 FIXTURES = APP_DIR / "fixtures"
@@ -94,10 +94,12 @@ def health() -> dict:
 class TextIn(BaseModel):
     text: str = ""
     kind: Literal["listing", "requirement"] = "listing"
+    source: str | None = None  # "speech" = browser speech (counts as a voice note); typed: none
 
 
 class AmendIn(BaseModel):
     text: str = ""
+    source: str | None = None
 
 
 class FixIn(BaseModel):
@@ -163,6 +165,16 @@ def broker_id(request: Request) -> str:
     return auth.current_broker(request)["id"]
 
 
+def over_limit(broker: dict, *kinds: str) -> JSONResponse | None:
+    """HTTP 402 (plan limit) if one more of any `kind` breaks the broker's plan, else None."""
+    try:
+        for kind in kinds:
+            entitlements.guard(broker, kind)
+    except entitlements.PlanLimit as exc:
+        return JSONResponse(exc.payload(), status_code=402)
+    return None
+
+
 @app.post("/api/samples/{sample_id}/run")
 def run_sample(sample_id: str, request: Request) -> JSONResponse:
     """Run a sample's saved transcript through parse -> match -> share (no keys needed)."""
@@ -170,7 +182,12 @@ def run_sample(sample_id: str, request: Request) -> JSONResponse:
     if not sample:
         return error("Not found", 404)
     args = (sample["transcript_en"], sample["transcript_original"], "sample", sample["language"])
-    owner = broker_id(request)
+    broker = auth.current_broker(request)
+    owner = broker["id"]
+    if sample["kind"] != "requirement" and not store.find_by_source(f"sample:{sample_id}", owner):
+        blocked = over_limit(broker, "active_listing")  # a sample is never a voice note
+        if blocked:
+            return blocked
     if sample["kind"] == "requirement":
         result = pipeline.run_requirement(*args, broker_id=owner)
     else:
@@ -182,11 +199,19 @@ def run_sample(sample_id: str, request: Request) -> JSONResponse:
 
 @app.post("/api/text")
 def run_text(body: TextIn, request: Request) -> JSONResponse:
-    """Typed (or browser-spoken) listing or requirement."""
+    """Typed (or browser-spoken: source "speech", counted as a voice note) listing or requirement."""
     if not body.text.strip():
         return error("Please say or type something first")
-    return JSONResponse(pipeline.run_text(body.text.strip(), body.kind,
-                                          broker_id=broker_id(request)))
+    broker = auth.current_broker(request)
+    voice = entitlements.is_voice(body.source)
+    kinds = (["voice_note"] if voice else []) + (["active_listing"] if body.kind == "listing" else [])
+    blocked = over_limit(broker, *kinds)
+    if blocked:
+        return blocked
+    result = pipeline.run_text(body.text.strip(), body.kind, broker_id=broker["id"])
+    if voice:
+        entitlements.record(broker["id"], "voice_note")
+    return JSONResponse(result)
 
 
 @app.post("/api/listings/{listing_id}/amend")
@@ -194,8 +219,17 @@ def amend(listing_id: str, body: AmendIn, request: Request) -> JSONResponse:
     """Update only the fields said in the text, then re-match."""
     if not body.text.strip():
         return error("Please say or type the fix first")
-    result = pipeline.amend_listing(listing_id, body.text.strip(), broker_id(request))
-    return JSONResponse(result) if result else error("Listing not found", 404)
+    broker = auth.current_broker(request)
+    voice = entitlements.is_voice(body.source)
+    blocked = over_limit(broker, "voice_note") if voice else None
+    if blocked:
+        return blocked
+    result = pipeline.amend_listing(listing_id, body.text.strip(), broker["id"])
+    if not result:
+        return error("Listing not found", 404)
+    if voice:
+        entitlements.record(broker["id"], "voice_note")
+    return JSONResponse(result)
 
 
 @app.post("/api/listings/{listing_id}/fix")
@@ -346,7 +380,12 @@ async def voice_notes(request: Request) -> JSONResponse:
         return error("Please attach a voice note (form field 'files')")
     form = await request.form()
     kind = "requirement" if form.get("kind") == "requirement" else "listing"
-    owner = broker_id(request)
+    broker = auth.current_broker(request)
+    owner = broker["id"]
+    blocked = over_limit(broker, "voice_note", *(["active_listing"] if kind == "listing" else []))
+    if blocked:
+        await _close(uploads)
+        return blocked
     results, failures = [], []
     try:
         for upload in uploads:
@@ -361,6 +400,7 @@ async def voice_notes(request: Request) -> JSONResponse:
                 results.append({"error": message, "filename": upload.filename})
     finally:
         await _close(uploads)
+    entitlements.record(owner, "voice_note", len(uploads) - len(failures))
     if len(failures) == len(uploads):
         return error(results[0]["error"], failures[0])
     return JSONResponse(results)

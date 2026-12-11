@@ -9,7 +9,7 @@ from pathlib import Path
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from app import auth, inbox
+from app import auth, entitlements, inbox
 
 router = APIRouter()
 log = logging.getLogger("cheeti")
@@ -28,8 +28,11 @@ def error(message: str, status: int = 400) -> JSONResponse:
 async def _run(export: inbox.Export, request: Request) -> JSONResponse:
     """Run an import for the current broker; friendly errors only (details in the log)."""
     try:
-        broker_id = auth.current_broker(request)["id"]
-        return JSONResponse(await inbox.run_import(export, broker_id))
+        broker = auth.current_broker(request)
+        entitlements.guard(broker, "active_listing")  # imports add listings (text: no voice note)
+        return JSONResponse(await inbox.run_import(export, broker["id"]))
+    except entitlements.PlanLimit as exc:
+        return JSONResponse(exc.payload(), status_code=402)
     except inbox.InboxError as exc:
         return error(str(exc))
     except Exception:  # never show a stack trace

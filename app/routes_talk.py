@@ -7,7 +7,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from app import auth, config, talk, tts
+from app import auth, config, entitlements, talk, tts
 
 router = APIRouter()
 
@@ -24,6 +24,7 @@ class TurnIn(BaseModel):
     text_original: str = ""
     language: str | None = None       # a hand-picked language: always wins
     language_code: str | None = None  # what Sarvam heard: te-IN / hi-IN / en-IN
+    source: str | None = None         # "speech" / "voice" = spoken (a voice note); typed: none
 
 
 class VoiceIn(BaseModel):
@@ -40,10 +41,17 @@ def error(message: str, status: int = 400) -> JSONResponse:
 
 @router.post("/api/talk/start")
 def talk_start(body: StartIn, request: Request) -> JSONResponse:
-    """Open a talk session for this broker; Cheeti's first line comes back in `say`."""
+    """Open a talk session for this broker; Cheeti's first line comes back in `say`.
+
+    A talk ends in a NEW listing, so a free broker at the active-listing limit gets 402 here.
+    """
+    broker = auth.current_broker(request)
     try:
-        return JSONResponse(talk.start(auth.current_broker(request)["id"], body.kind,
-                                       body.language))
+        if body.kind == "listing":
+            entitlements.guard(broker, "active_listing")
+        return JSONResponse(talk.start(broker["id"], body.kind, body.language))
+    except entitlements.PlanLimit as exc:
+        return JSONResponse(exc.payload(), status_code=402)
     except talk.TalkError as exc:
         return error(exc.message, exc.status)
 
@@ -53,11 +61,19 @@ def talk_turn(body: TurnIn, request: Request) -> JSONResponse:
     """One thing the broker said (typed/browser text, or both Sarvam texts) -> the next step."""
     text_en = body.text_en or body.text
     text_original = body.text_original or body.text or text_en
+    broker = auth.current_broker(request)
+    spoken = bool(body.language_code) or entitlements.is_voice(body.source)  # Sarvam or browser
     try:
-        out = talk.turn(body.session_id, auth.current_broker(request)["id"], text_en,
-                        text_original, body.language, body.language_code)
+        if spoken:
+            entitlements.guard(broker, "voice_note")
+        out = talk.turn(body.session_id, broker["id"], text_en, text_original, body.language,
+                        body.language_code)
+    except entitlements.PlanLimit as exc:
+        return JSONResponse(exc.payload(), status_code=402)
     except talk.TalkError as exc:
         return error(exc.message, exc.status)
+    if spoken:
+        entitlements.record(broker["id"], "voice_note")
     return JSONResponse(out)
 
 

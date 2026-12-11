@@ -1,6 +1,6 @@
 // #/home: greeting, the big mic (speak a listing), Talk mode, Today's brief, quick actions, money card.
 
-import { api, app, loadNetwork, loadSamples, shortName } from "../api.js";
+import { api, app, loadBilling, loadNetwork, loadSamples, shortName } from "../api.js";
 import { countUp, whenText } from "../components/deals.js";
 import { bigMicHTML, bindBigMic } from "../components/mic.js";
 import { $, esc, icon, sheet, closeSheet, toast } from "../ui.js";
@@ -50,6 +50,21 @@ function moneyLists(m) {
     </div>`;
 }
 
+/** "Pro trial · 9 days left" / "Free · 12/30 voice notes" / "Pro": a small chip to #/plans. */
+async function paintPlanChip(root, alive) {
+  const res = await loadBilling();
+  const chip = $("[data-plan-chip]", root);
+  if (!alive() || !res.ok || !chip) return;
+  const { plan, usage } = res.data;
+  let text = plan.label;
+  if (plan.trial && plan.trial_days_left !== null) text = `${plan.label} · ${plan.trial_days_left} day${plan.trial_days_left === 1 ? "" : "s"} left`;
+  else if (plan.plan === "free" && usage.voice_note) text = `Free · ${usage.voice_note.used}/${usage.voice_note.limit} voice notes`;
+  chip.textContent = text;
+  chip.setAttribute("aria-label", `Your plan: ${text}. Open plan and billing`);
+  chip.classList.toggle("is-free", plan.plan === "free");
+  chip.hidden = false;
+}
+
 function sampleChip(s) {
   const tag = { en: "EN", "hi-en": "HI-EN" }[s.language] || "TE-EN";
   return `<button type="button" class="sample-chip" data-sample="${esc(s.id)}" title="${esc(s.title)}"><span class="tag">${tag}</span><span>${esc(s.title)}</span>${s.audio_url ? icon("speaker", "w-3.5 h-3.5 flex-none opacity-70") : ""}</button>`;
@@ -65,6 +80,7 @@ export default {
         <div>
           <h1 class="hello" tabindex="-1" data-page-title>${esc(greeting(me))}, <em>${esc(shortName(me))}</em></h1>
           <p class="page-sub">${esc((me && me.city) || "Hyderabad")} · ${me && me.counts ? `${esc(me.counts.listings)} listings · ${esc(me.counts.clients)} clients` : "your inventory, by voice"}</p>
+          <a href="#/plans" class="plan-chip mt-2" data-plan-chip hidden></a>
         </div>
         <div class="grid-2">
           <section class="card mic-card" aria-label="Speak a listing">
@@ -108,8 +124,10 @@ export default {
         </div>
       </div>`;
 
+    paintPlanChip(root, alive);
+
     const mic = bindBigMic(root, {
-      onText: (text) => makeListing(() => api("/api/text", { method: "POST", body: { text, kind: "listing" } }), "voice note"),
+      onText: (text) => makeListing(() => api("/api/text", { method: "POST", body: { text, kind: "listing", source: "speech" } }), "voice note"),
       onBlob: (blob, name) => makeListing(() => sendNote(blob, name, "listing"), "voice note"),
       onError: (message) => toast(message),
     });

@@ -204,13 +204,13 @@ def test_accept_reveals_both_and_makes_two_deals(ravi: TestClient, sri: TestClie
     assert seen["listing"]["rent"] == 29000 and seen["listing"]["floor"] == 5
     assert "owner_name" not in seen["listing"] and "Anand" not in json.dumps(seen)
     assert seen["split"] == {"mine": 50, "theirs": 50}
-    assert "10% of the commission" in seen["fee_note"]
+    assert "7% of your share" in seen["fee_note"]  # F09B: each broker's own plan fee (B01 Pro)
     ravi_deal = next(d for d in ravi.get("/api/deals").json() if d.get("network"))
     sri_deal = next(d for d in sri.get("/api/deals").json() if d.get("network"))
-    for deal, partner in ((ravi_deal, "B02"), (sri_deal, "B01")):
+    for deal, partner, fee in ((ravi_deal, "B02", 7), (sri_deal, "B01", 10)):
         assert deal["stage"] == "sent" and deal["split_pct"] == 50
         assert deal["partner_broker_id"] == partner and deal["commission_expected"] == 14500
-        assert "10% of the commission" in deal["network"]["fee_note"]
+        assert f"{fee}% of your share" in deal["network"]["fee_note"]  # F09B: by plan
     assert ravi_deal["client_id"] == "C01" and ravi_deal["listing"]["title"] != "Listing removed"
     assert all(c["my_client"]["id"] != "C01" or c["locality"] != "Kondapur"
                or c["rent_band"] != "₹28k–30k" for c in opps(ravi))

@@ -189,6 +189,68 @@ def m008_split_offers(conn: sqlite3.Connection) -> None:
     ensure_column(conn, "intros", "offers", "TEXT NOT NULL DEFAULT '[]'")
 
 
+def m009_plans(conn: sqlite3.Connection) -> None:
+    """Plans + billing (F09B): plan columns on brokers, usage, checkouts, invoices, teams."""
+    for column, sql in (("plan", "TEXT NOT NULL DEFAULT 'free'"), ("plan_period", "TEXT"),
+                        ("plan_until", "TEXT"), ("trial_ends_at", "TEXT"), ("coupon", "TEXT"),
+                        ("team_id", "TEXT"), ("plan_cancelled_at", "TEXT")):
+        ensure_column(conn, "brokers", column, sql)
+    _run(conn, """
+    CREATE TABLE IF NOT EXISTS usage (
+        broker_id TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        month TEXT NOT NULL,
+        count INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (broker_id, kind, month)
+    );
+    CREATE TABLE IF NOT EXISTS checkouts (
+        id TEXT PRIMARY KEY,
+        broker_id TEXT NOT NULL,
+        plan TEXT NOT NULL,
+        period TEXT NOT NULL,
+        coupon TEXT,
+        amount_paise INTEGER NOT NULL,
+        gst_paise INTEGER NOT NULL,
+        total_paise INTEGER NOT NULL,
+        provider TEXT NOT NULL,
+        provider_ref TEXT,
+        status TEXT NOT NULL DEFAULT 'created',
+        created_at TEXT NOT NULL,
+        paid_at TEXT
+    );
+    CREATE TABLE IF NOT EXISTS invoices (
+        id TEXT PRIMARY KEY,
+        broker_id TEXT NOT NULL,
+        checkout_id TEXT NOT NULL,
+        lines TEXT NOT NULL DEFAULT '[]',
+        subtotal_paise INTEGER NOT NULL,
+        gst_paise INTEGER NOT NULL,
+        total_paise INTEGER NOT NULL,
+        issued_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS teams (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        owner_broker_id TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS team_invites (
+        id TEXT PRIMARY KEY,
+        team_id TEXT NOT NULL,
+        phone_hash TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending',
+        created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_checkouts_broker ON checkouts (broker_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_invoices_broker ON invoices (broker_id, issued_at);
+    CREATE INDEX IF NOT EXISTS idx_brokers_team ON brokers (team_id);
+    CREATE INDEX IF NOT EXISTS idx_invites_team ON team_invites (team_id, status)""")
+    from app import entitlements  # late import: entitlements imports store, store imports us
+
+    for broker_id in ("B01", "B02"):  # demo brokers already in an older DB get their plans
+        entitlements.apply_demo_plan(conn, broker_id)
+
+
 MIGRATIONS: list[tuple[int, str, Callable[[sqlite3.Connection], None]]] = [
     (1, "core listings + clients", m001_core),
     (2, "accounts + sessions", m002_accounts),
@@ -198,6 +260,7 @@ MIGRATIONS: list[tuple[int, str, Callable[[sqlite3.Connection], None]]] = [
     (6, "rate limits", m006_rate_limits),
     (7, "cheeti network", m007_network),
     (8, "network split offers", m008_split_offers),
+    (9, "plans + billing", m009_plans),
 ]
 LATEST = MIGRATIONS[-1][0]
 

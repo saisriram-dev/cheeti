@@ -180,7 +180,7 @@ export default {
         onInterim: (text) => { if (text) el("you").textContent = text; },
         onLevel: level,
         onPhase: (p) => { if (p === "sending") phase("thinking", "Got it…"); },
-        onText: (en, original, code) => send(en, original, code),
+        onText: (en, original, code) => send(en, original, code, "speech"),
         onError: (message) => {
           s.listener = null;
           if (!alive() || s.ended) return;
@@ -192,20 +192,20 @@ export default {
       });
     }
 
-    async function send(en, original, code = null) {
+    async function send(en, original, code = null, source = undefined) {
       s.listener = null;
       if (!alive() || s.ended || !s.sid) return;
       showError("");
       el("you").textContent = original || en;
       phase("thinking", "Got it…");
       const res = await api("/api/talk/turn", { method: "POST", body: {
-        session_id: s.sid, text_en: en, text_original: original, language_code: code || undefined,
+        session_id: s.sid, text_en: en, text_original: original, language_code: code || undefined, source,
       } });
       if (!alive() || s.ended) return;
       if (!res.ok) {
         if (res.status === 404 || res.status === 409) { endTalk("This talk ended. Start a new one."); return; }
         phase("idle", "");
-        s.last = { en, original, code };
+        s.last = { en, original, code, source };
         showError(res.error);
         return;
       }
@@ -273,7 +273,7 @@ export default {
       } else if (action === "retry") {
         showError("");
         if (s.last === "start" || !s.sid) begin();
-        else if (s.last && s.last.en) send(s.last.en, s.last.original, s.last.code);
+        else if (s.last && s.last.en) send(s.last.en, s.last.original, s.last.code, s.last.source);
         else listen();
       }
     });

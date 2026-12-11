@@ -26,7 +26,7 @@ from contextlib import contextmanager
 from typing import Iterator
 from urllib.parse import quote
 
-from app import auth, commands, crypto, deals, privacy, store
+from app import auth, commands, crypto, deals, entitlements, plans, privacy, store
 from app.match import amount, score as match_score
 from app.share import first_name
 
@@ -38,7 +38,6 @@ RENT_STEP = 2_000
 PRICE_STEP = 500_000
 LAKH = 100_000
 CRORE = 10_000_000
-FEE_NOTE = "Cheeti fee: 10% of the commission, only when a network deal closes"
 NO_NUMBER = "demo — no number"
 BLIND_PROMISE = "never your owner, address or name"
 SEED_FILE = "seed_network.json"
@@ -100,6 +99,27 @@ def connect(write: bool = True) -> Iterator[sqlite3.Connection]:
     with store.connect(write) as conn:
         conn.row_factory = sqlite3.Row
         yield conn
+
+
+# ---------------------------------------------------------------- the Cheeti fee (by plan)
+
+
+def fee_note(plan: dict) -> str:
+    """'Cheeti fee: 7% of your share, only when a network deal closes (Pro)'."""
+    label = plans.plan(plan["plan"])["label"]
+    return f"Cheeti fee: {plan['fee_pct']}% of your share, only when a network deal closes ({label})"
+
+
+def fee(share_rupees: int | None, plan: dict) -> dict | None:
+    """Each broker pays HIS plan's fee on HIS share: amounts in paise + a ready line."""
+    if not share_rupees:
+        return None
+    share = int(share_rupees) * 100
+    cut = (share * plan["fee_pct"] + 50) // 100
+    return {"pct": plan["fee_pct"], "share_paise": share, "fee_paise": cut,
+            "net_paise": share - cut,
+            "line": f"Your share {plans.inr(share)} · Cheeti fee {plans.inr(cut)} · "
+                    f"You get {plans.inr(share - cut)} (estimate)"}
 
 
 # ---------------------------------------------------------------- blind views
@@ -514,7 +534,8 @@ def _requirement(client: dict) -> dict:
     return {key: client.get(key) for key in keys}
 
 
-def _active_item(conn: sqlite3.Connection, row: sqlite3.Row, viewer: str) -> dict | None:
+def _active_item(conn: sqlite3.Connection, row: sqlite3.Row, viewer: str,
+                 plan: dict) -> dict | None:
     client_side = row["client_broker_id"] == viewer
     partner_id = row["listing_broker_id"] if client_side else row["client_broker_id"]
     listing = _listing(conn, row["listing_id"], row["listing_broker_id"])
@@ -524,6 +545,7 @@ def _active_item(conn: sqlite3.Connection, row: sqlite3.Row, viewer: str) -> dic
     deal = conn.execute("SELECT id, stage FROM deals WHERE broker_id = ? AND intro_id = ?",
                         (viewer, row["id"])).fetchone()
     mine = row["split_client_pct"] if client_side else 100 - row["split_client_pct"]
+    expected = deals.estimate(listing, mine)
     return {
         "intro_id": row["id"], "side": "client" if client_side else "listing",
         "partner": _partner(conn, partner_id, row["id"]),
@@ -532,9 +554,10 @@ def _active_item(conn: sqlite3.Connection, row: sqlite3.Row, viewer: str) -> dic
                    if client_side else
                    {"first_name": _first(client.get("name")), **_requirement(client)}),
         "score": row["score"], "split": {"mine": mine, "theirs": 100 - mine},
-        "commission_expected": deals.estimate(listing, mine),
+        "commission_expected": expected,
         "deal": {"id": deal["id"], "stage": deal["stage"]} if deal else None,
-        "fee_note": FEE_NOTE, "accepted_at": row["decided_at"], "agreement": agreement(row),
+        "fee_note": fee_note(plan), "fee": fee(expected, plan),
+        "accepted_at": row["decided_at"], "agreement": agreement(row),
     }
 
 
@@ -544,7 +567,8 @@ def active(viewer: str) -> list[dict]:
         rows = conn.execute("SELECT * FROM intros WHERE status = 'accepted' AND "
                             "(client_broker_id = ? OR listing_broker_id = ?) ORDER BY id DESC",
                             (viewer, viewer)).fetchall()
-        items = [_active_item(conn, row, viewer) for row in rows]
+        plan = entitlements.plan_in(conn, viewer)
+        items = [_active_item(conn, row, viewer, plan) for row in rows]
     return [item for item in items if item]
 
 
@@ -643,10 +667,13 @@ def decorate_deal(deal: dict, out: dict) -> None:
         else:
             listing = _listing(conn, row["listing_id"], row["listing_broker_id"])
             client = _client(conn, row["client_id"], row["client_broker_id"])
+        plan = entitlements.plan_in(conn, deal["broker_id"])
+    share = deal.get("commission_earned") or deal.get("commission_expected")
     out["network"] = {"intro_id": deal["intro_id"],
                       "partner_name": partner["name"] if partner else "Partner broker",
                       "partner_city": partner["city"] if partner else "",
-                      "split_pct": deal["split_pct"], "fee_note": FEE_NOTE,
+                      "split_pct": deal["split_pct"], "fee_note": fee_note(plan),
+                      "fee": fee(share, plan),
                       "agreed_by_both": bool(row is not None and agreement(row))}
     if listing and out["listing"].get("title") == "Listing removed":
         out["listing"] = {"id": listing["id"], "title": commands.title(listing),

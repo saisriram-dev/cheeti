@@ -82,14 +82,14 @@ export function openAddClient({ result = null, onSaved }) {
   const input = $("#ac-text", s.el);
   const err = $("[data-err]", s.el);
   let busy = false;
-  const read = async (text) => {
+  const read = async (text, source) => {
     if (busy) return;
     if (!text) { err.textContent = "Say or type the requirement first"; err.hidden = false; return; }
     busy = true;
     err.hidden = true;
     const btn = $('[data-read] button[type="submit"]', s.el);
     btn.textContent = "Reading…";
-    const res = await api("/api/text", { method: "POST", body: { text, kind: "requirement" } });
+    const res = await api("/api/text", { method: "POST", body: { text, kind: "requirement", source } });
     busy = false;
     if (!document.contains(s.el)) return;
     btn.textContent = "Read the requirement";
@@ -98,7 +98,7 @@ export function openAddClient({ result = null, onSaved }) {
   };
   const mic = $('[data-action="mini-mic"]', s.el);
   mic.addEventListener("click", bindMiniMic(mic, input, {
-    onText: (text) => read(text),
+    onText: (text) => read(text, "speech"),
     onError: (message) => { err.textContent = message; err.hidden = false; },
   }));
   $("[data-read]", s.el).addEventListener("submit", (event) => { event.preventDefault(); read(input.value.trim()); });
