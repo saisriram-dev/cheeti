@@ -8,7 +8,7 @@
 > Cheeti listens to one voice note, fills a dozen fields, reads them back and asks only for what's missing.
 > Then it finds the clients who fit and gives him a ready-to-send WhatsApp message — never a phone number.
 
-Built for **India Runs on Voice — Round 2 (Livelihoods and small business)**.
+Built for **India Runs on Voice — Round 2 (Livelihoods and small business)**, and kept building for the **finale (Round 3, demo on 13 Dec)**: see [Finale build](#finale-build-813-dec).
 
 🌐 **Live app:** [cheeti-0ijz.onrender.com](https://cheeti-0ijz.onrender.com/)
 
@@ -35,6 +35,51 @@ SARVAM_API_KEY=<your Sarvam key>
 ```
 
 Restart with `docker compose up --build`. The badge changes to **Live · Sarvam voice**. You can now record or upload Telugu-English voice notes and hear the read-back in a Telugu voice.
+
+---
+
+## Finale build (8–13 Dec)
+
+Everything in this section was **built after Round 2**, on the `finale` branch. The Round 2 page at `/` still works as before; the new phone app lives at **`/app`**.
+
+| Feature | What it does | Where |
+|---|---|---|
+| **Phone app + accounts** | Phone-first app (bottom tabs on a phone, side nav on desktop). Log in with phone + 4-digit PIN, or one tap as a demo broker. Every listing, client, deal and intro belongs to one broker. | `/app`, `app/auth.py` |
+| **Privacy center** | Phone numbers encrypted at rest and masked (`98XXXXXX10`); a full number needs your PIN again. Access log, export as JSON, delete everything. Auto-lock after 5 idle minutes. | `#/privacy`, `app/crypto.py`, `app/privacy.py` |
+| **Talk mode** | Hands-free: Cheeti asks only for what's missing, one question at a time, reads it back and saves on "haan". Replies in the language you spoke. | `#/talk`, `app/talk.py` |
+| **Accuracy 2.0 + Hindi-English** | Hindi-English number words and phrases, a held-out test set, an optional AI second reader that may only fill fields the rules missed. | `app/lang/hi.json`, `eval/` |
+| **Deals + money** | Every client ↔ flat is a deal (sent → visit → token → closed) with the commission estimated and earned, in integer paise. | `#/deals`, `app/deals.py` |
+| **Blind co-broking network** | Share a listing blind: other brokers see bhk, area and a ₹ band only. Both brokers agree on the split before names are revealed. | `#/network`, `app/network.py` |
+| **Plans + billing** | Free / Pro / Team, limits that answer HTTP 402 with an upgrade sheet, GST invoices, Team plan (up to 5 brokers: a dashboard and the team's listings in one view). Sandbox checkout without keys, Razorpay test mode with keys. | `#/plans`, `app/plans.py`, `app/billing.py` |
+| **Cheeti SafeSplit** | The 6 locks for co-broking money (below): signed agreement, Deal Lock, escrow through a licensed payment company, cash path, disputes + evidence, trust score + network pause. | `#/trust`, `app/trust.py`, `app/payments.py` |
+| **Proof + demo tools** | Stats from real rows (voice-to-card median / p90, runs by language, accuracy, plans, SafeSplit totals, "chain verified"). Judge mode, a 7-stop Judge tour, "Stage the SafeSplit scene". | `#/stats`, More → Demo controls, `app/metrics.py`, `app/demo.py` |
+
+**Not built yet** (honestly): the WhatsApp bot (the keys are read, nothing listens yet), Kannada-English (Bengaluru mode), photos in listings.
+
+### Plans + billing
+
+| Plan | Price | Limits | Cheeti fee on a closed network deal |
+|---|---|---|---|
+| Free | ₹0 | 30 voice notes, 25 active listings, 1 network intro request a month | 10% of your share |
+| Pro | ₹499 / month | unlimited (fair use 1,000 voice notes) | 7% |
+| Team | ₹1,999 / month | up to 5 brokers, a team dashboard and the team's listings in one view | 5% |
+
+Prices are in `app/plans.py` (one dict); GST 18% is added at checkout. Coupon `FOUNDING299` gives Pro at ₹299 / month. A request without a session is the demo broker Ravi (Pro), so `/` and CI never hit a limit.
+
+### SafeSplit: the 6 locks
+
+1. **Agreement hash.** An accepted intro gets a co-broking agreement: a frozen terms snapshot (split, fees, 90-day protection, rules) and its SHA-256. Both brokers sign with their PIN.
+2. **Deal Lock.** For 90 days after signing, the listing broker can't close the flat quietly: Cheeti asks *who took it?* The partner's client means a settlement is due; his own client or someone else means the partner is told at once and can challenge within 7 days.
+3. **Escrow via a licensed payment company, with on-hold transfers.** The commission is paid through `app/payments.py` (Razorpay; sandbox without keys). It is split exactly as signed, minus each side's plan fee, and released when both confirm or 72 h after payment with no dispute. **Cheeti never holds money.**
+4. **Cash path.** "I paid my partner ₹X" → the partner confirms with his PIN, or disputes.
+5. **Disputes + evidence.** Either broker can freeze the money before release. The evidence pack holds the signed agreement + hash, every split offer, the close event, payments and the ledger.
+6. **Trust score + network pause.** A score from the append-only, hash-chained `trust_ledger`; an overdue settlement pauses that broker's network until he pays.
+
+### For judges: 60 seconds
+
+1. Open **`/app`** → **More** → **Demo controls** → **Judge mode**. Demo data resets, you're in as **Ravi Realty (demo)**, and the 7-stop **Judge tour** starts on Home (Esc skips it).
+2. **Stage the SafeSplit scene** (More → Demo controls) makes a signed 50/50 co-deal between Ravi and Sri Homes for *Priya (sample)* ↔ Sri's Kondapur 2BHK. Switch to Sri Homes (demo), say or type *"Kondapur 2BHK rented priya ki"* in **Update by voice**, then pay (sandbox) and release.
+3. **More → Stats** shows the proof numbers. A dash (—) means there is no data yet; nothing is made up.
 
 ---
 
@@ -75,12 +120,37 @@ flowchart LR
     DB --> BRIEF["🔊 Today's brief<br/>active · new · stale"]
     BRIEF --> TTS
     SHARE --> CARD["🖼️ Share card<br/>1080×1080 PNG (canvas)"]
+    SHARE --> WA["💬 WhatsApp<br/>wa.me links (broker taps Send)"]
+    WABOT["🤖 WhatsApp bot<br/>(next, not built)"] -.-> PARSE
+
+    subgraph FINALE["Finale build: /app"]
+        AUTH["👤 Accounts<br/>phone + PIN · sessions<br/>every row has broker_id"]
+        PRIV["🔒 Privacy<br/>Fernet-encrypted phones · masked<br/>PIN to reveal · export · delete"]
+        TALK["🗣️ Talk mode<br/>listening → asking → confirm → saved"]
+        DEALS["💰 Deals + money<br/>sent → visit → token → closed (paise)"]
+        NET["🤝 Blind network<br/>blind cards · split offers · reveal on agree"]
+        SAFE["🛡️ SafeSplit<br/>signed agreement · Deal Lock · escrow"]
+        PAY["🏦 payments.py<br/>Razorpay or sandbox"]
+        PLANS["📋 Plans<br/>Free · Pro · Team · 402 limits"]
+        STATS["📊 Stats<br/>metrics table · eval results · ledger check"]
+    end
+    AUTH --> DB
+    PRIV --> DB
+    TALK --> PARSE
+    MATCH --> DEALS
+    DB --> NET
+    NET --> DEALS
+    NET --> SAFE
+    SAFE --> PAY
+    PLANS --> PAY
+    PARSE --> STATS
+    SAFE --> LEDGER[("trust_ledger<br/>append-only, hash-chained")]
 ```
 
 - **Two readers:** Sarvam returns an English translation and a romanized transcript. Both are parsed. The English one wins, and the romanized one fills the gaps. If they disagree on BHK, rent, price or area, the field turns amber and asks: *"Rent 28,000 or 26,000? / Rent 28,000 aa 26,000 aa?"*
 - **Parser** (`app/parse.py`): reads digits, "28k", English number words and Telugu number words (*iravai enimidi velu* = 28,000, *koti iravai laksha* = 1.2 Cr). It also reads Telugu ordinals and directions, and does fuzzy locality matching with `difflib`.
 - **Matcher** (`app/match.py`): uses the same scoring in both directions (listing → clients, client → listings). It only matches the same deal type, never matches closed listings, and returns the top 3 with a score of 50 or more.
-- **Stack:** Python 3.11 + FastAPI, SQLite, one Jinja2 page, one vanilla JS file and Tailwind from its CDN. There is no build step.
+- **Stack:** Python 3.11 + FastAPI, SQLite, Jinja2 pages, vanilla JavaScript ES modules and Tailwind from its CDN. There is no build step. Design notes: [docs/DESIGN.md](docs/DESIGN.md).
 
 ---
 
@@ -100,9 +170,15 @@ Accuracy on the recorded samples, field by field, and the timings are in **[RESU
 
 ## Privacy
 
-- **Phone numbers are masked** (`98XXXXXX10`) the moment they are heard, and they never appear in any shared message or broker-group post.
-- **Audio is not stored.** Voice notes are sent to Sarvam for transcription and then dropped; only the text listing is saved, in a local SQLite file.
-- All sample people are fake and labelled **(sample)**.
+| What | How |
+|---|---|
+| Phone numbers (owners, clients, brokers) | Encrypted at rest (Fernet, key from `CHEETI_SECRET` or a generated secret file next to the DB), shown masked `98XXXXXX10`. The full number appears only after PIN re-entry. Never in shared texts, group posts, share cards, network cards, logs or default API responses. |
+| PIN | Never stored: PBKDF2-SHA256 (200,000 rounds) with a salt. 5 wrong tries lock for 5 minutes; 10 tries a minute per IP or broker answer 429. |
+| Audio | Never kept on disk. Voice notes go to Sarvam for transcription and are dropped; only the text listing is saved. |
+| Your data vs other brokers | Every row belongs to one broker. Other brokers see your listings only as blind network cards, and only if you share them. |
+| Access log, export, delete | In the Privacy center. Delete removes everything; a SafeSplit agreement the other broker needs keeps your name as "Deleted broker". |
+| Stats | The metrics table holds only source, language and timings: no text, no broker, no phone. |
+| Samples | All sample people are fake and labelled **(sample)**; demo brokers are labelled **(demo)**. |
 
 ## What is real vs simulated
 
@@ -113,20 +189,26 @@ Accuracy on the recorded samples, field by field, and the timings are in **[RESU
 | SQLite inventory: new and fixed listings are saved | WhatsApp buttons open a `wa.me` share link; nothing is sent automatically |
 | Browser speech recognition in demo mode (Chrome / Edge) | Demo-mode read-back uses the device's own voice, not Sarvam |
 | Group inbox reads real WhatsApp exports (Android + iPhone, .txt or .zip) | The sample group chat and its brokers are fake |
+| Accounts, PIN login, encrypted phone numbers, privacy export + delete | Demo brokers Ravi Realty (demo) and Sri Homes (demo) with demo PINs 1111 / 2222 |
+| Blind network matching, split offers, the reveal | Seed network shares; both demo brokers are run by us |
+| Plan limits (402), invoices with GST, Team dashboard + team listings | **Sandbox checkout without keys: "SANDBOX · no real money moves"** |
+| Razorpay **test mode** orders, checkout and webhooks when the keys are set | Razorpay test mode moves no real money; live mode is not switched on |
+| SafeSplit: agreement hash, Deal Lock, settlements, disputes, hash-chained trust ledger (verified on the Stats page) | Escrow payouts in sandbox are marked "paid out (sandbox)"; on-hold transfers need a Razorpay Route account |
+| Stats: every number is counted from real rows on the server | Speech cost is an estimate (≈ ₹0.25 per 30-second note), labelled so |
 
 ---
 
 ## Where Cheeti goes next
 
-> **Roadmap: none of this is built yet.** Today Cheeti works in Telugu-English and English only.
+> **Roadmap: none of this is built yet.** Today Cheeti works in Telugu-English, Hindi-English and English. Built since Round 2: see [Finale build](#finale-build-813-dec).
 
-**Every language Sarvam supports.** Next comes every language Sarvam Saaras understands: Assamese, Bengali, Bodo, Dogri, Gujarati, Hindi, Kannada, Kashmiri, Konkani, Maithili, Malayalam, Manipuri, Marathi, Nepali, Odia, Punjabi, Sanskrit, Santali, Sindhi, Tamil, Telugu and Urdu (+ English). Sarvam Bulbul can also speak Hindi, Bengali, Tamil, Telugu, Kannada, Malayalam, Marathi, Gujarati, Punjabi, Odia and English, so Cheeti can talk back in those too. Each new language needs one word file and 20 test clips.
+**Every language Sarvam supports.** Next comes every language Sarvam Saaras understands: Assamese, Bengali, Bodo, Dogri, Gujarati, Kannada, Kashmiri, Konkani, Maithili, Malayalam, Manipuri, Marathi, Nepali, Odia, Punjabi, Sanskrit, Santali, Sindhi, Tamil, Telugu and Urdu (+ English). Sarvam Bulbul can also speak Hindi, Bengali, Tamil, Telugu, Kannada, Malayalam, Marathi, Gujarati, Punjabi, Odia and English, so Cheeti can talk back in those too. Each new language needs one word file and 20 test clips.
 
 **More features on the way:**
 - 📸 Photos in listings
 - 💬 Real WhatsApp sending (Business API)
-- 🤝 Co-broking between brokers
-- 👥 Team inventory for small agencies
+- 💬 The WhatsApp bot (speak to Cheeti inside WhatsApp)
+- 🗺️ Kannada-English for Bengaluru brokers
 - 📄 Rent agreements in one tap
 - 📊 Weekly broker insights
 - ✨ Your idea here: when 3 or more pilot brokers ask for the same thing, it goes on the roadmap.

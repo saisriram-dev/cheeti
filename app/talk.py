@@ -18,7 +18,7 @@ import secrets
 import threading
 import time
 
-from app import areas, auth, llm, pipeline, store
+from app import areas, auth, llm, metrics, pipeline, store
 from app.parse import listing_fields, localities, normalise, parse_listing, tokenize
 from app.share import first_name, floor_text, listing_readback
 
@@ -454,6 +454,7 @@ def _save(session: dict) -> None:
         session["data"], session["found"], session["checks"],
         ". ".join(session["texts_en"]), ". ".join(session["texts_original"]),
         "talk", session["language"], broker_id=session["broker_id"])
+    metrics.record(result, "talk")  # F10: a hands-free listing counts as one run
     say, voice = _saved_lines(result)
     session.update(state="saved", asking=None, result=result, say=say, voice=voice)
 

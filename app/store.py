@@ -343,6 +343,8 @@ def delete_broker_rows(conn: sqlite3.Connection, broker_id: str,
         for intro_id in intro_ids:
             if intro_id not in kept:
                 conn.execute("DELETE FROM intros WHERE id = ?", (intro_id,))
+                if not keep_records:  # demo reset: the partner's half of the co-deal goes too
+                    conn.execute("DELETE FROM deals WHERE intro_id = ?", (intro_id,))
     for table in tables:
         if table in keep or (table == "intros" and keep_records):
             continue

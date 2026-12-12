@@ -167,6 +167,17 @@
     .road-idea h3 { margin-top: 6px; font-family: var(--f-display); font-weight: 800; letter-spacing: -.035em; font-size: clamp(26px, 3vw, 38px); line-height: 1.02; }
     .road-idea p { margin-top: 10px; max-width: 46rem; font-size: 15.5px; color: var(--ink-2); }
     .road-idea .btn-ink { justify-self: start; }
+    .hero-open { flex-basis: 100%; max-width: 22rem; font-size: 17px; }
+    .live-grid { margin-top: 28px; display: grid; gap: 12px; list-style: none; padding: 0; }
+    @media (min-width: 640px) { .live-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (min-width: 1100px) { .live-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    .live-card { display: flex; gap: 12px; align-items: flex-start; min-height: 44px; height: 100%; padding: 16px 18px; border-radius: 6px 6px 18px 18px;
+      background: var(--paper); border: 1.5px solid color-mix(in srgb, var(--live) 45%, transparent); color: var(--ink); }
+    .live-card:hover { border-color: var(--live); }
+    .live-card:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+    .live-tick { flex: none; display: grid; place-items: center; width: 26px; height: 26px; margin-top: 2px; border-radius: 9999px; background: var(--live); color: #fff; font-weight: 800; font-size: 14px; }
+    .live-card b { display: block; font-family: var(--f-display); font-weight: 800; font-size: 19px; letter-spacing: -.02em; line-height: 1.15; }
+    .live-card span.live-say { display: block; margin-top: 4px; font-size: 14.5px; color: var(--ink-2); }
     .road-foot { margin-top: 48px; text-align: center; font-family: var(--f-serif); font-style: italic; font-size: clamp(20px, 2.2vw, 28px); line-height: 1.25; color: var(--ink-2); }
   </style>
 </head>
@@ -211,7 +222,7 @@
     </div>
     <div class="wrap hero-grid">
       <div class="hero-copy">
-        <p class="kicker"><span class="dot dot-live" aria-hidden="true"></span> For Hyderabad brokers · Telugu-English + English</p>
+        <p class="kicker"><span class="dot dot-live" aria-hidden="true"></span> For Hyderabad brokers · Telugu-English, Hindi-English + English</p>
         <h1 id="hero-title" class="mega">
           <span class="line">Speak a</span>
           <span class="line">property.</span>
@@ -227,6 +238,7 @@
             <svg viewBox="0 0 24 24" class="w-4 h-4" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
             Play a sample
           </button>
+          <a href="/app" class="btn-solid btn-lg hero-open">Open the app <span aria-hidden="true">→</span></a>
         </div>
       </div>
       <figure class="hero-slip-wrap" aria-label="A broker's voice note, written on a paper slip">
@@ -669,21 +681,41 @@
       </div>
     </section>
 
-    <!-- Where Cheeti goes next — roadmap. Everything here is labelled "Coming next"; none of it works in this demo yet. -->
+    <!-- Where Cheeti goes next: "Live now" = built and working in /app (finale build, 8–13 Dec); the rest is labelled "Coming next". -->
     <section id="next" class="next" aria-labelledby="next-title">
       <div class="wrap">
-        <p class="eyebrow">Coming next · roadmap</p>
+        <p class="eyebrow">Live now · coming next</p>
         <h2 id="next-title" class="sec-title">Where Cheeti <em>goes next</em>.</h2>
-        <p class="road-sub">Nothing in this section works yet — it's what we're building next, labelled honestly.</p>
+        <p class="road-sub">"Live now" works today in the app (built after Round 2, 8–13 Dec). "Coming next" doesn't work yet; it's what we build next, labelled honestly.</p>
+
+        <!-- Block 0: built since Round 2, each card opens it in the app -->
+        <div class="road-block" role="group" aria-labelledby="road-live-title">
+          <div class="road-head"><h3 id="road-live-title">Live <em>now</em></h3><span class="next-tag">Works today</span></div>
+          <ul class="live-grid" role="list">
+            {% for href, title, say in [
+              ("/app", "A phone app with login", "Phone + 4-digit PIN, or one tap as a demo broker. Every listing and client belongs to one broker."),
+              ("/app#/privacy", "Privacy center", "Phone numbers encrypted and masked; a full number needs your PIN. Access log, export, delete everything."),
+              ("/app#/talk", "Talk mode", "Hands-free: Cheeti asks only for what's missing and answers in the language you spoke."),
+              ("/app#/home", "Hindi-English", "Speak Hindi-English as well as Telugu-English and English; replies come back in your language."),
+              ("/app#/deals", "Deals + money", "Every client ↔ flat is a deal from visit to closed, with the commission counted in rupees."),
+              ("/app#/network", "Blind co-broking network", "Other brokers see a blind card only. Both agree on the split before anything is revealed."),
+              ("/app#/trust", "Cheeti SafeSplit", "Signed co-broking agreements, a 90-day Deal Lock, payment through a licensed payment company, disputes, trust score."),
+              ("/app#/plans", "Plans + billing", "Free, Pro and Team (up to 5 brokers: one dashboard and the team's listings in one view). Sandbox checkout without keys: no real money moves."),
+              ("/app#/stats", "Proof in numbers", "Voice-to-card time, accuracy from our test set, SafeSplit totals and a verified trust ledger.")] %}
+            <li><a class="live-card" href="{{ href }}"><span class="live-tick" aria-hidden="true">✓</span><span><b>{{ title }}</b><span class="live-say">{{ say }}</span></span></a></li>
+            {% endfor %}
+          </ul>
+        </div>
 
         <!-- Block A: languages -->
         <div class="road-block" role="group" aria-labelledby="road-lang-title">
           <div class="road-head"><h3 id="road-lang-title">Every language <em>Sarvam supports</em></h3><span class="next-tag">Coming next</span></div>
-          <p class="road-intro"><b>Today:</b> Telugu-English + English. <b>Next:</b> every language Sarvam's speech models support.</p>
-          <ul class="lang-chips" role="list" aria-label="Languages: Telugu and English are live, the rest are coming next">
+          <p class="road-intro"><b>Today:</b> Telugu-English, Hindi-English + English. <b>Next:</b> every language Sarvam's speech models support.</p>
+          <ul class="lang-chips" role="list" aria-label="Languages: Telugu, Hindi and English are live, the rest are coming next">
             <li class="lang-chip is-live">Telugu <span aria-label="Cheeti can talk back in this language">🔊</span> <span class="lang-live">Live</span></li>
+            <li class="lang-chip is-live">Hindi <span aria-label="Cheeti can talk back in this language">🔊</span> <span class="lang-live">Live</span></li>
             <li class="lang-chip is-live">English <span aria-label="Cheeti can talk back in this language">🔊</span> <span class="lang-live">Live</span></li>
-            {% for lang, speaks in [("Assamese", false), ("Bengali", true), ("Bodo", false), ("Dogri", false), ("Gujarati", true), ("Hindi", true),
+            {% for lang, speaks in [("Assamese", false), ("Bengali", true), ("Bodo", false), ("Dogri", false), ("Gujarati", true),
                                     ("Kannada", true), ("Kashmiri", false), ("Konkani", false), ("Maithili", false), ("Malayalam", true),
                                     ("Manipuri", false), ("Marathi", true), ("Nepali", false), ("Odia", true), ("Punjabi", true),
                                     ("Sanskrit", false), ("Santali", false), ("Sindhi", false), ("Tamil", true), ("Urdu", false)] %}
@@ -711,25 +743,13 @@
             </li>
             <li class="next-card">
               <span class="next-tag">Coming next</span>
-              <div class="road-row"><span class="next-no" aria-hidden="true">03</span><span class="road-emo" aria-hidden="true">🤝</span></div>
-              <h3>Co-broking between brokers</h3>
-              <p>Two brokers opt in and match clients against each other's flats; contacts stay hidden until both say yes.</p>
-            </li>
-            <li class="next-card">
-              <span class="next-tag">Coming next</span>
-              <div class="road-row"><span class="next-no" aria-hidden="true">04</span><span class="road-emo" aria-hidden="true">👥</span></div>
-              <h3>Team inventory for small agencies</h3>
-              <p>One shared list for a small team: everyone speaks listings in, everyone sees the matches.</p>
-            </li>
-            <li class="next-card">
-              <span class="next-tag">Coming next</span>
-              <div class="road-row"><span class="next-no" aria-hidden="true">05</span><span class="road-emo" aria-hidden="true">📄</span></div>
+              <div class="road-row"><span class="next-no" aria-hidden="true">03</span><span class="road-emo" aria-hidden="true">📄</span></div>
               <h3>Rent agreements in one tap</h3>
               <p>Turn a closed deal into a draft rent agreement, filled from the listing card.</p>
             </li>
             <li class="next-card">
               <span class="next-tag">Coming next</span>
-              <div class="road-row"><span class="next-no" aria-hidden="true">06</span><span class="road-emo" aria-hidden="true">📊</span></div>
+              <div class="road-row"><span class="next-no" aria-hidden="true">04</span><span class="road-emo" aria-hidden="true">📊</span></div>
               <h3>Weekly broker insights</h3>
               <p>Which areas and budgets clients ask for most, and which flats sit too long.</p>
             </li>

@@ -8,6 +8,7 @@ Prints PASS/FAIL per check and exits 1 if anything failed.
 
 from __future__ import annotations
 
+import http.cookiejar
 import json
 import re
 import sys
@@ -222,6 +223,170 @@ def asset(url: str) -> Callable[[], None]:
     return run
 
 
+# ------------------------------------------------------------------ finale (/app, accounts, money)
+
+FORBIDDEN = ("owner", "Anand", "Shalini", "Prakash", "LB01", "LB02", "LB03", "address", "floor",
+             "notes", "phone")
+
+
+class Broker:
+    """One logged-in demo broker (its own cookie jar)."""
+
+    def __init__(self, broker_id: str) -> None:
+        self.id = broker_id
+        self.opener = urllib.request.build_opener(
+            urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+
+    def call(self, method: str, path: str, body: Any = None) -> tuple[int, Any]:
+        data = json.dumps(body).encode() if body is not None else None
+        hdrs = {"User-Agent": "cheeti-smoke-test"}
+        if body is not None:
+            hdrs["Content-Type"] = "application/json"
+        req = urllib.request.Request(BASE + path, data=data, method=method, headers=hdrs)
+        try:
+            with self.opener.open(req, timeout=30) as resp:
+                raw, status = resp.read(), resp.status
+        except urllib.error.HTTPError as exc:
+            raw, status = exc.read(), exc.code
+        try:
+            return status, json.loads(raw)
+        except ValueError:
+            return status, raw
+
+    def ok(self, method: str, path: str, body: Any = None, want: tuple[int, ...] = (200,)) -> Any:
+        status, data = self.call(method, path, body)
+        expect(status in want, f"{method} {path} -> HTTP {status}: {str(data)[:160]}")
+        return data
+
+
+RAVI, SRI = Broker("B01"), Broker("B02")
+FLOW: dict[str, Any] = {}
+
+
+def app_page() -> None:
+    status, data = call("GET", "/app")
+    expect(status == 200 and b"Cheeti" in data and b"/static/app/main.js" in data, f"status {status}")
+
+
+def demo_login() -> None:
+    for b in (RAVI, SRI):
+        me = b.ok("POST", "/api/auth/demo", {"broker_id": b.id})
+        expect(me["id"] == b.id and me["is_demo"] and not me["via_default"], str(me)[:120])
+        expect(b.ok("GET", "/api/me")["id"] == b.id, "session not kept")
+        expect("phone" not in json.dumps(me).replace("phone_masked", ""), "a phone field in /api/me")
+    RAVI.ok("POST", "/api/demo/reset")
+    SRI.ok("POST", "/api/demo/reset")
+
+
+def talk_turns() -> None:
+    sid = RAVI.ok("POST", "/api/talk/start", {"kind": "listing"})["session_id"]
+    out = RAVI.ok("POST", "/api/talk/turn", {"session_id": sid, "text": "Kondapur lo 2BHK undi"})
+    expect(out["asking"] == "rent" and out["state"] == "listening", f"{out['state']} / {out['asking']}")
+    out = RAVI.ok("POST", "/api/talk/turn", {"session_id": sid, "text": "iravai enimidi velu"})
+    expect(out["asking"] == "extras", out["asking"])
+    out = RAVI.ok("POST", "/api/talk/turn", {"session_id": sid, "text": "inka emi ledu"})
+    if out["state"] != "saved":
+        out = RAVI.ok("POST", "/api/talk/turn", {"session_id": sid, "text": "haan"})
+    expect(out["state"] == "saved" and out["result"]["listing"]["rent"] == 28000, out["state"])
+
+
+def deals_money() -> None:
+    deals = RAVI.ok("GET", "/api/deals")
+    expect(isinstance(deals, list) and deals, "no demo deals")
+    money = RAVI.ok("GET", "/api/money")
+    floats = [k for k, v in money.items() if isinstance(v, float)]
+    expect(not floats, f"money as floats: {floats}")
+
+
+def network_opportunities() -> None:
+    cards = RAVI.ok("GET", "/api/network/opportunities")
+    expect(any(c["my_client"]["id"] == "C01" and c["locality"] == "Kondapur" for c in cards), "no Priya card")
+    text = json.dumps(cards)
+    bad = [w for w in FORBIDDEN if w.lower() in text.lower()]
+    expect(not bad and not PHONE.search(text), f"blind card leaks {bad}")
+
+
+def privacy_export() -> None:
+    data = RAVI.ok("GET", "/api/me/export")
+    expect(data and "listings" in json.dumps(data), "empty export")
+    over = RAVI.ok("GET", "/api/privacy")
+    expect(isinstance(over, dict), str(over)[:80])
+
+
+def brief_logged_in() -> None:
+    b = RAVI.ok("GET", "/api/brief")
+    expect(b["text_en"].strip() and "active" in b["stats"], str(b)[:80])
+
+
+def plans_list() -> None:
+    plans = get_json("GET", "/api/plans")
+    keys = {p["id"] for p in plans["plans"]}
+    expect({"free", "pro", "team"} <= keys, str(keys))
+
+
+def sandbox_checkout() -> None:
+    mode = get_json("GET", "/api/payments/mode")
+    if not mode.get("sandbox"):
+        print("      (Razorpay keys set: sandbox checkout skipped, no real order made)")
+        return
+    ck = SRI.ok("POST", "/api/billing/checkout", {"plan": "pro", "period": "month"}, want=(201,))
+    expect(ck["provider"] == "sandbox" and ck["sandbox_note"] == "SANDBOX · no real money moves", str(ck)[:120])
+    expect(ck["total_paise"] == ck["amount_paise"] + ck["gst_paise"] and isinstance(ck["total_paise"], int), "math")
+
+
+def safesplit_flow() -> None:
+    """sign -> close -> pay -> release, through the real network + SafeSplit routes."""
+    if not get_json("GET", "/api/payments/mode").get("sandbox"):
+        print("      (Razorpay keys set: pay + release skipped)")
+        return
+    SRI.ok("POST", "/api/demo/reset")
+    RAVI.ok("POST", "/api/demo/reset")
+    card = next(c for c in RAVI.ok("GET", "/api/network/opportunities")
+                if c["my_client"]["id"] == "C01" and c["locality"] == "Kondapur")
+    intro = RAVI.ok("POST", "/api/network/request", {"opp_id": card["opp_id"], "split_client_pct": 50},
+                    want=(201,))["intro_id"]
+    SRI.ok("POST", f"/api/network/requests/{intro}/accept", {})
+    aid = RAVI.ok("GET", f"/api/trust/codeals/{intro}")["agreement"]["id"]
+    RAVI.ok("POST", f"/api/trust/agreements/{aid}/sign", {"pin": "1111"})
+    signed = SRI.ok("POST", f"/api/trust/agreements/{aid}/sign", {"pin": "2222"})
+    expect(signed["status"] == "signed" and signed["lock_until"], "not signed")
+    SRI.ok("POST", "/api/command", {"text": "Kondapur 2BHK rented priya ki"})
+    sid = SRI.ok("GET", f"/api/trust/codeals/{intro}")["settlement"]["id"]
+    SRI.ok("POST", f"/api/trust/settlements/{sid}/checkout")
+    expect(SRI.ok("POST", f"/api/trust/settlements/{sid}/paid")["status"] == "held", "not held")
+    RAVI.ok("POST", f"/api/trust/settlements/{sid}/release", {"pin": "1111"})
+    done = SRI.ok("POST", f"/api/trust/settlements/{sid}/release", {"pin": "2222"})
+    expect(done["status"] == "released", done["status"])
+    FLOW["intro"] = intro
+
+
+def chain_verified() -> None:
+    intro = FLOW.get("intro")
+    expect(bool(intro), "no SafeSplit flow ran")
+    chain = RAVI.ok("GET", f"/api/trust/codeals/{intro}")["chain"]
+    expect(chain["ok"] is True and chain["rows"] > 0, str(chain))
+
+
+def stage_scene() -> None:
+    scene = RAVI.ok("POST", "/api/demo/safesplit-scene", want=(201,))
+    expect(scene["status"] == "signed" and scene["split_client_pct"] == 50, str(scene)[:120])
+
+
+def stats_page() -> None:
+    s = get_json("GET", "/api/stats")
+    expect({"runs", "accuracy", "plans", "safesplit"} <= set(s), str(list(s)))
+    expect(s["safesplit"]["ledger"]["verified"] is True, str(s["safesplit"]["ledger"]))
+    expect(s["accuracy"]["run_on"], "no eval results")
+    expect(not PHONE.search(json.dumps(s)), "10-digit number in stats")
+
+
+def judge_mode() -> None:
+    judge = Broker("B01")
+    me = judge.ok("POST", "/api/demo/judge")
+    expect(me["id"] == "B01" and me["tour"] == "judge", str(me)[:120])
+    expect(judge.ok("GET", "/api/me")["id"] == "B01", "judge session not kept")
+
+
 def main() -> int:
     print(f"Cheeti smoke test -> {BASE} ({'LIVE' if LIVE else 'KEYLESS'})")
     check("GET / contains 'Cheeti'", page)
@@ -247,6 +412,20 @@ def main() -> int:
     check("command 'L06 available again' -> active",
           command("L06 available again", "reopened", "active"))
     check("GET /api/brief returns text", today_brief)
+    check("GET /app is the phone app", app_page)
+    check("demo login: Ravi + Sri sessions (no phone in /api/me)", demo_login)
+    check("talk mode: Kondapur 2BHK -> rent? -> extras -> saved (rent 28000)", talk_turns)
+    check("deals + money: demo deals, money in integers", deals_money)
+    check("network opportunities: Priya card, no forbidden values", network_opportunities)
+    check("privacy: export + overview", privacy_export)
+    check("brief for a logged-in broker", brief_logged_in)
+    check("GET /api/plans: free, pro, team", plans_list)
+    check("sandbox checkout: Pro + 18% GST in paise", sandbox_checkout)
+    check("SafeSplit: sign -> close -> pay -> release", safesplit_flow)
+    check("SafeSplit: trust ledger chain verified", chain_verified)
+    check("Stage the SafeSplit scene: signed 50/50", stage_scene)
+    check("GET /api/stats: runs, accuracy, plans, SafeSplit, chain verified", stats_page)
+    check("Judge mode: fresh demo, in as Ravi", judge_mode)
     if not LIVE:
         check("/api/stt -> 400 key not set", keyless("POST", "/api/stt", *multipart("file")))
         check("/api/notes -> 400 key not set", keyless("POST", "/api/notes", *multipart("files")))

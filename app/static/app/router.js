@@ -28,7 +28,7 @@ const ROUTES = [
   ["plans", "more", () => import("./pages/plans.js")],
   ["pay/:id", "more", () => import("./pages/pay.js")],
   ["team", "more", () => import("./pages/team.js")],
-  ["stats", "more", () => import("./pages/soon.js")],
+  ["stats", "more", () => import("./pages/stats.js")],
 ];
 export const DEFAULT = "#/home";
 

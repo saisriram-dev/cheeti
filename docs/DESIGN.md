@@ -80,6 +80,120 @@ groups added later live in their own `app/routes_<name>.py` and are picked up au
 - **Product**: time from speaking to a sent WhatsApp message, number of fixes per listing, and
   share of listings with no yellow fields.
 
+## Finale additions (8–13 Dec)
+
+Everything below was built after Round 2, on the `finale` branch. Same stack and the same
+single container: FastAPI + SQLite + Jinja2 + vanilla ES modules, no new services. The
+Round 2 page `/` still works; the phone app is `/app` (hash routes, one module per page).
+
+### Accounts + encryption
+
+- **Brokers** log in with phone + 4-digit PIN. The PIN is never stored: PBKDF2-SHA256, 200,000
+  rounds, a random salt. 5 wrong PINs lock the account for 5 minutes; `app/ratelimit.py`
+  allows 10 tries a minute per IP and per broker (429 + Retry-After).
+- **Sessions** are a random token in an HttpOnly, SameSite=Lax cookie (Secure over HTTPS),
+  30 days. No session = the demo broker **B01**, so `/` and CI keep working with no login.
+- **Ownership:** every listing, client, deal, intro and photo row has a `broker_id`; every query
+  filters by it. Another broker's data is reachable only through the blind network rules.
+- **Phone numbers** (owners, clients, brokers) are encrypted with Fernet (AES-128-CBC + HMAC).
+  The key is derived (PBKDF2) from `CHEETI_SECRET`, or from a random secret file made once next
+  to the DB, so demo mode needs no setup. A separate HMAC `phone_hash` finds a broker by phone
+  without decrypting. Everything shown is masked `98XXXXXX10`; the full number needs the PIN
+  again and is answered with `Cache-Control: no-store`. Every reveal is in the access log.
+- **Migrations** (`app/migrations.py`) are numbered and run once per DB in `BEGIN IMMEDIATE`, so
+  an old Round 2 database upgrades in place.
+
+### Talk mode: the state machine
+
+```
+ start ──► listening(asking=start) ── first answer parsed ──► listening(asking=bhk | locality | rent/price)
+                │                                                   │  one MUST field at a time,
+                │ "repeat" / "help"                                 │  "don't know" skips it
+                ▼                                                   ▼
+          same question again                         listening(asking=extras)  (asked once)
+                                                                    │
+                                                                    ▼
+                                              confirm ── "haan / avunu / yes" ──► saved (listing + matches)
+                                                 │  └── "kaadu / no" ──► listening(asking=change)
+                                                 └── "cancel" (any state) ──► cancelled (nothing saved)
+```
+
+Sessions live in memory (15-minute TTL, at most 200) and belong to the broker who started
+them. After too many turns Cheeti reads back what it has and asks to confirm. The language is
+decided again on every turn (picked > heard by Sarvam > the words; short answers keep it).
+
+### The blind network protocol: what is hidden when
+
+| Stage | The client's broker sees | The listing's broker sees |
+|---|---|---|
+| Listing not shared (default) | nothing | — |
+| Shared, blind card | bhk, area, a ₹ band, match score, trust band. No id, owner, floor, notes, address or broker. The card id is an HMAC, so the listing id can't be read back. | — |
+| Intro requested / countered | his proposed split | the client blind: no name, no phone; bhk, areas, budget band, parking, tenant, move-in, score, the split offer |
+| One side accepts the other's last offer | partner name + city + masked phone + a WhatsApp link (a redirect: no full number in JSON), the listing (minus owner) | the same partner details, the client's first name + requirement |
+| Declined / withdrawn | nothing more | nothing more |
+
+Both brokers must agree on the **same** split before anything is revealed (at most 6 offers).
+The reveal writes one deal into each pipeline and a draft SafeSplit agreement.
+
+### Plans + billing
+
+`app/plans.py` is one dict (Free / Pro / Team, prices in rupees); `app/entitlements.py` decides
+limits and answers **402** with an upgrade payload the app turns into a sheet. Money is integer
+paise everywhere. All payments go through `app/payments.py`: provider **sandbox** without keys
+("SANDBOX · no real money moves"), **Razorpay** test mode with keys (orders, Checkout, signed
+webhooks; a repeated payment event never counts twice). Cheeti never holds money.
+
+### SafeSplit: the 6 locks
+
+1. **Agreement hash:** a frozen terms snapshot + SHA-256, signed by both brokers with their PIN.
+2. **Deal Lock:** 90 days in which closing the flat asks *who took it?*
+3. **Escrow via a licensed payment company, on-hold transfers:** paid through `payments.py`,
+   split as signed minus plan fees, released on both confirms or after 72 h with no dispute.
+4. **Cash path:** "I paid my partner ₹X", confirmed by the partner's PIN.
+5. **Disputes + evidence:** a freeze before release, and an evidence pack (agreement + hash,
+   offers, close event, payments, ledger).
+6. **Trust score + network pause:** from the append-only, hash-chained `trust_ledger`; an
+   overdue settlement pauses the network. The Stats page re-verifies every chain.
+
+### Proof + demo tools (F10)
+
+- **Metrics:** each pipeline run writes source, language, kind and timings (stt incl. audio
+  convert, parse, match, total) to `metrics`, with no text, no broker and no phone. Stats shows
+  voice notes, median and p90 voice-to-card (nearest rank), runs by language and source, an
+  estimated speech cost (≈ ₹0.25 per 30-second note, labelled an estimate), accuracy from
+  `eval/results.json`, brokers per plan, sandbox revenue, SafeSplit totals and "chain
+  verified". A missing value is `None` and shows "—".
+- **Judge mode** resets both demo brokers and logs in as Ravi; the **Judge tour** has 7 coach
+  marks (mic → Talk mode → Deals → Network → Privacy → Plan → a co-deal's SafeSplit timeline).
+- **Stage the SafeSplit scene** runs the real code path (request 50/50 → accept → both sign with
+  the demo PINs), so the judge demo jumps straight to "rented out → settlement → pay → release".
+  A demo reset removes it, including the partner's half of the co-deal.
+
+### Trade-offs
+
+| Decision | Why | Cost |
+|---|---|---|
+| No session = demo broker B01 (Pro) | `/`, CI and a judge's first tap never hit a login or a limit | Anyone without a session edits the demo data; Reset puts it back |
+| Fernet with a key from env or a local secret file | Zero setup in demo mode, real encryption at rest | Lose the secret file (no `CHEETI_SECRET`) and stored numbers can't be read |
+| Blind cards scored by the same matcher | One set of rules, explainable reasons | A broker could probe bands by sharing many clients; cards stay coarse (₹ band) |
+| SQLite for the ledger | One file, one container | Append-only is enforced by the code, not the database |
+| Talk sessions in memory | Fast, nothing to clean up | A server restart drops half-finished conversations (nothing is saved until "haan") |
+| Metrics without broker id | Not personal, survives resets, nothing to export or delete | Stats are per server, not per broker |
+
+### Failure modes (finale)
+
+| Failure | What happens |
+|---|---|
+| Wrong PIN 5 times | 423, locked for 5 minutes, same lockout for reveal and sign |
+| Plan limit | 402 + an upgrade sheet; the work already done is not lost |
+| No Razorpay keys | Sandbox checkout, clearly labelled; nothing leaves Cheeti |
+| Razorpay webhook repeats or arrives late | Stored once per event id; a repeat changes nothing |
+| Partner doesn't pay a settlement in 7 days | Overdue: his network is paused (423) until he pays |
+| A tampered ledger row | Its chain fails verification; Stats shows "Chain broken" |
+| A broker deletes his account mid co-deal | The agreement stays for the partner, his name shows as "Deleted broker" |
+| A metrics write fails | Logged as a warning; the voice note still returns its card |
+| `eval/results.json` missing | Accuracy shows "—" |
+
 ## What I'd build next
 
 1. **LLM help only for yellow fields.** Send just the transcript and the missing field names,
@@ -88,7 +202,7 @@ groups added later live in their own `app/routes_<name>.py` and are picked up au
    the eval run in CI and failing the build if the wrong-but-green rate goes up.
 3. **Telugu-script input.** Parse Telugu script directly instead of relying only on Sarvam's
    romanization.
-4. **A lasting cache and multi-broker accounts.** A SQLite-backed STT/TTS cache, one inventory
-   per broker, and optional co-broking between trusted brokers.
+4. **A lasting cache.** A SQLite-backed STT/TTS cache. (Multi-broker accounts and co-broking
+   between brokers were built in the finale, above.)
 5. **WhatsApp Business API** to receive group posts and voice notes directly instead of using
    exports.

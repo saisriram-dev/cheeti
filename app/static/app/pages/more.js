@@ -1,7 +1,8 @@
-// #/more: Privacy, Network, Stats, Settings, Demo controls, Log out, the classic page.
+// #/more: Privacy, Network, Stats, Settings, Demo controls (Judge mode, tour, SafeSplit scene), Log out.
 
 import { api, app, loadMe, shortName } from "../api.js";
 import { lockNow } from "../components/lock.js";
+import { startTour } from "../components/tour.js";
 import { closeSheet, colourFor, confirmSheet, esc, icon, initials, sheet, toast } from "../ui.js";
 
 function item({ href = "", action = "", ico, title, sub = "", danger = false }) {
@@ -60,12 +61,15 @@ export default {
           ${item({ href: "#/team", ico: "users", title: "Team", sub: "Team plan: up to 5 brokers, one dashboard" })}
           ${item({ href: "#/network", ico: "network", title: "Network", sub: networkSub() })}
           ${item({ href: "#/trust", ico: "shield", title: "Trust & payments", sub: trustSub() })}
-          ${item({ href: "#/stats", ico: "stats", title: "Stats", sub: "Listings, matches, deals · soon" })}
+          ${item({ href: "#/stats", ico: "stats", title: "Stats", sub: "Voice-to-card time, accuracy, SafeSplit proof" })}
           ${item({ href: "#/settings", ico: "gear", title: "Settings", sub: "Name, city, language" })}
           ${item({ action: "lock", ico: "lock", title: "Lock", sub: "PIN to open again · locks itself after 5 minutes idle" })}
         </nav>
-        <h2 class="section-title">Demo controls</h2>
+        <h2 class="section-title" id="demo">Demo controls</h2>
         <nav class="menu" aria-label="Demo controls">
+          ${me.is_demo ? item({ action: "judge", ico: "play", title: "Judge mode", sub: "One tap: fresh demo data, in as Ravi, the tour starts on Home" }) : ""}
+          ${item({ action: "tour", ico: "compass", title: "Judge tour", sub: "7 stops: mic, Talk mode, Deals, Network, Privacy, Plan, SafeSplit" })}
+          ${me.is_demo ? item({ action: "stage", ico: "shield", title: "Stage the SafeSplit scene", sub: "Ravi ↔ Sri Homes: Priya + Kondapur 2BHK, signed 50/50, Deal Lock on" }) : ""}
           ${me.is_demo ? item({ action: "reset", ico: "reset", title: "Reset demo data", sub: `Put ${shortName(me)}'s sample listings and clients back` }) : ""}
           ${item({ action: "switch", ico: "swap", title: "Switch demo broker", sub: "Ravi Realty (demo) or Sri Homes (demo)" })}
           ${item({ href: "#/voicelab", ico: "speaker", title: "Voice lab", sub: "Pick Cheeti's voice: speaker, pace, Telugu / Hindi / English samples" })}
@@ -113,6 +117,36 @@ export default {
       });
     };
 
+    /** Judge mode: both demo brokers back to samples, in as Ravi, Home + the tour. */
+    const judge = async (el) => {
+      if (el.disabled) return;
+      el.disabled = true;
+      el.setAttribute("aria-busy", "true");
+      const res = await api("/api/demo/judge", { method: "POST" });
+      el.disabled = false;
+      el.removeAttribute("aria-busy");
+      if (!res.ok) { toast(res.error); return; }
+      app.results.clear();
+      app.inbox = null;
+      await loadMe();
+      go("#/home");
+      startTour();
+      toast("Judge mode: fresh demo, in as Ravi Realty (demo)");
+    };
+
+    /** A signed co-deal Ravi <-> Sri Homes, then open its SafeSplit timeline. */
+    const stage = async (el) => {
+      if (el.disabled) return;
+      el.disabled = true;
+      el.setAttribute("aria-busy", "true");
+      const res = await api("/api/demo/safesplit-scene", { method: "POST" });
+      el.disabled = false;
+      el.removeAttribute("aria-busy");
+      if (!res.ok) { toast(res.error); return; }
+      toast("Scene ready: signed 50/50, Deal Lock on. Next: Sri says it's rented to Priya.");
+      go(res.data.link);
+    };
+
     const logout = async () => {
       await api("/api/auth/logout", { method: "POST" });
       app.results.clear();
@@ -127,6 +161,9 @@ export default {
       if (!el) return;
       const action = el.dataset.action;
       if (action === "reset") reset();
+      else if (action === "judge") judge(el);
+      else if (action === "tour") startTour();
+      else if (action === "stage") stage(el);
       else if (action === "switch") switchBroker();
       else if (action === "logout") logout();
       else if (action === "lock") lockNow();

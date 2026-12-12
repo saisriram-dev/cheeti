@@ -19,7 +19,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app import audio, auth, clients as client_book, config, entitlements, pipeline, store, stt, tts
+from app import audio, auth, clients as client_book, config, entitlements, metrics, pipeline, store, stt, tts
 
 APP_DIR = Path(__file__).resolve().parent
 FIXTURES = APP_DIR / "fixtures"
@@ -356,6 +356,7 @@ def _note_result(heard: dict, kind: str, owner: str = store.DEFAULT_BROKER) -> d
     timings["convert"] = heard["convert_ms"]
     timings["total"] += heard["convert_ms"]
     result["language_code"] = heard.get("language_code")
+    metrics.record(result, "voice")  # F10: the full voice-to-card time, convert included
     return result
 
 

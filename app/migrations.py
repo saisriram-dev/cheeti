@@ -355,6 +355,23 @@ def m011_razorpay(conn: sqlite3.Connection) -> None:
     ensure_column(conn, "brokers", "payout_account", "TEXT")
 
 
+def m012_metrics(conn: sqlite3.Connection) -> None:
+    """Proof (F10): one row per pipeline run, timings only (no text, no broker: not personal)."""
+    _run(conn, """
+    CREATE TABLE IF NOT EXISTS metrics (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        source TEXT NOT NULL,
+        language TEXT NOT NULL,
+        kind TEXT NOT NULL DEFAULT 'listing',
+        stt_ms INTEGER NOT NULL DEFAULT 0,
+        parse_ms INTEGER NOT NULL DEFAULT 0,
+        match_ms INTEGER NOT NULL DEFAULT 0,
+        total_ms INTEGER NOT NULL DEFAULT 0,
+        at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_metrics_source ON metrics (source)""")
+
+
 MIGRATIONS: list[tuple[int, str, Callable[[sqlite3.Connection], None]]] = [
     (1, "core listings + clients", m001_core),
     (2, "accounts + sessions", m002_accounts),
@@ -367,6 +384,7 @@ MIGRATIONS: list[tuple[int, str, Callable[[sqlite3.Connection], None]]] = [
     (9, "plans + billing", m009_plans),
     (10, "safesplit + trust", m010_safesplit),
     (11, "razorpay payment events + payout accounts", m011_razorpay),
+    (12, "pipeline metrics", m012_metrics),
 ]
 LATEST = MIGRATIONS[-1][0]
 

@@ -9,7 +9,7 @@ from datetime import date
 from pathlib import Path
 from time import perf_counter
 
-from app import areas, config, llm, privacy, store
+from app import areas, config, llm, metrics, privacy, store
 from app.match import amount, match_listing, match_requirement
 from app.parse import (LABELS, apply_confidence, heard_numbers, is_hindi, listing_fields,
                        new_area_offer, normalise, parse_full, parse_listing, parse_requirement,
@@ -81,6 +81,13 @@ def detect_language(text: str) -> str:
 
 def _ms(start: float) -> int:
     return int(round((perf_counter() - start) * 1000))
+
+
+def _measure(result: dict, source: str) -> None:
+    """F10 metrics: one row per run. Voice notes are recorded by the caller, once the audio
+    convert time is in their total (main._note_result)."""
+    if source != "voice":
+        metrics.record(result, source)
 
 
 MONEY_FIELDS = {"rent", "price", "deposit", "maintenance", "budget"}
@@ -252,8 +259,10 @@ def run_listing(text_en: str, text_original: str, source: str, language: str,
     start = perf_counter()
     data, found, checks = read_listing(text_en, text_original, two_readers, broker_id, language)
     parse_ms = _ms(start)
-    return save_new_listing(data, found, checks, text_en, text_original, source, language,
-                            source_key, stt_ms, parse_ms, broker_id)
+    result = save_new_listing(data, found, checks, text_en, text_original, source, language,
+                              source_key, stt_ms, parse_ms, broker_id)
+    _measure(result, source)
+    return result
 
 
 def save_new_listing(data: dict, found: set[str], checks: list[dict], text_en: str,
@@ -435,7 +444,7 @@ def run_requirement(text_en: str, text_original: str, source: str, language: str
     shorts = [{"short": f"{listing['id']} {listing.get('locality') or ''} "
                         f"{money(amount(listing) or 0)}".replace("  ", " ")}
               for listing, _, _ in top]
-    return {
+    result = {
         "id": None,
         "kind": "requirement",
         "demo_mode": config.demo_mode(),
@@ -453,6 +462,8 @@ def run_requirement(text_en: str, text_original: str, source: str, language: str
         "matches": matches,
         "share": requirement_share(req),
     }
+    _measure(result, source)
+    return result
 
 
 def run_text(text: str, kind: str, source: str = "text",
