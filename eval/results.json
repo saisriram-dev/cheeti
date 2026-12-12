@@ -1,8 +1,8 @@
 {
-  "run_on": "2026-12-10",
+  "run_on": "2026-12-12",
   "today_for_dates": "2026-11-29",
   "csv": "test_set.csv",
-  "rows": 60,
+  "rows": 75,
   "dev_real_rows": 0,
   "normalisation": [
     "areas compared through their aliases (KPHB = Kukatpally, hitechcity = Hitech City)",
@@ -13,13 +13,13 @@
   ],
   "summary": {
     "all": {
-      "rows": 60,
-      "fields": 352,
-      "field_ok_raw": 339,
-      "field_ok": 347,
-      "exact_rows": 55,
+      "rows": 75,
+      "fields": 437,
+      "field_ok_raw": 428,
+      "field_ok": 428,
+      "exact_rows": 67,
       "wrong_but_green": 2,
-      "wrong_but_amber": 0
+      "wrong_but_amber": 1
     },
     "dev": {
       "rows": 50,
@@ -33,36 +33,36 @@
     "heldout": {
       "rows": 10,
       "fields": 65,
-      "field_ok_raw": 52,
+      "field_ok_raw": 60,
       "field_ok": 60,
       "exact_rows": 5,
       "wrong_but_green": 2,
       "wrong_but_amber": 0
     },
     "en": {
-      "rows": 24,
-      "fields": 146,
-      "field_ok_raw": 138,
-      "field_ok": 143,
-      "exact_rows": 21,
+      "rows": 29,
+      "fields": 172,
+      "field_ok_raw": 168,
+      "field_ok": 168,
+      "exact_rows": 25,
       "wrong_but_green": 1,
       "wrong_but_amber": 0
     },
     "hi-en": {
-      "rows": 10,
-      "fields": 56,
-      "field_ok_raw": 56,
-      "field_ok": 56,
-      "exact_rows": 10,
+      "rows": 15,
+      "fields": 85,
+      "field_ok_raw": 83,
+      "field_ok": 83,
+      "exact_rows": 14,
       "wrong_but_green": 0,
-      "wrong_but_amber": 0
+      "wrong_but_amber": 1
     },
     "te-en": {
-      "rows": 26,
-      "fields": 150,
-      "field_ok_raw": 145,
-      "field_ok": 148,
-      "exact_rows": 24,
+      "rows": 31,
+      "fields": 180,
+      "field_ok_raw": 177,
+      "field_ok": 177,
+      "exact_rows": 28,
       "wrong_but_green": 1,
       "wrong_but_amber": 0
     }
@@ -70,8 +70,8 @@
   "per_field": {
     "area_sqft": {
       "all": {
-        "ok": 13,
-        "fields": 13
+        "ok": 16,
+        "fields": 16
       },
       "dev": {
         "ok": 12,
@@ -82,16 +82,16 @@
         "fields": 1
       },
       "en": {
-        "ok": 7,
-        "fields": 7
+        "ok": 8,
+        "fields": 8
       },
       "hi-en": {
-        "ok": 2,
-        "fields": 2
+        "ok": 3,
+        "fields": 3
       },
       "te-en": {
-        "ok": 4,
-        "fields": 4
+        "ok": 5,
+        "fields": 5
       }
     },
     "available_from": {
@@ -118,8 +118,8 @@
     },
     "bhk": {
       "all": {
-        "ok": 60,
-        "fields": 60
+        "ok": 75,
+        "fields": 75
       },
       "dev": {
         "ok": 50,
@@ -130,16 +130,16 @@
         "fields": 10
       },
       "en": {
-        "ok": 24,
-        "fields": 24
+        "ok": 29,
+        "fields": 29
       },
       "hi-en": {
-        "ok": 10,
-        "fields": 10
+        "ok": 15,
+        "fields": 15
       },
       "te-en": {
-        "ok": 26,
-        "fields": 26
+        "ok": 31,
+        "fields": 31
       }
     },
     "budget": {
@@ -166,30 +166,30 @@
     },
     "deal": {
       "all": {
-        "ok": 12,
-        "fields": 12
+        "ok": 16,
+        "fields": 17
       },
       "dev": {
         "ok": 12,
         "fields": 12
       },
       "en": {
-        "ok": 5,
-        "fields": 5
+        "ok": 6,
+        "fields": 6
       },
       "hi-en": {
-        "ok": 2,
-        "fields": 2
+        "ok": 3,
+        "fields": 4
       },
       "te-en": {
-        "ok": 5,
-        "fields": 5
+        "ok": 7,
+        "fields": 7
       }
     },
     "deposit": {
       "all": {
-        "ok": 16,
-        "fields": 16
+        "ok": 23,
+        "fields": 23
       },
       "dev": {
         "ok": 15,
@@ -200,22 +200,22 @@
         "fields": 1
       },
       "en": {
-        "ok": 6,
-        "fields": 6
+        "ok": 9,
+        "fields": 9
       },
       "hi-en": {
-        "ok": 2,
-        "fields": 2
+        "ok": 4,
+        "fields": 4
       },
       "te-en": {
-        "ok": 8,
-        "fields": 8
+        "ok": 10,
+        "fields": 10
       }
     },
     "facing": {
       "all": {
-        "ok": 8,
-        "fields": 8
+        "ok": 13,
+        "fields": 13
       },
       "dev": {
         "ok": 6,
@@ -226,22 +226,22 @@
         "fields": 2
       },
       "en": {
-        "ok": 4,
-        "fields": 4
+        "ok": 5,
+        "fields": 5
       },
       "hi-en": {
-        "ok": 1,
-        "fields": 1
-      },
-      "te-en": {
         "ok": 3,
         "fields": 3
+      },
+      "te-en": {
+        "ok": 5,
+        "fields": 5
       }
     },
     "floor": {
       "all": {
-        "ok": 21,
-        "fields": 21
+        "ok": 26,
+        "fields": 26
       },
       "dev": {
         "ok": 13,
@@ -252,22 +252,22 @@
         "fields": 8
       },
       "en": {
-        "ok": 10,
-        "fields": 10
+        "ok": 11,
+        "fields": 11
       },
       "hi-en": {
-        "ok": 2,
-        "fields": 2
+        "ok": 4,
+        "fields": 4
       },
       "te-en": {
-        "ok": 9,
-        "fields": 9
+        "ok": 11,
+        "fields": 11
       }
     },
     "furnishing": {
       "all": {
-        "ok": 16,
-        "fields": 16
+        "ok": 21,
+        "fields": 21
       },
       "dev": {
         "ok": 11,
@@ -278,16 +278,16 @@
         "fields": 5
       },
       "en": {
-        "ok": 7,
-        "fields": 7
+        "ok": 9,
+        "fields": 9
       },
       "hi-en": {
-        "ok": 2,
-        "fields": 2
+        "ok": 3,
+        "fields": 3
       },
       "te-en": {
-        "ok": 7,
-        "fields": 7
+        "ok": 9,
+        "fields": 9
       }
     },
     "localities": {
@@ -314,8 +314,8 @@
     },
     "locality": {
       "all": {
-        "ok": 52,
-        "fields": 53
+        "ok": 67,
+        "fields": 68
       },
       "dev": {
         "ok": 43,
@@ -326,22 +326,22 @@
         "fields": 10
       },
       "en": {
-        "ok": 21,
-        "fields": 21
+        "ok": 26,
+        "fields": 26
       },
       "hi-en": {
-        "ok": 8,
-        "fields": 8
+        "ok": 13,
+        "fields": 13
       },
       "te-en": {
-        "ok": 23,
-        "fields": 24
+        "ok": 28,
+        "fields": 29
       }
     },
     "maintenance": {
       "all": {
-        "ok": 8,
-        "fields": 9
+        "ok": 10,
+        "fields": 11
       },
       "dev": {
         "ok": 4,
@@ -352,16 +352,16 @@
         "fields": 5
       },
       "en": {
-        "ok": 3,
-        "fields": 4
+        "ok": 4,
+        "fields": 5
       },
       "hi-en": {
         "ok": 1,
         "fields": 1
       },
       "te-en": {
-        "ok": 4,
-        "fields": 4
+        "ok": 5,
+        "fields": 5
       }
     },
     "move_in": {
@@ -428,8 +428,8 @@
     },
     "parking": {
       "all": {
-        "ok": 21,
-        "fields": 21
+        "ok": 24,
+        "fields": 24
       },
       "dev": {
         "ok": 15,
@@ -444,12 +444,12 @@
         "fields": 8
       },
       "hi-en": {
-        "ok": 3,
-        "fields": 3
+        "ok": 5,
+        "fields": 5
       },
       "te-en": {
-        "ok": 10,
-        "fields": 10
+        "ok": 11,
+        "fields": 11
       }
     },
     "phone_masked": {
@@ -472,8 +472,8 @@
     },
     "price": {
       "all": {
-        "ok": 11,
-        "fields": 11
+        "ok": 15,
+        "fields": 16
       },
       "dev": {
         "ok": 10,
@@ -484,16 +484,16 @@
         "fields": 1
       },
       "en": {
-        "ok": 5,
-        "fields": 5
+        "ok": 6,
+        "fields": 6
       },
       "hi-en": {
-        "ok": 2,
-        "fields": 2
+        "ok": 3,
+        "fields": 4
       },
       "te-en": {
-        "ok": 4,
-        "fields": 4
+        "ok": 6,
+        "fields": 6
       }
     },
     "property_type": {
@@ -520,8 +520,8 @@
     },
     "rent": {
       "all": {
-        "ok": 40,
-        "fields": 43
+        "ok": 48,
+        "fields": 53
       },
       "dev": {
         "ok": 34,
@@ -532,22 +532,22 @@
         "fields": 9
       },
       "en": {
-        "ok": 14,
-        "fields": 16
+        "ok": 17,
+        "fields": 20
       },
       "hi-en": {
-        "ok": 6,
-        "fields": 6
+        "ok": 9,
+        "fields": 9
       },
       "te-en": {
-        "ok": 20,
-        "fields": 21
+        "ok": 22,
+        "fields": 24
       }
     },
     "tenant": {
       "all": {
-        "ok": 24,
-        "fields": 24
+        "ok": 29,
+        "fields": 29
       },
       "dev": {
         "ok": 17,
@@ -558,16 +558,16 @@
         "fields": 7
       },
       "en": {
-        "ok": 10,
-        "fields": 10
+        "ok": 11,
+        "fields": 11
       },
       "hi-en": {
-        "ok": 4,
-        "fields": 4
+        "ok": 6,
+        "fields": 6
       },
       "te-en": {
-        "ok": 10,
-        "fields": 10
+        "ok": 12,
+        "fields": 12
       }
     }
   }

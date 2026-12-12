@@ -30,7 +30,7 @@ PLANS: dict[str, dict] = {
         "team": False, "max_members": 1,
         "points": ["Unlimited voice notes (fair use 1,000 a month)", "Unlimited listings",
                    "Unlimited network intros", "Cheeti fee 7% of your share",
-                   "WhatsApp bot", "Data export"],
+                   "WhatsApp bot (coming soon)", "Data export"],
     },
     "team": {
         "label": "Team", "price": {"month": 1_999, "year": 19_999},
