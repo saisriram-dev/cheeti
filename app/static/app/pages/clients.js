@@ -27,8 +27,8 @@ export default {
       const all = res.data;
       $("[data-count]", root).textContent = `${all.length} client${all.length === 1 ? "" : "s"} · tap one to see the flats that fit`;
       list.innerHTML = all.length
-        ? `<ul class="c-list">${all.map(clientRow).join("")}</ul>`
-        : emptyState({ eyebrow: "No clients yet", say: "Say what a client needs. Cheeti finds the flats.", action: "add", label: "Add your first client" });
+        ? `<ul class="c-list stagger">${all.map(clientRow).join("")}</ul>`
+        : emptyState({ eyebrow: "No clients yet", say: "Say what a client needs. Cheeti finds the flats.", action: "add", label: "Add your first client", art: "clients" });
     };
     const add = () => openAddClient({ onSaved: (c) => go(`#/clients/${encodeURIComponent(c.id)}`) });
 

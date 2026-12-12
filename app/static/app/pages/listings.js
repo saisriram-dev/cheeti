@@ -31,6 +31,7 @@ export default {
   title: "Listings",
   async render({ root, alive }) {
     let all = [];
+    let drawn = false;   // the list fades up once, not on every keystroke
     root.innerHTML = `
       <div class="page-head">
         <div>
@@ -60,11 +61,12 @@ export default {
       const shown = all.filter(fits);
       $("[data-count]", root).textContent = `${shown.length} of ${all.length} listing${all.length === 1 ? "" : "s"}`;
       if (!all.length) {
-        list.innerHTML = emptyState({ eyebrow: "No listings yet", say: "Speak your first flat. It takes ten seconds.", href: "#/home", label: "Speak a listing" });
+        list.innerHTML = emptyState({ eyebrow: "No listings yet", say: "Speak your first flat. It takes ten seconds.", href: "#/home", label: "Speak a listing", art: "listings" });
       } else if (!shown.length) {
-        list.innerHTML = emptyState({ eyebrow: "Nothing matches", say: "No listing fits these filters.", action: "clear", label: "Clear filters" });
+        list.innerHTML = emptyState({ eyebrow: "Nothing matches", say: "No listing fits these filters.", action: "clear", label: "Clear filters", art: "listings" });
       } else {
-        list.innerHTML = `<ul class="l-grid">${shown.map(listingCard).join("")}</ul>`;
+        list.innerHTML = `<ul class="l-grid${drawn ? "" : " stagger"}">${shown.map(listingCard).join("")}</ul>`;
+        drawn = true;
       }
     };
     const syncChips = () => $$("[data-f]", root).forEach((b) => b.setAttribute("aria-pressed", String(filters[b.dataset.f] === b.dataset.v)));

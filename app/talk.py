@@ -21,6 +21,7 @@ import time
 from app import areas, auth, llm, metrics, pipeline, store
 from app.parse import listing_fields, localities, normalise, parse_listing, tokenize
 from app.share import first_name, floor_text, listing_readback
+from app.util.errors import CheetiError
 
 TTL_SECONDS = 15 * 60
 MAX_SESSIONS = 200
@@ -123,12 +124,8 @@ _sessions: dict[str, dict] = {}
 _lock = threading.Lock()
 
 
-class TalkError(Exception):
+class TalkError(CheetiError):
     """A turn that can't run: message + HTTP status for the route."""
-
-    def __init__(self, message: str, status: int = 400) -> None:
-        super().__init__(message)
-        self.message, self.status = message, status
 
 
 # ---------------------------------------------------------------- sessions

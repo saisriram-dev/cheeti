@@ -1,0 +1,407 @@
+/* Cheeti Studio: the landing page's look on every /app screen, in light and dark.
+   Loaded after app.css. Colours come only from the styles.css palette + tokens (and color-mix of them).
+   1 tokens · 2 ambient background · 3 frame (top bar, side console, island tab bar) · 4 type · 5 surfaces ·
+   6 controls · 7 page parts · 8 cursor, pings, mic bars · 9 reduced motion.
+   lib/studio.js adds the movement (cursor, spotlight, tilt, magnets, mic bars); without it every screen still reads. */
+
+@property --ap-lit { syntax: "<number>"; inherits: false; initial-value: 0; }
+@property --ap-ang { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+
+/* ================================================================ 1. tokens */
+.app-body {
+  --ap-ease: cubic-bezier(.16, 1, .3, 1);
+  --ap-grad: linear-gradient(100deg, var(--grad-a), var(--grad-b));
+  --ap-fire: linear-gradient(135deg, var(--saffron), var(--tomato) 72%);
+  --ap-glass: color-mix(in srgb, var(--paper) 72%, transparent);
+  --ap-line-hi: color-mix(in srgb, var(--tomato) 38%, var(--line-2));
+  --ap-noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E");
+  --ap-noise-s: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.09'/%3E%3C/svg%3E");
+  --e-1: 0 1px 2px color-mix(in srgb, var(--henna) 7%, transparent), 0 14px 34px -22px color-mix(in srgb, var(--henna) 36%, transparent);
+  --e-2: 0 2px 6px color-mix(in srgb, var(--henna) 9%, transparent), 0 30px 60px -28px color-mix(in srgb, var(--henna) 46%, transparent),
+         0 0 0 1px color-mix(in srgb, var(--tomato) 10%, transparent);
+  --e-3: 0 4px 12px color-mix(in srgb, var(--pal-ink) 10%, transparent), 0 44px 90px -30px color-mix(in srgb, var(--henna) 52%, transparent);
+  --shadow: var(--e-1);
+  --shadow-up: var(--e-2);
+  --side-w: 280px;
+  font-family: var(--f-sans);
+}
+html[data-theme="dark"] .app-body {
+  --ap-glass: color-mix(in srgb, var(--paper) 64%, transparent);
+  --ap-line-hi: color-mix(in srgb, var(--saffron) 34%, var(--line-2));
+  --e-1: 0 0 0 1px color-mix(in srgb, var(--pal-bone) 6%, transparent), inset 0 1px 0 color-mix(in srgb, var(--pal-bone) 5%, transparent),
+         0 18px 40px -24px var(--night);
+  --e-2: 0 0 0 1px color-mix(in srgb, var(--saffron) 18%, transparent), inset 0 1px 0 color-mix(in srgb, var(--pal-bone) 7%, transparent),
+         0 30px 60px -26px var(--night), 0 0 46px -20px color-mix(in srgb, var(--tomato) 42%, transparent);
+  --e-3: 0 0 0 1px color-mix(in srgb, var(--pal-bone) 10%, transparent), 0 44px 90px -24px var(--night), 0 0 70px -30px color-mix(in srgb, var(--tomato) 40%, transparent);
+}
+
+/* ================================================================ 2. ambient background (app.html .ap-bg) */
+.ap-bg { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; contain: strict; }
+.ap-bg i { position: absolute; display: block; }
+.ap-grid { inset: 0;
+  background-image: linear-gradient(var(--grid-line) 1px, transparent 1px), linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: 56px 56px; background-position: center -1px;
+  -webkit-mask-image: radial-gradient(ellipse 85% 60% at 50% 0%, #000 20%, transparent 74%);
+          mask-image: radial-gradient(ellipse 85% 60% at 50% 0%, #000 20%, transparent 74%); }
+.ap-aur { width: 66vmax; height: 66vmax; border-radius: 50%; will-change: transform; }
+.ap-aur.a1 { left: -26vmax; top: -32vmax; background: radial-gradient(closest-side, var(--aurora-1), transparent); }
+.ap-aur.a2 { right: -30vmax; top: 6vh; background: radial-gradient(closest-side, var(--aurora-2), transparent); opacity: .75; }
+.ap-aur.a3 { left: 18vw; bottom: -44vmax; background: radial-gradient(closest-side, color-mix(in srgb, var(--saffron) 16%, transparent), transparent); }
+.ap-grain { inset: -50%; opacity: var(--grain-op); background-image: var(--ap-noise); } /* bg only */
+.ap-spot { left: 0; top: 0; width: 720px; height: 720px; margin: -360px 0 0 -360px; border-radius: 50%; opacity: 0;
+  background: radial-gradient(closest-side, var(--spot), transparent); transition: opacity .6s var(--ap-ease); will-change: transform; }
+.ap-spot-on .ap-spot { opacity: 1; }
+
+/* ================================================================ 3. frame */
+/* top bar: glass over the glow, ink text, a scroll line in the brand gradient */
+.app-body .topbar { color: var(--ink); background: var(--nav-bg); border-bottom-color: var(--hairline);
+  -webkit-backdrop-filter: saturate(170%) blur(18px); backdrop-filter: saturate(170%) blur(18px); }
+.app-body .topbar::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; pointer-events: none;
+  background: linear-gradient(90deg, var(--saffron), var(--tomato)); transform-origin: left; transform: scaleX(var(--ap-scroll, 0));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--tomato) 60%, transparent); opacity: .9; }
+.app-body .topbar .wordmark { color: var(--ink); }
+.app-body .top-back, .app-body .top-bell { color: var(--ink); }
+.app-body .top-back:hover, .app-body .top-bell:hover, .app-body .top-theme:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.app-body .top-who span { color: var(--ink-2); }
+.app-body .topbar .badge { color: var(--ink); background: var(--ap-glass); border-color: var(--hairline-2); }
+.app-body .top-lock { color: var(--ink); border-color: var(--hairline-2); background: var(--ap-glass); }
+.app-body .top-lock svg { color: var(--accent-ink); }
+.app-body .top-lock:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); border-color: var(--line-3); }
+.app-body .top-bell .nav-badge { box-shadow: 0 0 0 2px var(--bone); }
+.top-theme { position: relative; display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: var(--r-full); color: var(--ink); flex: none;
+  transition: background-color var(--d-fast) var(--ease-out); }
+.top-theme svg { width: 20px; height: 20px; transition: transform .5s var(--ap-ease); }
+.top-theme:hover svg { transform: rotate(-18deg); }
+@media (max-width: 419px) { .top-theme { display: none; } }
+
+/* demo banner: a warm gradient strip instead of a flat block */
+.app-body .banner { color: var(--ink); border-bottom: 1px solid var(--hairline);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--saffron) 26%, var(--bone)), color-mix(in srgb, var(--tomato) 14%, var(--bone))); }
+.app-body .banner a { background: var(--ink); color: var(--bone); box-shadow: 0 8px 20px -10px var(--glow); }
+
+/* desktop side console: a floating night panel with its own glow, in both themes */
+@media (min-width: 1024px) {
+  .app-body .sidenav { top: 12px; height: calc(100vh - 24px); height: calc(100dvh - 24px); margin: 12px 0 12px 12px; padding: var(--sp-5) var(--sp-3) var(--sp-4);
+    border-radius: 28px; isolation: isolate; overflow: hidden auto; scrollbar-width: none; border: 1px solid color-mix(in srgb, var(--pal-bone) 8%, transparent);
+    background: radial-gradient(120% 50% at 0% 100%, color-mix(in srgb, var(--tomato) 26%, transparent), transparent 60%),
+                radial-gradient(90% 40% at 100% 0%, color-mix(in srgb, var(--saffron) 14%, transparent), transparent 60%),
+                var(--ap-noise-s), linear-gradient(180deg, color-mix(in srgb, var(--night) 90%, var(--chai)), var(--night));
+    box-shadow: 0 30px 70px -30px color-mix(in srgb, var(--pal-ink) 70%, transparent), inset 0 1px 0 color-mix(in srgb, var(--pal-bone) 8%, transparent); }
+  .app-body .sidenav::-webkit-scrollbar { display: none; }
+  .app-body .topbar { border-bottom-color: transparent; background: color-mix(in srgb, var(--bone) 55%, transparent); }
+  .app-body .topbar-row { padding-inline: var(--sp-6); }
+}
+.app-body .sidenav .wordmark-te { color: var(--saffron); }
+.app-body .side-link { border-radius: 14px; transition: background-color var(--d-fast) var(--ease-out), color var(--d-fast) var(--ease-out), translate .4s var(--ap-ease); }
+.app-body .side-link:hover { translate: 3px 0; }
+.app-body .side-link[aria-current="page"] { color: var(--pal-bone);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--tomato) 30%, transparent), color-mix(in srgb, var(--saffron) 8%, transparent));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pal-bone) 10%, transparent), 0 10px 26px -14px color-mix(in srgb, var(--tomato) 80%, transparent); }
+.app-body .side-link[aria-current="page"]::before { left: -12px; width: 4px; background: linear-gradient(var(--saffron), var(--tomato));
+  box-shadow: 0 0 14px var(--tomato); }
+.side-cta { position: relative; flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--sp-3); align-items: center; margin: var(--sp-4) 0 0; padding: var(--sp-3) var(--sp-4); border-radius: 20px; overflow: hidden; isolation: isolate;
+  color: var(--pal-bone); border: 1px solid color-mix(in srgb, var(--pal-bone) 12%, transparent);
+  background: linear-gradient(150deg, color-mix(in srgb, var(--tomato) 34%, transparent), color-mix(in srgb, var(--night) 40%, transparent));
+  transition: border-color var(--d-base) var(--ease-out), translate .4s var(--ap-ease); }
+.side-cta:hover { border-color: color-mix(in srgb, var(--saffron) 60%, transparent); translate: 0 -2px; }
+.side-cta b { font-family: var(--f-display); font-weight: 800; font-size: var(--fs-16); letter-spacing: -.02em; }
+.side-cta > span:not(.side-bars) { font-size: var(--fs-12); color: color-mix(in srgb, var(--pal-bone) 74%, transparent); }
+.side-bars { grid-row: span 2; display: flex; align-items: center; gap: 2px; height: 30px; }
+.side-cta b { grid-column: 2; } .side-cta > span:not(.side-bars) { grid-column: 2; }
+.side-bars i { width: 2px; height: 100%; border-radius: 3px; background: var(--saffron); transform: scaleY(.35); transform-origin: center; }
+.side-bars i:nth-child(3n) { background: var(--tomato); }
+.side-bars i:nth-child(4n+1) { background: var(--blush); }
+.app-body .side-foot { margin-top: var(--sp-3); }
+.side-cta + .side-foot { margin-top: var(--sp-3); }
+.app-body .sidenav .side-sep { color: color-mix(in srgb, var(--pal-bone) 52%, transparent); margin: var(--sp-3) var(--sp-3) 2px; }
+.app-body .sidenav .wordmark { margin-bottom: var(--sp-3); flex: none; }
+
+/* phone: a floating island tab bar */
+@media (max-width: 1023px) {
+  :root { --dock-h: calc(var(--tab-h) + 14px + env(safe-area-inset-bottom, 0px)); }
+  .app-body .tabbar { left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); height: var(--tab-h); padding-bottom: 0; max-width: 540px; margin-inline: auto;
+    border-radius: 24px; border: 1px solid var(--hairline-2); background: color-mix(in srgb, var(--paper) 76%, transparent);
+    -webkit-backdrop-filter: saturate(180%) blur(22px); backdrop-filter: saturate(180%) blur(22px);
+    box-shadow: 0 22px 44px -20px color-mix(in srgb, var(--pal-ink) 50%, transparent), inset 0 1px 0 color-mix(in srgb, var(--pal-paper) 22%, transparent); }
+}
+.app-body .tab::after { top: 7px; width: 56px; margin-left: -28px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--saffron) 46%, transparent), color-mix(in srgb, var(--tomato) 30%, transparent));
+  box-shadow: 0 8px 20px -10px var(--glow); }
+.app-body .tab::before { content: ""; position: absolute; top: -1px; left: 50%; width: 22px; height: 3px; margin-left: -11px; border-radius: 0 0 3px 3px;
+  background: linear-gradient(90deg, var(--saffron), var(--tomato)); box-shadow: 0 0 12px var(--tomato); opacity: 0; transform: scaleX(.2);
+  transition: opacity var(--d-base) var(--ease-out), transform .5s var(--ap-ease); }
+.app-body .tab[aria-current="page"]::before { opacity: 1; transform: none; }
+.app-body .tab[aria-current="page"] svg { color: var(--accent-ink); transform: translateY(-1px); }
+.app-body .nav-badge { background: var(--ap-fire); color: var(--on-accent); }
+
+/* ================================================================ 4. type */
+.app-body .page-title, .app-body .hello { font-size: clamp(34px, 5.2vw + 12px, 58px); letter-spacing: -.048em; line-height: .96; }
+.app-body .split-master .page-title { font-size: var(--fs-32); }
+.app-body :is(.page-title, .hello, .card-title, .sheet-title, .slide h2, .big-title) em {
+  font-family: var(--f-serif); font-style: italic; font-weight: 400; letter-spacing: -.01em; font-size: 1.08em; padding-right: .06em;
+  background: var(--ap-grad); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; color: var(--grad-b); }
+.app-body :is(.hero-card, .on-dark, .brief-card, .lock-screen, .talk, .ld-cover, .slide:nth-child(1), .tour) { --grad-a: var(--saffron); --grad-b: var(--tomato); }
+.app-body .section-title { letter-spacing: -.035em; }
+.app-body .eyebrow { font-weight: 700; text-transform: uppercase; }
+@media (prefers-reduced-motion: no-preference) {
+  .app-body [data-page-title] { animation: ap-title .8s var(--ap-ease) both; }
+  .app-body .view .page > .stack > *, .app-body .home-col > *, .app-body .page > .page-head + * { animation: ap-rise .7s var(--ap-ease) both; }
+  .app-body .view .page > .stack > :nth-child(2), .app-body .home-col > :nth-child(2) { animation-delay: 70ms; }
+  .app-body .view .page > .stack > :nth-child(3), .app-body .home-col > :nth-child(3) { animation-delay: 140ms; }
+  .app-body .view .page > .stack > :nth-child(4), .app-body .home-col > :nth-child(4) { animation-delay: 210ms; }
+  .app-body .view .page > .stack > :nth-child(n+5) { animation-delay: 260ms; }
+  .app-body .home-col + .home-col > * { animation-delay: 120ms; }
+}
+@keyframes ap-title { from { opacity: 0; translate: 0 .32em; filter: blur(8px); } }
+@keyframes ap-rise { from { opacity: 0; translate: 0 18px; } }
+
+/* ================================================================ 5. surfaces */
+/* every card gets a light that follows the cursor (studio.js sets --mx / --my), and a warm lift on hover */
+.app-body .card, .app-body .guide, .app-body .match, .app-body .inv-slip,
+.menu, .rows, .pv-promises, .c-row, .deal-card, .net-card, .demo-card, .count-tile, .stat-tile, .quick a {
+  background-image: radial-gradient(560px circle at var(--mx, 50%) var(--my, 0%), color-mix(in srgb, var(--saffron) calc(var(--ap-lit) * 12%), transparent), transparent 60%);
+  transition: transform var(--d-base) var(--ease-out), box-shadow .35s var(--ease-out), border-color .35s var(--ease-out), background-color var(--d-slow) var(--ease-out),
+    --ap-lit .5s var(--ap-ease), translate .5s var(--ap-ease), rotate .6s var(--ap-ease); }
+@media (hover: hover) and (pointer: fine) {
+  .app-body .card:hover, .app-body .guide:hover, .app-body .match:hover, .app-body .inv-slip:hover,
+  .menu:hover, .rows:hover, .pv-promises:hover, .c-row:hover, .deal-card:hover, .net-card:hover, .demo-card:hover, .count-tile:hover, .stat-tile:hover, .quick a:hover { --ap-lit: 1; }
+  .app-body a.card:hover, .c-row:hover, .deal-card:hover, .net-card:hover, .app-body .l-card:hover .inv-slip { border-color: var(--ap-line-hi); box-shadow: var(--e-2); }
+  .c-row:hover, .deal-card:hover, .net-card:hover, .app-body a.card:hover { translate: 0 -2px; }
+}
+.app-body .card, .menu, .rows, .pv-promises, .net-card { border-radius: 26px; }
+html[data-theme="dark"] .app-body .card, html[data-theme="dark"] .menu, html[data-theme="dark"] .rows, html[data-theme="dark"] .pv-promises,
+html[data-theme="dark"] .c-row, html[data-theme="dark"] .deal-card, html[data-theme="dark"] .net-card, html[data-theme="dark"] .quick a,
+html[data-theme="dark"] .app-body .guide, html[data-theme="dark"] .app-body .match, html[data-theme="dark"] .demo-card {
+  background-color: color-mix(in srgb, var(--paper) 88%, transparent); }
+
+/* night hero cards: aurora corners, film grain, a slow gradient border that circles */
+.app-body .hero-card, .app-body .on-dark { position: relative; isolation: isolate; }
+.app-body .hero-card.money-card { border: 1px solid transparent !important;
+  background: radial-gradient(90% 120% at 100% 0%, color-mix(in srgb, var(--tomato) 20%, transparent), transparent 55%) padding-box,
+              var(--ap-noise-s) padding-box, linear-gradient(var(--hero), var(--hero)) padding-box,
+              conic-gradient(from var(--ap-ang), color-mix(in srgb, var(--pal-bone) 10%, transparent) 0deg, var(--saffron) 50deg, var(--tomato) 110deg,
+                color-mix(in srgb, var(--pal-bone) 10%, transparent) 170deg, color-mix(in srgb, var(--pal-bone) 10%, transparent) 360deg) border-box !important;
+  box-shadow: 0 30px 70px -34px color-mix(in srgb, var(--tomato) 60%, transparent), var(--e-2); }
+.app-body .money-card::before { translate: calc(var(--px, 0) * 60px) calc(var(--py, 0) * 40px); transition: translate .9s var(--ap-ease); }
+.app-body .money-card::after { translate: calc(var(--px, 0) * -40px) calc(var(--py, 0) * -30px); transition: translate .9s var(--ap-ease); }
+.app-body .money-card .money-figs > div:first-child .money-fig { background: linear-gradient(100deg, var(--saffron), color-mix(in srgb, var(--tomato) 70%, var(--saffron)));
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; font-size: clamp(40px, 6vw, 56px); }
+.app-body .brief-card { background: radial-gradient(80% 140% at 0% 0%, color-mix(in srgb, var(--tomato) 24%, transparent), transparent 60%), var(--ap-noise-s), var(--hero); }
+.app-body .play-btn { background: var(--ap-fire); box-shadow: 0 0 0 6px color-mix(in srgb, var(--saffron) 16%, transparent), 0 14px 30px -10px var(--glow); }
+
+/* lists, rows, menus */
+.app-body .m-ico, .app-body .menu-item .m-ico, .app-body .row .m-ico, .app-body .owner-box .m-ico {
+  background: linear-gradient(150deg, color-mix(in srgb, var(--saffron) 22%, var(--paper)), var(--surface-sunk));
+  box-shadow: inset 0 0 0 1px var(--hairline); }
+.app-body .menu-item:hover, .app-body a.row:hover { background: linear-gradient(90deg, color-mix(in srgb, var(--saffron) 11%, transparent), transparent 75%); }
+.app-body .menu-item:hover .m-ico, .app-body a.row:hover .m-ico { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tomato) 30%, transparent), 0 6px 16px -8px var(--glow); }
+.app-body .av { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pal-ink) 12%, transparent), 0 0 0 2px var(--paper), 0 0 0 3.5px color-mix(in srgb, var(--saffron) 50%, transparent); }
+
+/* sheet + toast + tour: glass with a glowing top edge */
+.app-body .sheet-back { background: color-mix(in srgb, var(--night) 52%, transparent); -webkit-backdrop-filter: blur(6px) saturate(120%); backdrop-filter: blur(6px) saturate(120%); }
+.app-body .sheet { border: 1px solid var(--hairline-2); border-bottom: 0;
+  background: linear-gradient(90deg, transparent 8%, color-mix(in srgb, var(--tomato) 80%, transparent), color-mix(in srgb, var(--saffron) 80%, transparent), transparent 92%) top / 100% 2px no-repeat,
+              radial-gradient(70% 40% at 50% 0%, color-mix(in srgb, var(--saffron) 10%, transparent), transparent 70%) top / 100% 320px no-repeat, var(--paper); }
+@media (min-width: 640px) { .app-body .sheet { border-bottom: 1px solid var(--hairline-2); } }
+.app-body .toast { background: color-mix(in srgb, var(--night) 88%, transparent); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+  border-color: color-mix(in srgb, var(--pal-bone) 12%, transparent); box-shadow: var(--e-3), 0 0 40px -16px var(--glow); }
+.app-body .toast .toast-go { background: var(--ap-fire); }
+.app-body .tour { border-color: color-mix(in srgb, var(--saffron) 30%, transparent);
+  background: radial-gradient(90% 90% at 100% 0%, color-mix(in srgb, var(--tomato) 22%, transparent), transparent 60%), var(--ap-noise-s), var(--night);
+  box-shadow: var(--e-3), 0 0 60px -18px var(--glow); }
+
+/* empty states float a little, with a warm halo */
+.app-body .empty-art { filter: drop-shadow(0 16px 22px color-mix(in srgb, var(--saffron) 30%, transparent)); }
+.app-body .sk { background: linear-gradient(100deg, color-mix(in srgb, var(--ink) 6%, var(--bone)) 30%, color-mix(in srgb, var(--saffron) 14%, var(--bone)) 50%, color-mix(in srgb, var(--ink) 6%, var(--bone)) 70%);
+  background-size: 300% 100%; }
+
+/* ================================================================ 6. controls */
+.app-body .btn-solid { isolation: isolate; overflow: hidden; background: linear-gradient(135deg, color-mix(in srgb, var(--tomato) 80%, var(--saffron)), var(--tomato) 70%);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--pal-paper) 40%, transparent), 0 12px 28px -12px var(--glow); }
+.app-body .btn-solid:hover { background: linear-gradient(135deg, color-mix(in srgb, var(--tomato) 66%, var(--saffron)), color-mix(in srgb, var(--tomato) 92%, var(--henna)) 80%);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--pal-paper) 40%, transparent), 0 18px 40px -12px var(--glow); }
+.app-body .btn-solid::before { content: ""; position: absolute; inset: 0; z-index: -1; transform: translateX(-130%); pointer-events: none;
+  background: linear-gradient(105deg, transparent 32%, color-mix(in srgb, var(--pal-paper) 50%, transparent) 50%, transparent 68%); }
+.app-body .btn-outline { background: var(--ap-glass); border-color: var(--hairline-2); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.app-body .btn-outline:hover { border-color: var(--ink); box-shadow: var(--e-1); }
+.app-body .btn-ink { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--bone) 20%, transparent), 0 12px 26px -14px color-mix(in srgb, var(--pal-ink) 60%, transparent); }
+.app-body .btn-solid, .app-body .btn-outline, .app-body .btn-ink, .app-body .btn-ghost, .app-body .btn-danger { transition: transform var(--d-fast) var(--ease-out),
+  background-color var(--d-base) var(--ease-out), color var(--d-base) var(--ease-out), border-color var(--d-base) var(--ease-out), box-shadow .3s var(--ease-out), translate .5s var(--ap-ease); }
+.app-body .field { background: var(--ap-glass); border-color: var(--hairline-2); }
+.app-body .field:focus-visible { border-color: var(--ink); box-shadow: 0 0 0 4px color-mix(in srgb, var(--saffron) 34%, transparent), 0 12px 30px -14px var(--glow); }
+.app-body .seg { background: var(--ap-glass); border-color: var(--hairline-2); }
+.app-body .seg button[aria-selected="true"], .app-body .seg button[aria-checked="true"] { box-shadow: var(--e-1), inset 0 0 0 1px color-mix(in srgb, var(--tomato) 18%, transparent); }
+.app-body .fchip, .app-body .fselect { background-color: var(--ap-glass); border-color: var(--hairline-2); }
+.app-body .fchip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); box-shadow: 0 10px 22px -12px var(--glow); }
+.app-body .search .field { background: var(--ap-glass); }
+.app-body .tag-saffron, .app-body .plan-chip:not(.is-free) { background: var(--ap-fire); color: var(--on-accent); }
+.app-body .pill-held::before { animation: ap-blink 2.4s ease-in-out infinite; }
+
+/* ================================================================ 7. page parts */
+/* Home */
+.app-body .home-date { display: inline-flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 12px 0 10px; border-radius: var(--r-full);
+  background: var(--ap-glass); border: 1px solid var(--hairline-2); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); letter-spacing: .1em; color: var(--ink-2); }
+.app-body .home-date::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--tomato); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tomato) 24%, transparent);
+  animation: ap-blink 2.4s ease-in-out infinite; }
+.app-body .hello { margin-top: var(--sp-3); }
+.app-body .mic-card { padding-top: var(--sp-7) !important; }
+.app-body .mic-card::before { top: -90px; width: 520px; margin-left: -260px; height: 380px;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--saffron) 30%, transparent), transparent); }
+.app-body .big-mic .mic-btn { background: var(--ap-fire); box-shadow: inset 0 2px 0 color-mix(in srgb, var(--pal-paper) 40%, transparent),
+  0 22px 50px -16px var(--glow), 0 0 0 10px color-mix(in srgb, var(--saffron) 12%, transparent); transition: transform var(--d-fast) var(--ease-out), translate .5s var(--ap-ease), box-shadow .4s var(--ease-out); }
+.app-body .big-mic .mic-btn:hover { box-shadow: inset 0 2px 0 color-mix(in srgb, var(--pal-paper) 40%, transparent), 0 28px 60px -14px var(--glow), 0 0 0 14px color-mix(in srgb, var(--saffron) 16%, transparent); }
+.app-body .big-mic .mic-btn[aria-pressed="true"] { background: var(--night); color: var(--saffron); }
+.app-body .big-mic::before { content: ""; position: absolute; inset: -26px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--tomato) 26%, transparent), transparent); }
+.app-body .mic-card .mic-title { font-family: var(--f-display); font-weight: 800; letter-spacing: -.03em; }
+.app-body .sample-chip { background: var(--ap-glass); border-color: var(--hairline-2); }
+.app-body .sample-chip:hover { background: color-mix(in srgb, var(--saffron) 22%, var(--paper)); border-color: var(--ap-line-hi); }
+.app-body .ap-nudge .mic-btn { animation: ap-nudge 1.2s var(--ap-ease) 2; }
+
+.app-body .quick a { position: relative; overflow: hidden; isolation: isolate; border-color: var(--hairline); }
+.app-body .quick a::after { content: ""; position: absolute; top: 14px; right: 14px; width: 18px; height: 18px; opacity: .45;
+  background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 17 17 7M8 7h9v9'/%3E%3C/svg%3E") center / contain no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 17 17 7M8 7h9v9'/%3E%3C/svg%3E") center / contain no-repeat;
+  transition: transform .5s var(--ap-ease), opacity .3s var(--ease-out); }
+.app-body .quick a:hover::after { transform: translate(3px, -3px); opacity: 1; }
+.app-body .quick .q-ico { box-shadow: inset 0 0 0 1px var(--hairline), 0 8px 18px -10px var(--glow); }
+.app-body .quick a:nth-child(1) .q-ico { background: linear-gradient(145deg, color-mix(in srgb, var(--saffron) 46%, var(--paper)), color-mix(in srgb, var(--saffron) 18%, var(--paper))); }
+.app-body .quick a:nth-child(2) .q-ico { background: linear-gradient(145deg, color-mix(in srgb, var(--turmeric) 34%, var(--paper)), var(--turmeric-tint)); }
+.app-body .quick a:nth-child(3) .q-ico { background: linear-gradient(145deg, color-mix(in srgb, var(--blush) 60%, var(--paper)), var(--blush-tint)); }
+.app-body .net-home .net-blur i { animation: ap-shimmer 3.2s ease-in-out infinite alternate; }
+.app-body .net-home .net-blur i:nth-child(2) { animation-delay: .6s; }
+
+/* Listings + listing detail */
+.app-body .l-thumb { box-shadow: 0 10px 22px -12px var(--glow), inset 0 1px 0 color-mix(in srgb, var(--pal-paper) 40%, transparent); }
+.app-body .ld-cover { box-shadow: 0 34px 70px -36px color-mix(in srgb, var(--tomato) 55%, transparent); }
+.app-body .ld-cover::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: inherit;
+  background: radial-gradient(70% 90% at 90% 0%, color-mix(in srgb, var(--saffron) 22%, transparent), transparent 60%), var(--ap-noise); }
+.app-body .ld-price { background: linear-gradient(100deg, var(--saffron), color-mix(in srgb, var(--tomato) 60%, var(--saffron)));
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+.app-body .ld-bar > i { background: linear-gradient(90deg, var(--leaf), color-mix(in srgb, var(--leaf) 60%, var(--saffron))); }
+.app-body .match.best { box-shadow: var(--e-2), 0 0 0 1px color-mix(in srgb, var(--saffron) 50%, transparent), 0 24px 50px -24px var(--glow); }
+.app-body .match-rank { box-shadow: var(--e-1), 0 0 0 3px var(--paper); }
+.app-body .match.best .match-rank { background: var(--ap-fire); }
+
+/* tiles that tilt toward the cursor (studio.js sets rotate) need depth from their row */
+.app-body .quick, .app-body .demo-cards, .app-body .plan-grid, .app-body .lang-pick { perspective: 900px; }
+
+/* Deals, network, plans, stats, privacy */
+.app-body .deal-col { background: color-mix(in srgb, var(--surface-sunk) 70%, transparent); border: 1px solid var(--hairline); border-radius: 22px; }
+.app-body .net-card { border-color: var(--hairline); }
+.app-body .plan-card.is-pick { border: 2px solid transparent;
+  background: radial-gradient(80% 60% at 100% 0%, color-mix(in srgb, var(--saffron) 14%, transparent), transparent 60%) padding-box,
+              linear-gradient(var(--paper), var(--paper)) padding-box,
+              conic-gradient(from var(--ap-ang), var(--line-2) 0deg, var(--saffron) 60deg, var(--tomato) 120deg, var(--line-2) 190deg, var(--line-2) 360deg) border-box; }
+.app-body .plan-card.is-pick.is-current { box-shadow: 0 0 0 4px color-mix(in srgb, var(--saffron) 20%, transparent), 0 30px 60px -28px var(--glow); }
+.app-body .stat-tile { background-color: var(--paper); border-color: var(--hairline); box-shadow: var(--e-1); }
+.app-body .stat-bar > span, .app-body .plan-meter > span { background: var(--ap-fire); }
+.app-body .count-tile { box-shadow: var(--e-1); }
+.app-body .count-tile b { background: var(--ap-grad); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+.app-body .pv-promise .m-ico { background: linear-gradient(150deg, color-mix(in srgb, var(--leaf) 24%, var(--paper)), color-mix(in srgb, var(--leaf) 8%, var(--paper)));
+  box-shadow: 0 8px 18px -10px color-mix(in srgb, var(--leaf) 60%, transparent); }
+
+/* Welcome + login + lock */
+.app-body .slide { position: relative; overflow: hidden; isolation: isolate; border-color: var(--hairline); box-shadow: var(--e-2); }
+.app-body .slide:nth-child(1) { background: radial-gradient(90% 70% at 100% 0%, color-mix(in srgb, var(--tomato) 34%, transparent), transparent 60%),
+  radial-gradient(70% 60% at 0% 100%, color-mix(in srgb, var(--saffron) 20%, transparent), transparent 60%), var(--ap-noise-s), var(--night); }
+.app-body .slide:nth-child(2) { background: radial-gradient(80% 70% at 100% 0%, color-mix(in srgb, var(--saffron) 24%, transparent), transparent 60%), var(--blush-tint); }
+.app-body .slide:nth-child(3) { background: radial-gradient(70% 60% at 0% 0%, color-mix(in srgb, var(--pal-paper) 30%, transparent), transparent 60%), var(--ap-fire); }
+.app-body .slide-no { background: var(--ap-grad); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; font-size: 84px; }
+.app-body .slide:nth-child(1) .slide-no { --grad-a: var(--saffron); --grad-b: var(--tomato); }
+.app-body .slide:nth-child(3) .slide-no { background: none; -webkit-text-fill-color: currentColor; color: var(--henna); }
+.app-body .dots button[aria-current="true"]::before { background: linear-gradient(90deg, var(--saffron), var(--tomato)); }
+.app-body .lang-opt { background: var(--ap-glass); border-color: var(--hairline-2); }
+.app-body .lang-opt[aria-checked="true"] { background: var(--ink); border-color: var(--ink); box-shadow: 0 14px 30px -14px var(--glow); }
+.app-body .demo-card { border-color: var(--hairline-2); }
+.app-body .demo-card:hover { border-color: var(--ap-line-hi); }
+.app-body .pinpad button { background: var(--ap-glass); border-color: var(--hairline-2); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.app-body .pinpad button:hover { border-color: var(--ap-line-hi); box-shadow: 0 10px 24px -14px var(--glow); }
+.app-body .pin-dots i.on { background: var(--ap-fire); border-color: transparent; box-shadow: 0 0 12px var(--glow); }
+.lock-screen { background: radial-gradient(80% 60% at 50% 0%, color-mix(in srgb, var(--tomato) 26%, transparent), transparent 70%),
+  radial-gradient(60% 50% at 100% 100%, color-mix(in srgb, var(--saffron) 14%, transparent), transparent 70%), var(--ap-noise-s, none), var(--night); }
+.lock-screen .lock-ico { background: linear-gradient(150deg, color-mix(in srgb, var(--saffron) 24%, transparent), color-mix(in srgb, var(--pal-bone) 6%, transparent));
+  box-shadow: 0 16px 40px -14px color-mix(in srgb, var(--tomato) 70%, transparent); }
+
+/* ================================================================ 8. cursor, pings, mic bars (lib/studio.js) */
+.ap-cur-dot, .ap-cur-ring { position: fixed; left: 0; top: 0; z-index: 99; pointer-events: none; border-radius: 50%; opacity: 0; will-change: transform; }
+.ap-cur-dot { width: 8px; height: 8px; margin: -4px 0 0 -4px; background: var(--tomato); transition: opacity .2s; }
+.ap-cur-ring { width: 38px; height: 38px; margin: -19px 0 0 -19px; display: grid; place-items: center; border: 1.5px solid color-mix(in srgb, var(--ink) 50%, transparent);
+  font: 700 10px/1 var(--f-sans); letter-spacing: .12em; text-transform: uppercase; color: transparent;
+  transition: opacity .2s, width .35s var(--ap-ease), height .35s var(--ap-ease), margin .35s var(--ap-ease), background-color .25s, border-color .25s, color .2s; }
+.ap-cur-ring.is-link { width: 54px; height: 54px; margin: -27px 0 0 -27px; border-color: var(--tomato); background: color-mix(in srgb, var(--tomato) 8%, transparent); }
+.ap-cur-ring.is-mic { width: 74px; height: 74px; margin: -37px 0 0 -37px; background: var(--tomato); border-color: var(--tomato); color: var(--on-accent); }
+.ap-cur-ring.is-open { width: 64px; height: 64px; margin: -32px 0 0 -32px; background: var(--ink); border-color: var(--ink); color: var(--bone); }
+.ap-cur-ring.on-dark:not(.is-mic):not(.is-open) { border-color: color-mix(in srgb, var(--pal-bone) 70%, transparent); }
+.ap-cur-ring.is-text { opacity: 0 !important; }
+.ap-cur-ring.is-down { width: 26px; height: 26px; margin: -13px 0 0 -13px; }
+html.ap-cursor, html.ap-cursor body, html.ap-cursor a, html.ap-cursor button, html.ap-cursor label, html.ap-cursor summary, html.ap-cursor [role="button"] { cursor: none; }
+html.ap-cursor input, html.ap-cursor textarea, html.ap-cursor select, html.ap-cursor [contenteditable] { cursor: auto; }
+.ap-ping { position: fixed; z-index: 98; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; pointer-events: none;
+  border: 2px solid var(--tomato); animation: ap-ping .7s var(--ap-ease) forwards; }
+.ap-ping.is-mic { border-color: var(--saffron); animation-duration: 1s; }
+
+/* the mic pattern behind the big mic: bars breathe, swell near the cursor, and follow your voice while recording */
+.mic-field { position: absolute; left: -2%; right: -2%; top: calc(var(--sp-7) - 30px); height: 200px; z-index: -1; display: flex; align-items: center; gap: 3px;
+  pointer-events: none; -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
+.mic-field i { flex: 1; height: var(--h); will-change: transform, opacity; border-radius: 9999px; background: var(--saffron); opacity: .24; transform: scaleY(.5); transform-origin: center; }
+.mic-field i:nth-child(4n+1) { background: var(--tomato); }
+.mic-field i:nth-child(5n+2) { background: var(--blush); }
+.mic-field i:nth-child(7n+3) { background: var(--chai); opacity: .3; }
+.mic-field i:nth-child(9n) { background: var(--terracotta); }
+html[data-theme="dark"] .mic-field i { opacity: .3; }
+
+/* idle motion */
+@media (prefers-reduced-motion: no-preference) {
+  .ap-aur.a1 { animation: ap-aur-1 32s ease-in-out infinite alternate; }
+  .ap-aur.a2 { animation: ap-aur-2 38s ease-in-out infinite alternate; }
+  .ap-aur.a3 { animation: ap-aur-1 44s ease-in-out infinite alternate-reverse; }
+  .app-body .hero-card.money-card, .app-body .plan-card.is-pick { animation: ap-spin 9s linear infinite; }
+  .app-body .big-mic::before { animation: ap-breathe 3.6s ease-in-out infinite; }
+  .side-bars i { animation: ap-eq 1.4s ease-in-out infinite; }
+  .side-bars i:nth-child(2n) { animation-duration: 1.1s; animation-delay: -.3s; }
+  .side-bars i:nth-child(3n) { animation-duration: 1.7s; animation-delay: -.7s; }
+  .side-bars i:nth-child(5n) { animation-duration: .9s; animation-delay: -.2s; }
+  .app-body .empty-art { animation: ap-float 6s ease-in-out infinite; }
+  .app-body .sk { animation: ap-sheen 1.6s linear infinite; }
+  @media (hover: hover) and (pointer: fine) { .app-body .btn-solid:hover::before { transform: translateX(130%); transition: transform .76s var(--ap-ease); } }
+}
+@keyframes ap-aur-1 { to { transform: translate3d(16vmax, 10vmax, 0) scale(1.12); } }
+@keyframes ap-aur-2 { to { transform: translate3d(-14vmax, 16vmax, 0) scale(.9); } }
+@keyframes ap-spin { to { --ap-ang: 360deg; } }
+@keyframes ap-breathe { 50% { transform: scale(1.14); opacity: .7; } }
+@keyframes ap-eq { 50% { transform: scaleY(1); } }
+@keyframes ap-float { 50% { translate: 0 -6px; } }
+@keyframes ap-sheen { from { background-position: 100% 0; } to { background-position: -200% 0; } }
+@keyframes ap-blink { 50% { opacity: .35; } }
+@keyframes ap-shimmer { to { filter: blur(1.5px); opacity: 1; } }
+@keyframes ap-ping { from { transform: scale(1); opacity: .9; } to { transform: scale(6); opacity: 0; } }
+@keyframes ap-nudge { 30% { transform: scale(1.08); } 60% { transform: scale(.98); } }
+
+/* ---- scroll-driven: list items genie in as they scroll into view (CSS scroll timelines run off the main thread,
+   so they never make scrolling choppy). Only translate/scale/clip-path move, and only while entering: tilt
+   (`rotate`) and hover lifts are untouched. Browsers without view() keep the plain .stagger entrance. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .app-body .l-grid > *, .app-body .c-list > *, .app-body .deal-list > *, .app-body .net-list > *, .app-body .plan-grid > *,
+    .app-body .stat-grid > *, .app-body .pv-promise, .app-body .today-list > *, .app-body .matches > * {
+      animation: ap-genie linear backwards; animation-timeline: view(); animation-range: entry 0% entry 90%; }
+    .app-body .l-grid > :nth-child(3n+2), .app-body .c-list > :nth-child(2n), .app-body .plan-grid > :nth-child(3n+2) { animation-range: entry 8% entry 98%; }
+    .app-body .l-grid > :nth-child(3n) { animation-range: entry 14% entry 100%; }
+  }
+}
+@keyframes ap-genie {
+  from { opacity: 0; translate: 0 70px; scale: .8 .66; clip-path: polygon(0 0, 100% 0, 66% 100%, 34% 100%); }
+  55% { opacity: 1; clip-path: polygon(0 0, 100% 0, 92% 100%, 8% 100%); }
+  to { opacity: 1; translate: 0 0; scale: 1 1; clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%); } }
+
+/* ================================================================ 9. reduced motion: everything still */
+@media (prefers-reduced-motion: reduce) {
+  .ap-aur, .ap-spot, .side-bars i, .app-body .big-mic::before, .app-body .empty-art, .app-body .sk, .app-body .home-date::before, .app-body .pill-held::before,
+  .app-body .hero-card.money-card, .app-body .plan-card.is-pick, .app-body [data-page-title], .app-body .net-home .net-blur i, .ap-ping, .app-body .ap-nudge .mic-btn { animation: none !important; }
+  .ap-spot, .ap-cur-dot, .ap-cur-ring, .ap-ping { display: none !important; }
+  .mic-field i { transform: scaleY(.6) !important; }
+  .app-body .side-link, .side-cta, .app-body .card, .app-body .inv-slip, .menu, .c-row, .deal-card, .net-card, .demo-card, .quick a, .app-body .quick a::after,
+  .app-body .money-card::before, .app-body .money-card::after, .app-body .btn-solid, .app-body .btn-outline, .app-body .btn-ink, .top-theme svg, .app-body .tab::before { transition: none !important; }
+  .app-body .side-link:hover, .side-cta:hover, .c-row:hover, .deal-card:hover, .net-card:hover, .app-body a.card:hover { translate: none; }
+}

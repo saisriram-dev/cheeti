@@ -37,7 +37,7 @@ export default {
 
     const draw = () => {
       if (!deals.length) {
-        body.innerHTML = emptyState({ eyebrow: "No deals yet", say: "Send a flat to a client on WhatsApp and the deal starts here.", href: "#/listings", label: "Open my listings" });
+        body.innerHTML = emptyState({ eyebrow: "No deals yet", say: "Send a flat to a client on WhatsApp and the deal starts here.", href: "#/listings", label: "Open my listings", art: "deals" });
         return;
       }
       const count = (st) => deals.filter((d) => d.stage === st).length;

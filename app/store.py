@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Iterator
 
 from app import migrations
+from app.util import ids
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
 DEFAULT_DB = "/data/cheeti.db"
@@ -184,9 +185,7 @@ def _insert(conn: sqlite3.Connection, listing: dict, seq: int, meta: dict,
 
 def _next_id(conn: sqlite3.Connection) -> str:
     """Next listing id: L009, L010, ... (after the seeds L01-L08)."""
-    numbers = [int(row[0][1:]) for row in conn.execute("SELECT id FROM listings")
-               if row[0][1:].isdigit()]
-    return f"L{max([8, *numbers]) + 1:03d}"
+    return ids.next_id(conn, "listings", "L", floor=8)
 
 
 def list_listings(broker_id: str = DEFAULT_BROKER) -> list[dict]:
@@ -218,6 +217,10 @@ def save_listing(listing: dict, meta: dict, listing_id: str | None = None,
     """Insert a new listing (new id) or replace one of this broker's. Returns the saved listing."""
     with connect() as conn:
         existing = None
+        if not listing_id and source_key:  # same post / sample again: same row, even when
+            found = conn.execute("SELECT id FROM listings WHERE source_key = ? AND "  # 2 race
+                                 "broker_id = ?", (source_key, broker_id)).fetchone()
+            listing_id = found[0] if found else None
         if listing_id:
             existing = conn.execute("SELECT seq, listed_on FROM listings WHERE id = ? "
                                     "AND broker_id = ?", (listing_id, broker_id)).fetchone()
@@ -228,11 +231,15 @@ def save_listing(listing: dict, meta: dict, listing_id: str | None = None,
                 (saved["status"], json.dumps(saved), json.dumps(meta), listing_id, broker_id),
             )
             return saved
-        new_id = _next_id(conn)
         seq = conn.execute("SELECT COALESCE(MAX(seq), -1) + 1 FROM listings").fetchone()[0]
-        saved = normalise_listing({**listing, "id": new_id})
-        _insert(conn, saved, seq, meta, source_key, broker_id)
-        return saved
+        out: dict = {}
+
+        def insert(new_id: str) -> None:
+            out["saved"] = normalise_listing({**listing, "id": new_id})
+            _insert(conn, out["saved"], seq, meta, source_key, broker_id)
+
+        ids.insert_new(conn, lambda: _next_id(conn), insert)
+        return out["saved"]
 
 
 def count_rows(table: str, broker_id: str) -> int:
@@ -273,9 +280,7 @@ def client_phone(client_id: str, broker_id: str = DEFAULT_BROKER) -> str | None:
 
 def _next_client_id(conn: sqlite3.Connection) -> str:
     """Next client id: C013, C014, ... (non-numeric ids like CB01 are ignored)."""
-    numbers = [int(row[0][1:]) for row in conn.execute("SELECT id FROM clients")
-               if row[0][1:].isdigit()]
-    return f"C{max([FIRST_CLIENT_NUMBER, *numbers]) + 1:03d}"
+    return ids.next_id(conn, "clients", "C", floor=FIRST_CLIENT_NUMBER)
 
 
 def save_client(client: dict, broker_id: str = DEFAULT_BROKER, client_id: str | None = None,
@@ -293,10 +298,16 @@ def save_client(client: dict, broker_id: str = DEFAULT_BROKER, client_id: str | 
             conn.execute("UPDATE clients SET data = ? WHERE id = ? AND broker_id = ?",
                          (json.dumps(saved), client_id, broker_id))
         else:
-            saved = {**client, "id": _next_client_id(conn)}
             seq = conn.execute("SELECT COALESCE(MAX(seq), -1) + 1 FROM clients").fetchone()[0]
-            conn.execute("INSERT INTO clients (id, seq, data, broker_id) VALUES (?, ?, ?, ?)",
-                         (saved["id"], seq, json.dumps(saved), broker_id))
+            out: dict = {}
+
+            def insert(new_id: str) -> None:
+                out["saved"] = {**client, "id": new_id}
+                conn.execute("INSERT INTO clients (id, seq, data, broker_id) VALUES (?, ?, ?, ?)",
+                             (new_id, seq, json.dumps(out["saved"]), broker_id))
+
+            ids.insert_new(conn, lambda: _next_client_id(conn), insert)
+            saved = out["saved"]
         if phone is not None:
             conn.execute("UPDATE clients SET phone_enc = ?, phone_hash = ? WHERE id = ? "
                          "AND broker_id = ?", (phone[0] or None, phone[1] or None, saved["id"],

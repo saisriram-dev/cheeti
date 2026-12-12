@@ -4,15 +4,12 @@
 
 import { api, loadNetwork, sayLang, setSayLang } from "../api.js";
 import { askPin } from "./pin.js";
-import { $, closeSheet, confirmSheet, copyText, esc, icon, inr, sheet, toast } from "../ui.js";
+import { paise } from "../lib/format.js";
+import { $, closeSheet, confirmSheet, copyText, esc, icon, sheet, toast } from "../ui.js";
+import { statusPill } from "./kit.js";
 
 /** 1348500 -> "₹13,485" (paise shown only when not whole). */
-export function paise(n) {
-  const v = Math.round(Number(n) || 0);
-  const r = Math.floor(Math.abs(v) / 100);
-  const p = Math.abs(v) % 100;
-  return `${v < 0 ? "-" : ""}₹${inr(r)}${p ? `.${String(p).padStart(2, "0")}` : ""}`;
-}
+export { paise };
 
 /** "18 Dec" from "2026-12-18T09:30". */
 export function day(stamp) {
@@ -41,17 +38,17 @@ export function trustChip(x) {
   return `<span class="tag ${BAND_TAG[x.trust_band] || "tag-paper"} ss-chip" title="Trust from settled co-deals">${icon("shield", "w-3.5 h-3.5")} ${esc(x.trust_band)} · ${esc(n)} settled</span>`;
 }
 
-const STATUS_TAG = { due: "tag-amber", overdue: "tag-amber", awaiting_payment: "tag-paper", held: "tag-saffron",
-  released: "tag-green", settled_direct: "tag-green", disputed: "tag-amber", cancelled: "tag-closed" };
-
+/** Due / Held / Released / Disputed / Overdue as one status pill (F13 kit). */
 export function statusTag(s) {
-  return `<span class="tag ${STATUS_TAG[s.status] || "tag-paper"}">${esc(s.status_label || s.status)}</span>`;
+  return statusPill(s.status, s.status_label || s.status);
 }
 
 /** The 5 steps: Agreed split ✓ -> Signed by both -> Deal closed -> Money in SafeSplit -> Released. */
 export function timelineHTML(steps) {
   const next = steps.findIndex((s) => !s.done);
-  return `<ol class="ss-steps" aria-label="Co-deal progress">${steps.map((s, i) => `
+  const done = steps.filter((s) => s.done).length;
+  const rail = steps.length > 1 ? Math.max(0, Math.min(1, (done - 1) / (steps.length - 1))) : 0;
+  return `<ol class="ss-steps" style="--done:${rail.toFixed(3)}" aria-label="Co-deal progress: ${done} of ${steps.length} steps done">${steps.map((s, i) => `
     <li class="${s.done ? "is-done" : (i === next ? "is-next" : "")}">
       <span class="ss-dot" aria-hidden="true">${s.done ? icon("check", "w-3.5 h-3.5") : i + 1}</span>
       <span class="ss-step-label">${esc(s.label)}<span class="sr-only">${s.done ? " · done" : (i === next ? " · next" : "")}</span></span>

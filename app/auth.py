@@ -24,6 +24,8 @@ from typing import Iterator
 from fastapi import Request
 
 from app import crypto, entitlements, store
+from app.util.errors import CheetiError
+from app.util import ids
 
 COOKIE = "cheeti_session"
 SESSION_DAYS = 30
@@ -36,13 +38,8 @@ LANGUAGES = ("te-en", "hi-en", "en", "kn-en")
 FIRST_NEW_NUMBER = 100  # new brokers: B101, B102 ...
 PIN_RE = re.compile(r"^\d{4}$")
 MOBILE_RE = re.compile(r"^[6-9]\d{9}$")
-class AuthError(Exception):
+class AuthError(CheetiError):
     """A friendly message and an HTTP status for the API."""
-
-    def __init__(self, message: str, status: int = 400) -> None:
-        super().__init__(message)
-        self.message = message
-        self.status = status
 
 
 def now() -> float:
@@ -262,9 +259,7 @@ def end_all_sessions(broker_id: str) -> int:
 
 
 def _next_broker_id(conn: sqlite3.Connection) -> str:
-    numbers = [int(row[0][1:]) for row in conn.execute("SELECT id FROM brokers")
-               if row[0][1:].isdigit()]
-    return f"B{max([FIRST_NEW_NUMBER, *numbers]) + 1}"
+    return ids.next_id(conn, "brokers", "B", width=0, floor=FIRST_NEW_NUMBER)
 
 
 def _clean_name(name: str) -> str:

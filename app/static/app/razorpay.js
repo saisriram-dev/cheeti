@@ -35,7 +35,8 @@ export async function payWithRazorpay(o) {
       handler: async (r) => {
         try {
           const res = await fetch("/api/payments/razorpay/confirm", {
-            method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin",
+            method: "POST", credentials: "same-origin",
+            headers: { "Content-Type": "application/json", "Idempotency-Key": `rzp-${r.razorpay_payment_id}` },
             body: JSON.stringify({ razorpay_order_id: r.razorpay_order_id, razorpay_payment_id: r.razorpay_payment_id,
               razorpay_signature: r.razorpay_signature }),
           });

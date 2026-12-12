@@ -8,9 +8,12 @@ module created its own tables) up to date: CREATE ... IF NOT EXISTS + missing co
 
 from __future__ import annotations
 
+import logging
 import sqlite3
 from datetime import datetime, timezone
 from typing import Callable
+
+log = logging.getLogger("cheeti")
 
 VERSION_TABLE = """
 CREATE TABLE IF NOT EXISTS schema_version (
@@ -372,6 +375,39 @@ def m012_metrics(conn: sqlite3.Connection) -> None:
     CREATE INDEX IF NOT EXISTS idx_metrics_source ON metrics (source)""")
 
 
+UNIQUE_RULES = {  # F14: one business object where only one is allowed
+    "idx_invoices_one_per_checkout": "invoices (checkout_id)",
+    "idx_listings_one_per_source": "listings (broker_id, source_key) WHERE source_key IS NOT NULL",
+    "idx_intros_one_open": "intros (client_broker_id, client_id, listing_broker_id, listing_id) "
+                           "WHERE status IN ('requested', 'countered')",
+    "idx_deals_one_per_pair": "deals (broker_id, listing_id, client_id) WHERE client_id IS NOT NULL",
+}
+
+
+def m013_no_doubles(conn: sqlite3.Connection) -> None:
+    """Idempotency-Key answers (24 h) + UNIQUE indexes for the one-only rules.
+
+    A database that already holds doubles keeps working: that index is skipped (the app
+    still checks under the write lock) and a warning is logged."""
+    conn.execute("""
+    CREATE TABLE IF NOT EXISTS idempotency (
+        key TEXT NOT NULL,
+        broker_id TEXT NOT NULL,
+        route TEXT NOT NULL,
+        status INTEGER,
+        body BLOB,
+        content_type TEXT,
+        created_at REAL NOT NULL,
+        PRIMARY KEY (key, broker_id, route)
+    )""")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_idempotency_at ON idempotency (created_at)")
+    for name, target in UNIQUE_RULES.items():
+        try:
+            conn.execute(f"CREATE UNIQUE INDEX IF NOT EXISTS {name} ON {target}")
+        except sqlite3.IntegrityError:
+            log.warning("m013: existing doubles, %s not created", name)
+
+
 MIGRATIONS: list[tuple[int, str, Callable[[sqlite3.Connection], None]]] = [
     (1, "core listings + clients", m001_core),
     (2, "accounts + sessions", m002_accounts),
@@ -385,6 +421,7 @@ MIGRATIONS: list[tuple[int, str, Callable[[sqlite3.Connection], None]]] = [
     (10, "safesplit + trust", m010_safesplit),
     (11, "razorpay payment events + payout accounts", m011_razorpay),
     (12, "pipeline metrics", m012_metrics),
+    (13, "no doubles: idempotency keys + unique rules", m013_no_doubles),
 ]
 LATEST = MIGRATIONS[-1][0]
 

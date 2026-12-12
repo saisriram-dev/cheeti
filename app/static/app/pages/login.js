@@ -1,10 +1,10 @@
 // #/login: Log in / Sign up with phone + 4-digit PIN pad, and one-tap demo brokers.
 
 import { api, app, loadMe } from "../api.js";
+import { MOBILE } from "../lib/format.js";
 import { $, $$, colourFor, esc, initials, storageGet, toast } from "../ui.js";
 import { LANG_KEY } from "./welcome.js";
 
-const MOBILE = /^[6-9]\d{9}$/;
 
 function digits(text) {
   const d = String(text || "").replace(/\D/g, "");

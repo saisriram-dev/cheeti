@@ -2,12 +2,13 @@
 // Also used by Ask (#/ask) to save the requirement on screen.
 
 import { api, loadMe } from "../api.js";
+import { MOBILE } from "../lib/format.js";
 import { $, display, esc, sheet, closeSheet, toast } from "../ui.js";
 import { stopAll } from "../voice.js";
 import { bindMiniMic, miniMicHTML } from "./mic.js";
 import { headline } from "./result.js";
+import { doublePrompt } from "./double.js";
 
-const MOBILE = /^[6-9]\d{9}$/;
 
 function previewHTML(r) {
   const h = headline(r);
@@ -57,6 +58,11 @@ function saveStep(s, r, onSaved) {
     if (!saved) return;
     closeSheet();
     toast(`Saved ${saved.name}`);
+    const double = saved.possible_duplicate;   // F14: "Looks like C03 — Merge / Keep both"
+    if (double && await doublePrompt({ kind: "client", newId: saved.id, double }) === "merged") {
+      onSaved({ id: double.client_id, name: saved.name });
+      return;
+    }
     onSaved(saved);
   });
 }

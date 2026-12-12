@@ -1,6 +1,8 @@
 // Small shared UI helpers: escaping, icons, formatting, toasts, sheets, states.
 // Ported from the classic page (app.js) so both pages read the same.
 
+import { emptyArt, fillRings, okCheck } from "./components/kit.js";
+
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
@@ -29,6 +31,9 @@ export const SVG = {
   stop: '<rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" stroke="none"/>',
   speaker: '<path d="M4 10v4h4l5 4V6L8 10z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/>',
   play: '<path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>',
+  moon: '<path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/>',
+  device: '<rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8 20h8M12 16.5V20"/>',
   chat: '<path d="M4.5 20l1.2-3.8A8 8 0 1 1 8.6 18.9z"/><path d="M9.2 8.8c-.3 2.8 2.7 5.8 5.6 5.5l.8-1.4-1.8-1-1 .8c-.8-.4-1.5-1.1-1.9-1.9l.8-1-1-1.8z"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
   share: '<path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 13v6h14v-6"/>',
@@ -198,7 +203,7 @@ export function listedText(days) {
 export function freshnessChips(L) {
   if (!L) return "";
   const days = daysSince(L.listed_on);
-  if (L.status === "closed") return `<span class="tag tag-closed">${L.deal === "sale" ? "Sold" : "Rented"}</span>`;
+  if (L.status === "closed") return `<span class="pill-st ${L.deal === "sale" ? "pill-sold" : "pill-rented"}">${L.deal === "sale" ? "Sold" : "Rented"}</span>`;
   const listed = days === null ? "" : `<span class="tag ${days === 0 ? "tag-green" : ""}">${esc(listedText(days))}</span>`;
   const stale = days !== null && days > STALE_DAYS ? `<span class="tag tag-amber">${days} days old — still free?</span>` : "";
   return `${listed}${stale}`;
@@ -220,8 +225,9 @@ export function reducedMotion() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-/** Score bars start empty and fill to their score. */
+/** Score bars (and F13 score rings) start empty and fill to their score. */
 export function fillBars(root = document) {
+  fillRings(root);
   requestAnimationFrame(() => requestAnimationFrame(() => {
     $$(".score-fill[data-to]", root).forEach((bar, i) => {
       bar.style.transitionDelay = reducedMotion() ? "0ms" : `${120 + i * 90}ms`;
@@ -234,13 +240,18 @@ export function fillBars(root = document) {
 
 // ------------------------------------------------------------------ toasts + copy
 
+/** Saved / Paid / Released and friends get the drawn success check. */
+const SUCCESS = /^(saved|listing saved|paid|released|updated|added|marked|deal started|you're on|signed|logged out|renewal cancelled|copied|.* is in safesplit)/i;
+
 /** Small confirmation above the tab bar. `href` adds a button that goes there. */
-export function toast(message, { href = null, label = "Open" } = {}) {
+export function toast(message, { href = null, label = "Open", ok = null } = {}) {
   const box = $("#toasts");
   if (!box) return;
+  const good = ok === null ? SUCCESS.test(String(message || "")) : ok;
   const el = document.createElement("div");
-  el.className = "toast";
+  el.className = `toast${good ? " is-ok" : ""}`;
   el.setAttribute("role", "status");
+  if (good) el.insertAdjacentHTML("afterbegin", okCheck());
   const text = document.createElement("span");
   text.textContent = message;
   el.appendChild(text);
@@ -249,7 +260,6 @@ export function toast(message, { href = null, label = "Open" } = {}) {
     go.href = href;
     go.textContent = label;
     go.className = "toast-go";
-    go.style.cssText = "min-height:36px;display:inline-flex;align-items:center;padding:0 14px;border-radius:9999px;background:var(--saffron);color:var(--ink);font-weight:700;font-size:13px;white-space:nowrap";
     el.appendChild(go);
   }
   while (box.children.length > 2) box.firstElementChild.remove();
@@ -276,23 +286,18 @@ export async function copyText(text) {
 
 // ------------------------------------------------------------------ states
 
-const SLIP_DRAWING = `
-  <svg viewBox="0 0 120 84" class="w-24 h-16 mx-auto text-slate-400" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-    <path d="M18 10h84v62l-7-4-7 4-7-4-7 4-7-4-7 4-7-4-7 4-7-4-7 4-7-4z"/>
-    <path d="M30 28h44M30 40h60M30 52h34"/><circle cx="88" cy="54" r="6" fill="#FF4A1C" stroke="none"/>
-  </svg>`;
-
-/** Empty state with ONE clear action (a link or a button with data-action). */
-export function emptyState({ eyebrow = "", say, sub = "", action = "", href = "", label = "" }) {
+/** Empty state with an illustration and ONE clear action (a link or a button with data-action).
+ *  art: listings | clients | network | deals | slip. */
+export function emptyState({ eyebrow = "", say, sub = "", action = "", href = "", label = "", art = "slip" }) {
   const btn = label ? (href
     ? `<a href="${esc(href)}" class="btn-solid">${esc(label)}</a>`
     : `<button type="button" class="btn-solid" data-action="${esc(action)}">${esc(label)}</button>`) : "";
   return `
     <div class="guide empty">
-      ${SLIP_DRAWING}
-      ${eyebrow ? `<p class="eyebrow mt-3">${esc(eyebrow)}</p>` : ""}
-      <p class="guide-say">${say}</p>
-      ${sub ? `<p class="mt-2 text-sm text-slate-600">${esc(sub)}</p>` : ""}
+      ${emptyArt(art)}
+      ${eyebrow ? `<p class="eyebrow">${esc(eyebrow)}</p>` : ""}
+      <p class="guide-say mt-1">${say}</p>
+      ${sub ? `<p class="empty-sub">${esc(sub)}</p>` : ""}
       ${btn}
     </div>`;
 }
@@ -329,7 +334,7 @@ export function sheet({ title, body, label = title, onClose = null }) {
   wrap.innerHTML = `
     <div class="sheet-back" data-sheet-close></div>
     <div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(label)}" tabindex="-1">
-      <div class="sheet-grip" aria-hidden="true"></div>
+      <div class="sheet-grip" data-sheet-grip aria-hidden="true"></div>
       <button type="button" class="icon-btn sheet-close" data-sheet-close aria-label="Close">${icon("close", "w-5 h-5")}</button>
       <h2 class="sheet-title pr-10">${esc(title)}</h2>
       <div class="sheet-body mt-3">${body}</div>
@@ -357,11 +362,44 @@ export function sheet({ title, body, label = title, onClose = null }) {
   };
   wrap.addEventListener("click", (event) => { if (event.target.closest("[data-sheet-close]")) close(); });
   document.addEventListener("keydown", onKey, true);
+  dragToClose(panel, $("[data-sheet-grip]", panel), () => close());
   const state = { el: panel, close };
   openSheet = state;
   const focusMe = $("[autofocus]", panel) || panel;
   focusMe.focus({ preventScroll: true });
   return state;
+}
+
+/** Pull the grip down past 96 px (or flick it) and the sheet closes; less and it springs back. */
+function dragToClose(panel, grip, close) {
+  if (!grip) return;
+  let start = null;
+  const move = (event) => {
+    if (!start) return;
+    const dy = Math.max(0, event.clientY - start.y);
+    panel.style.transform = `translateY(${dy}px)`;
+  };
+  const end = (event) => {
+    if (!start) return;
+    const dy = Math.max(0, event.clientY - start.y);
+    const fast = dy / Math.max(1, performance.now() - start.t) > 0.6;
+    start = null;
+    panel.classList.remove("is-dragging");
+    grip.releasePointerCapture?.(event.pointerId);
+    if (dy > 96 || (fast && dy > 24)) { close(); return; }
+    panel.classList.add("is-settling");
+    panel.style.transform = "";
+    setTimeout(() => panel.classList.remove("is-settling"), 220);
+  };
+  grip.addEventListener("pointerdown", (event) => {
+    start = { y: event.clientY, t: performance.now() };
+    panel.classList.add("is-dragging");
+    panel.style.animation = "none";
+    grip.setPointerCapture?.(event.pointerId);
+  });
+  grip.addEventListener("pointermove", move);
+  grip.addEventListener("pointerup", end);
+  grip.addEventListener("pointercancel", end);
 }
 
 export function closeSheet() {
@@ -374,10 +412,10 @@ export function confirmSheet({ title, text, yes = "Yes", no = "Cancel", danger =
     let answered = false;
     const s = sheet({
       title,
-      body: `<p class="text-[15px] text-slate-700">${esc(text)}</p>
+      body: `<p class="text-base text-slate-700">${esc(text)}</p>
         <div class="mt-5 grid grid-cols-2 gap-2">
           <button type="button" class="btn-outline" data-answer="no">${esc(no)}</button>
-          <button type="button" class="${danger ? "btn-solid" : "btn-ink"}" data-answer="yes" autofocus>${esc(yes)}</button>
+          <button type="button" class="${danger ? "btn-danger" : "btn-ink"}" data-answer="yes" autofocus>${esc(yes)}</button>
         </div>`,
       onClose: () => { if (!answered) resolve(false); },
     });

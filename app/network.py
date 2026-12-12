@@ -29,6 +29,8 @@ from urllib.parse import quote
 from app import auth, commands, crypto, deals, entitlements, plans, privacy, store
 from app.match import amount, score as match_score
 from app.share import first_name
+from app.util.errors import CheetiError
+from app.util import ids
 
 MIN_SCORE = 60
 MAX_CARDS = 10
@@ -45,13 +47,8 @@ _ready: set[str] = set()
 _ready_lock = threading.Lock()
 
 
-class NetworkError(ValueError):
+class NetworkError(CheetiError, ValueError):
     """Bad network request; `status` is the HTTP status, the message is safe to show."""
-
-    def __init__(self, message: str, status: int = 400) -> None:
-        super().__init__(message)
-        self.message = message
-        self.status = status
 
 
 # ---------------------------------------------------------------- storage + seeds
@@ -294,9 +291,7 @@ def opportunities(viewer: str) -> list[dict]:
 
 def _next_intro_id(conn: sqlite3.Connection) -> str:
     """N001 ...; never reuses an id the append-only trust ledger already knows (demo resets)."""
-    numbers = [int(row[0][1:]) for row in conn.execute(
-        "SELECT id FROM intros UNION SELECT intro_id FROM trust_ledger") if row[0][1:].isdigit()]
-    return f"N{max([0, *numbers]) + 1:03d}"
+    return ids.next_id(conn, "intros", "N", extra_sql="SELECT intro_id FROM trust_ledger")
 
 
 def _split(value) -> int:

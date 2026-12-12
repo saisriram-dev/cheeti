@@ -39,7 +39,7 @@ function waitFor(selectors, old) {
   return new Promise((resolve) => {
     const started = performance.now();
     const look = () => {
-      const page = document.querySelector("#view > .page");
+      const page = document.querySelector("#view .page[data-current]");
       const late = performance.now() - started > WAIT_MS;
       const fresh = page && page !== old;
       const found = fresh ? (late ? selectors.map((s) => page.querySelector(s)).find(Boolean)
@@ -96,7 +96,7 @@ async function show(i) {
   }
   state.moving = true;
   state.hash = hash;
-  const old = location.hash !== hash ? document.querySelector("#view > .page") : null;
+  const old = location.hash !== hash ? document.querySelector("#view .page[data-current]") : null;
   if (old) location.hash = hash;
   const targets = stop.hash || state.intro ? stop.target : ["[data-page-title]"];   // no co-deal: no timeline
   const el = await waitFor(targets, old);

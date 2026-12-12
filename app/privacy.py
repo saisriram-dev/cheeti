@@ -15,6 +15,7 @@ from typing import Iterator
 
 from app import auth, crypto, store
 from app.parse import PHONE_RE
+from app.util.errors import CheetiError
 
 ACTIONS = {
     "owner_number_viewed": "You viewed the owner number of {target}",
@@ -30,13 +31,8 @@ SKIP_EXPORT = {"sessions", "brokers", "listings", "clients", "schema_version", "
 DELETE_WORD = "DELETE"
 
 
-class PrivacyError(Exception):
+class PrivacyError(CheetiError):
     """A friendly message and an HTTP status for the API."""
-
-    def __init__(self, message: str, status: int = 400) -> None:
-        super().__init__(message)
-        self.message = message
-        self.status = status
 
 
 # ---------------------------------------------------------------- masking

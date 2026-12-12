@@ -1,7 +1,10 @@
-// #/home: greeting, the big mic (speak a listing), Talk mode, Today's brief, quick actions, money card.
+// #/home: the "Today" dashboard. Date + greeting + plan chip, the money card (pipeline, earned,
+// in SafeSplit), the big mic (speak a listing) + Talk mode, Today (brief + what needs you),
+// network matches and quick actions.
 
 import { api, app, loadBilling, loadNetwork, loadSamples, shortName } from "../api.js";
-import { countUp, whenText } from "../components/deals.js";
+import { whenText } from "../components/deals.js";
+import { countTo, listRow } from "../components/kit.js";
 import { homeLines, sayText } from "../components/safesplit.js";
 import { bigMicHTML, bindBigMic } from "../components/mic.js";
 import { $, esc, icon, sheet, closeSheet, toast } from "../ui.js";
@@ -26,10 +29,17 @@ function briefChips(s) {
 }
 
 const plainName = (name) => String(name || "Client").replace(/\s*\((sample|demo)\)/i, "").trim();
+const rupeeText = (n) => `₹${Math.round(Number(n) || 0).toLocaleString("en-IN")}`;
 
-/** One row of the money card: who, which flat, and when / since when. */
+/** "Saturday, 12 December" in the phone's own clock. */
+function dateText() {
+  return new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" });
+}
+
+/** One deal row of Today: who, which flat, and when / since when. */
 function moneyRow(d, right) {
-  return `<li><a href="#/deals" class="money-row"><span class="min-w-0 flex-1 truncate"><b>${esc(plainName(d.client && d.client.name))}</b> ↔ ${esc(d.listing_id)} ${esc((d.listing && d.listing.title) || "")}</span><span class="flex-none text-xs font-semibold text-slate-600">${esc(right)}</span></a></li>`;
+  const who = `${plainName(d.client && d.client.name)} ↔ ${d.listing_id}`;
+  return listRow({ href: "#/deals", ico: "deals", tone: "deal", title: who, sub: (d.listing && d.listing.title) || "", end: esc(right) });
 }
 
 function moneyLists(m) {
@@ -41,14 +51,10 @@ function moneyLists(m) {
     return days >= 2 ? `sent ${days} days ago` : "sent yesterday";
   };
   return `
-    <div class="mt-4">
-      <p class="eyebrow">Needs your reply (${needs.length})</p>
-      ${needs.length ? `<ul class="money-list">${needs.map((d) => moneyRow(d, since(d))).join("")}</ul>` : '<p class="text-sm text-slate-600 mt-1">All caught up.</p>'}
-    </div>
-    <div class="mt-3">
-      <p class="eyebrow">Today (${today.length})</p>
-      ${today.length ? `<ul class="money-list">${today.map((d) => moneyRow(d, whenText(d.next_action_at).replace(/^Today\s*/, "") || "today")).join("")}</ul>` : '<p class="text-sm text-slate-600 mt-1">Nothing booked for today.</p>'}
-    </div>`;
+    <p class="today-group">Needs your reply · ${needs.length}</p>
+    ${needs.length ? `<ul class="today-list">${needs.map((d) => moneyRow(d, since(d))).join("")}</ul>` : '<p class="today-none">All caught up.</p>'}
+    <p class="today-group">Booked for today · ${today.length}</p>
+    ${today.length ? `<ul class="today-list">${today.map((d) => moneyRow(d, whenText(d.next_action_at).replace(/^Today\s*/, "") || "today")).join("")}</ul>` : '<p class="today-none">Nothing booked for today.</p>'}`;
 }
 
 /** "Pro trial · 9 days left" / "Free · 12/30 voice notes" / "Pro": a small chip to #/plans. */
@@ -78,50 +84,58 @@ export default {
     let busy = false;
     root.innerHTML = `
       <div class="stack">
-        <div>
-          <h1 class="hello" tabindex="-1" data-page-title>${esc(greeting(me))}, <em>${esc(shortName(me))}</em></h1>
-          <p class="page-sub">${esc((me && me.city) || "Hyderabad")} · ${me && me.counts ? `${esc(me.counts.listings)} listings · ${esc(me.counts.clients)} clients` : "your inventory, by voice"}</p>
-          <a href="#/plans" class="plan-chip mt-2" data-plan-chip hidden></a>
-        </div>
-        <div class="grid-2">
-          <section class="card mic-card" aria-label="Speak a listing">
-            ${bigMicHTML()}
-            <div class="row-btns mt-4">
-              <button type="button" class="btn-outline btn-sm" data-action="type">${icon("note", "w-4 h-4")} Type it instead</button>
-              <button type="button" class="btn-ink btn-sm" data-action="talk">${icon("talk", "w-4 h-4")} Talk mode</button>
-            </div>
-            <div class="samples justify-center" data-samples aria-label="Try a sample"><span class="sk h-11 w-40"></span><span class="sk h-11 w-40"></span></div>
-          </section>
-          <div class="stack">
-            <section class="card card-pad brief-card" aria-labelledby="brief-title">
-              <div class="flex items-center gap-4">
-                <button type="button" class="play-btn" data-action="brief" aria-pressed="false" aria-label="Play today's brief">${icon("play", "w-6 h-6")}</button>
-                <div class="min-w-0">
-                  <h2 id="brief-title" class="card-title">Today's <em>brief</em></h2>
-                  <p class="page-sub muted">What's new, what's stale, who to call.</p>
-                </div>
+        <header class="home-head">
+          <div class="min-w-0">
+            <p class="home-date">${esc(dateText())}</p>
+            <h1 class="hello" tabindex="-1" data-page-title>${esc(greeting(me))}, <em>${esc(shortName(me))}</em></h1>
+            <p class="page-sub">${esc((me && me.city) || "Hyderabad")} · ${me && me.counts ? `${esc(me.counts.listings)} listings · ${esc(me.counts.clients)} clients` : "your inventory, by voice"}</p>
+          </div>
+          <div class="home-chip-slot"><a href="#/plans" class="plan-chip" data-plan-chip hidden></a></div>
+        </header>
+        <div class="home-grid">
+          <div class="home-col">
+            <section class="card card-pad hero-card money-card" aria-labelledby="money-title">
+              <div class="flex items-center justify-between gap-2">
+                <div><p class="eyebrow">Your business</p><h2 id="money-title" class="card-title">Your <em>money</em></h2></div>
+                <a href="#/deals" class="btn-outline btn-sm">All deals</a>
               </div>
-              <div class="mt-4 flex flex-wrap gap-1.5" data-brief-stats aria-live="polite"><span class="sk h-6 w-24"></span><span class="sk h-6 w-24"></span></div>
-              <p class="brief-text mt-3 text-sm" data-brief-text hidden></p>
+              <div class="money-figs" aria-live="polite">
+                <div><p class="money-fig" data-pipe><span class="sk h-7 w-20"></span></p><p class="money-label">In pipeline</p></div>
+                <div><p class="money-fig" data-earned><span class="sk h-7 w-20"></span></p><p class="money-label">Earned this month</p></div>
+                <div><p class="money-fig" data-held><span class="sk h-7 w-20"></span></p><p class="money-label">In SafeSplit</p></div>
+              </div>
+            </section>
+            <section class="card mic-card" aria-label="Speak a listing">
+              ${bigMicHTML()}
+              <div class="row-btns mt-4">
+                <button type="button" class="btn-outline btn-sm" data-action="type">${icon("note", "w-4 h-4")} Type it instead</button>
+                <button type="button" class="btn-ink btn-sm" data-action="talk">${icon("talk", "w-4 h-4")} Talk mode</button>
+              </div>
+              <div class="samples justify-center" data-samples aria-label="Try a sample"><span class="sk h-11 w-40"></span><span class="sk h-11 w-40"></span></div>
+            </section>
+          </div>
+          <div class="home-col">
+            <section class="card today-card" aria-labelledby="brief-title">
+              <div class="brief-card">
+                <div class="today-top">
+                  <button type="button" class="play-btn" data-action="brief" aria-pressed="false" aria-label="Play today's brief">${icon("play", "w-6 h-6")}</button>
+                  <div class="min-w-0">
+                    <h2 id="brief-title" class="card-title">Today's <em>brief</em></h2>
+                    <p class="page-sub muted !mt-1">What's new, what's stale, who to call.</p>
+                  </div>
+                </div>
+                <div class="today-stats flex flex-wrap gap-1.5" data-brief-stats aria-live="polite"><span class="sk h-6 w-24"></span><span class="sk h-6 w-24"></span></div>
+                <p class="brief-text" data-brief-text hidden></p>
+              </div>
+              <div data-ss-home aria-live="polite" hidden></div>
+              <div data-money-lists aria-live="polite"><p class="today-group">Needs your reply</p><div class="p-4"><span class="sk h-12 w-full"></span></div></div>
             </section>
             <a href="#/network" class="card card-pad net-home" data-net-home hidden></a>
-            <div class="grid gap-2" data-ss-home aria-live="polite" hidden></div>
             <nav class="quick" aria-label="Quick actions">
               <a href="#/ask"><span class="q-ico">${icon("ask", "w-5 h-5")}</span>Ask inventory<span class="q-sub">Find a flat for a client</span></a>
               <a href="#/inbox"><span class="q-ico">${icon("inbox", "w-5 h-5")}</span>Group inbox<span class="q-sub">Clean a WhatsApp group</span></a>
               <a href="#/update"><span class="q-ico">${icon("bolt", "w-5 h-5")}</span>Update by voice<span class="q-sub">“Kondapur 2BHK rented”</span></a>
             </nav>
-            <section class="card card-pad money-card" aria-labelledby="money-title">
-              <div class="flex items-center justify-between gap-2">
-                <h2 id="money-title" class="card-title">Your <em>money</em></h2>
-                <a href="#/deals" class="btn-outline btn-sm">All deals</a>
-              </div>
-              <div class="grid grid-cols-2 gap-3 mt-3">
-                <div><p class="money-big !text-[30px]" data-pipe><span class="sk h-8 w-24"></span></p><p class="text-xs font-semibold text-slate-600 mt-1">₹ in pipeline</p></div>
-                <div><p class="money-big !text-[30px]" data-earned><span class="sk h-8 w-24"></span></p><p class="text-xs font-semibold text-slate-600 mt-1">₹ earned this month</p></div>
-              </div>
-              <div data-money-lists aria-live="polite"></div>
-            </section>
           </div>
         </div>
       </div>`;
@@ -202,11 +216,11 @@ export default {
       if (!res.ok) {
         $("[data-pipe]", root).textContent = "—";
         $("[data-earned]", root).textContent = "—";
-        lists.innerHTML = '<button type="button" class="btn-outline btn-sm mt-3" data-action="money-retry">Couldn\'t load your money · Retry</button>';
+        lists.innerHTML = '<div class="p-4"><button type="button" class="btn-outline btn-sm" data-action="money-retry">Couldn\'t load your money · Retry</button></div>';
         return;
       }
-      countUp($("[data-pipe]", root), res.data.pipeline_expected);
-      countUp($("[data-earned]", root), res.data.earned_this_month);
+      countTo($("[data-pipe]", root), res.data.pipeline_expected, rupeeText);
+      countTo($("[data-earned]", root), res.data.earned_this_month, rupeeText);
       lists.innerHTML = moneyLists(res.data);
     }
 
@@ -241,18 +255,31 @@ export default {
       else if (action === "money-retry") loadMoney();
     });
 
+    let heldShown = null;
+    /** "In SafeSplit": my net share held by the payment company (network summary, polled). */
+    const drawHeld = () => {
+      const el = $("[data-held]", root);
+      const net = app.network;
+      if (!el || !net) return;
+      const rupees = Math.round(Number(net.held_paise || 0) / 100);
+      if (rupees === heldShown) return;
+      heldShown = rupees;
+      countTo(el, rupees, rupeeText);
+    };
     const drawNet = () => {
       const box = $("[data-net-home]", root);
       const net = app.network || {};
       const n = Number(net.opportunities || 0);
       const counters = Number(net.counter_offers || 0);
+      drawHeld();
       if (!box) return;
       box.hidden = !n && !counters;
       const head = counters ? `${counters} counter offer${counters === 1 ? "" : "s"} to answer` : `${n} network match${n === 1 ? "" : "es"} for your clients`;
       const sub = counters ? "Another broker answered your split · agree, counter or walk away" : "Shared blind by other brokers · request an intro";
       box.innerHTML = n || counters ? `<span class="q-ico">${icon("network", "w-5 h-5")}</span>
         <span class="min-w-0 flex-1"><b class="block">${esc(head)}</b>
-        <span class="block text-xs text-slate-600">${esc(sub)}</span></span>${icon("chev", "w-5 h-5 flex-none")}` : "";
+        <span class="block text-sm text-slate-600">${esc(sub)}</span></span>
+        <span class="net-blur" aria-hidden="true"><i></i><i></i></span>${icon("chev", "w-5 h-5 flex-none text-slate-500")}` : "";
     };
     /** SafeSplit cards: "Money in SafeSplit: ₹13,020 releases in 2 days", "Settlement due". */
     const drawSafeSplit = async () => {
@@ -262,11 +289,9 @@ export default {
       const lines = homeLines(res.data).slice(0, 3);
       const paused = res.data.paused;
       box.hidden = !lines.length && !paused;
-      box.innerHTML = (paused ? `<p class="ss-paused" role="alert">${icon("lock", "w-5 h-5 flex-none")} ${sayText(paused.say)}</p>` : "")
-        + lines.map((l) => `<a href="${esc(l.href)}" class="card card-pad ss-home ss-${esc(l.tone)}">
-          <span class="q-ico">${icon(l.tone === "held" ? "shield" : "rupee", "w-5 h-5")}</span>
-          <span class="min-w-0 flex-1"><b class="block font-num">${esc(l.head)}</b><span class="block text-xs text-slate-600">${esc(l.sub)}</span></span>
-          ${icon("chev", "w-5 h-5 flex-none")}</a>`).join("");
+      box.innerHTML = (paused ? `<div class="p-3"><p class="ss-paused" role="alert">${icon("lock", "w-5 h-5 flex-none")} ${sayText(paused.say)}</p></div>` : "")
+        + (lines.length ? `<p class="today-group">SafeSplit · ${lines.length}</p><ul class="today-list">${lines.map((l) => listRow({
+          href: l.href, ico: l.tone === "held" ? "shield" : "rupee", tone: l.tone, title: l.head, sub: l.sub })).join("")}</ul>` : "");
     };
     const onNet = () => { if (alive()) { drawNet(); drawSafeSplit(); } else document.removeEventListener("cheeti:network", onNet); };
     document.addEventListener("cheeti:network", onNet);

@@ -9,15 +9,12 @@ from __future__ import annotations
 import sqlite3
 
 from app import auth, crypto, deals, entitlements, plans, store
+from app.util.errors import CheetiError
+from app.util import ids
 
 
-class TeamError(Exception):
+class TeamError(CheetiError):
     """Bad team request; the message is safe to show, `status` is the HTTP status."""
-
-    def __init__(self, message: str, status: int = 400) -> None:
-        super().__init__(message)
-        self.message = message
-        self.status = status
 
 
 def _max() -> int:
@@ -25,9 +22,7 @@ def _max() -> int:
 
 
 def _next_id(conn: sqlite3.Connection, table: str, prefix: str) -> str:
-    numbers = [int(row[0][len(prefix):]) for row in conn.execute(f"SELECT id FROM {table}")
-               if row[0][len(prefix):].isdigit()]
-    return f"{prefix}{max([0, *numbers]) + 1:03d}"
+    return ids.next_id(conn, table, prefix)
 
 
 def _team_of(conn: sqlite3.Connection, broker_id: str) -> tuple[str, str, str] | None:

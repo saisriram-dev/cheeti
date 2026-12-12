@@ -1,11 +1,12 @@
 // #/network/deal/N001: one co-deal with SafeSplit. A 5-step timeline, my net in big numbers,
 // the ONE next button for me, and the rest (agreement, pay link, I paid directly, dispute, evidence).
 
+import { plainName as plain } from "../lib/format.js";
 import { api } from "../api.js";
 import { day, paise, runAction, statusTag, timelineHTML, until } from "../components/safesplit.js";
+import { countTo, okCheck, wholeRupees } from "../components/kit.js";
 import { errorState, esc, icon, skeletonCards } from "../ui.js";
 
-const plain = (name) => String(name || "").replace(/\s*\((sample|demo)\)/i, "").trim();
 
 /** Small grey buttons under the main one (only what makes sense now). */
 function moreButtons(c) {
@@ -24,11 +25,20 @@ function moreButtons(c) {
   return out.join("");
 }
 
+/** "Your next step": the ONE button for me, framed; or what we're waiting for. */
 function nextHTML(c) {
   const n = c.next;
-  if (!n) return "";
-  if (n.action === "wait") return `<p class="ss-wait" role="status">${esc(n.label)}</p>`;
-  return `<button type="button" class="btn-solid w-full" data-act="${esc(n.action)}">${esc(n.label)}</button>`;
+  const s = c.settlement;
+  if (!n) {
+    return s && ["released", "settled_direct"].includes(s.status)
+      ? `<section class="card card-pad flex items-center gap-4" aria-label="Done">${okCheck(true)}<div><p class="eyebrow">All done</p><p class="section-title mt-1">${esc(s.status === "released" ? "Released to both brokers" : "Settled directly")}</p></div></section>`
+      : "";
+  }
+  if (n.action === "wait") return `<section class="card card-pad" aria-label="What happens next"><p class="eyebrow">Next</p><p class="ss-wait mt-2" role="status">${esc(n.label)}</p></section>`;
+  return `<section class="card card-pad ss-next" aria-label="Your next step">
+      <p class="eyebrow">Your next step</p>
+      <button type="button" class="btn-solid btn-lg w-full mt-3" data-act="${esc(n.action)}">${esc(n.label)}</button>
+    </section>`;
 }
 
 function statusLine(c) {
@@ -80,16 +90,19 @@ function pageHTML(c) {
         <h1 class="page-title" tabindex="-1" data-page-title>${esc(c.title)} <em>with ${esc(plain(c.partner_name))}</em></h1>
         <p class="page-sub">${esc(c.side === "client" ? "Your client" : "Their client")} ${esc(plain(c.client_first_name))} · split you ${esc(a.my_split_pct)}% · Cheeti fee ${esc(a.my_fee_pct)}% of your share</p>
       </div>
-      <section class="card card-pad ss-net" aria-label="Your money">
-        <p class="text-sm font-semibold text-slate-600">${c.net_is_estimate ? "You get about" : "You get"}</p>
-        <p class="money-big font-num">${esc(c.my_net)}</p>
+      <section class="card card-pad hero-card ss-net" aria-label="Your money">
+        <p class="eyebrow">${c.net_is_estimate ? "You get about" : "You get"}</p>
+        <p class="money-big font-num" data-net>${esc(c.my_net)}</p>
         <div class="mt-2 flex flex-wrap gap-1.5">${s && s.status !== "cancelled" ? statusTag(s) : `<span class="tag ${a.status === "signed" ? "tag-green" : "tag-amber"}">${a.status === "signed" ? "Signed · Deal Lock on" : "Agreement not signed"}</span>`}
           ${s && ["awaiting_payment", "held", "due", "overdue", "released"].includes(s.status) ? `<span class="tag tag-amber">${esc(s.badge || "SANDBOX · no real money moves")}</span>` : ""}</div>
           ${s && s.payout_note ? `<p class="text-xs text-slate-600 mt-2">${esc(s.payout_note)}</p>` : ""}
-        <p class="text-sm mt-3">${esc(statusLine(c))}</p>
+        <p class="text-sm mt-3 ss-status">${esc(statusLine(c))}</p>
       </section>
-      ${timelineHTML(c.steps)}
-      <div>${nextHTML(c)}</div>
+      <section class="card card-pad" aria-label="Progress">
+        <p class="eyebrow mb-4">SafeSplit · 5 steps</p>
+        ${timelineHTML(c.steps)}
+      </section>
+      ${nextHTML(c)}
       ${disputeHTML(s)}
       <div class="flex flex-wrap gap-2">${moreButtons(c)}</div>
       ${s && s.breakdown && s.breakdown.client_broker ? `
@@ -104,7 +117,7 @@ function pageHTML(c) {
           <p class="text-xs text-slate-600 mt-2">Cheeti never holds the money: a licensed payment company does, and releases it as you both signed.</p>
         </section>` : ""}
       <p class="text-xs text-slate-600">${c.chain.ok ? `${icon("check", "w-3.5 h-3.5 inline -mt-0.5")} Record chain verified (${esc(c.chain.rows)} entries)` : "Record chain check failed: open Evidence"}</p>
-      ${c.deal ? `<a href="#/deals" class="btn-ghost btn-sm">Deal ${esc(c.deal.id)} in Deals</a>` : ""}
+      ${c.deal ? `<a href="#/deals" class="btn-outline btn-sm self-start">${icon("deals", "w-4 h-4")} Deal ${esc(c.deal.id)} in Deals</a>` : ""}
     </div>`;
 }
 
@@ -119,8 +132,11 @@ export default {
       const res = await api(`/api/trust/codeals/${encodeURIComponent(params.id)}`);
       if (!alive()) return;
       if (!res.ok) { root.innerHTML = errorState(res.error, { title: "Couldn't open this co-deal", extra: '<a href="#/network" class="btn-outline">Back to Network</a>' }); return; }
+      const first = !view;
       view = res.data;
       root.innerHTML = pageHTML(view);
+      const net = wholeRupees(view.my_net);
+      if (first && net) countTo(root.querySelector("[data-net]"), net);   // count up once, not on every refresh
     };
     root.addEventListener("click", async (event) => {
       const el = event.target.closest("[data-act], [data-action='retry']");

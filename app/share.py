@@ -9,6 +9,8 @@ import re
 from datetime import date
 from urllib.parse import quote
 
+from app.util.names import first_name  # noqa: F401  (one copy, still importable from here)
+
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 FURNISHING = {"full": "Fully furnished", "semi": "Semi-furnished", "unfurnished": "Unfurnished"}
 PARKING = {"car": "Car parking", "bike": "Bike parking", "none": "No parking"}
@@ -69,14 +71,6 @@ def floor_text(floor: int | None) -> str | None:
         return "Ground floor"
     suffix = "th" if 10 <= floor % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(floor % 10, "th")
     return f"{floor}{suffix} floor"
-
-
-def first_name(name: str | None) -> str | None:
-    """'Priya (sample)' -> 'Priya'."""
-    if not name:
-        return None
-    clean = re.sub(r"\(.*?\)", "", name).strip()
-    return clean.split()[0] if clean else None
 
 
 def scrub(text: str) -> str:

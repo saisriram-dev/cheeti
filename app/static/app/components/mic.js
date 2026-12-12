@@ -3,9 +3,14 @@
 import { $, SVG, esc, icon } from "../ui.js";
 import { capture, voiceHint } from "../voice.js";
 
-/** The big mic: rings, timer pill with a waveform, live words, and a hint. */
+/** The mic pattern behind the big mic: bars of mixed heights (lib/studio.js moves them). */
+const MIC_FIELD = `<div class="mic-field" data-mic-field aria-hidden="true">${
+  Array.from({ length: 56 }, (_, k) => `<i style="--h:${22 + ((k * 37) % 70)}%"></i>`).join("")}</div>`;
+
+/** The big mic: the bar pattern, rings, timer pill with a waveform, live words, and a hint. */
 export function bigMicHTML({ title = "Speak a listing", aria = "Start speaking a listing" } = {}) {
   return `
+    ${MIC_FIELD}
     <div class="mic-wrap big-mic" data-mic-wrap>
       <span class="ring"></span><span class="ring"></span><span class="ring"></span>
       <button type="button" class="mic-btn" data-action="big-mic" aria-pressed="false" aria-label="${esc(aria)}">

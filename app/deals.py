@@ -16,9 +16,12 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Iterator
 
 from app import commands, pipeline, store
+from app.util import ids
+from app.util.names import plain
 from app.match import amount
 from app.parse import normalise, tokenize
 from app.share import first_name, inr
+from app.util.errors import CheetiError
 
 IST = timezone(timedelta(hours=5, minutes=30))
 STAGES = ("new", "sent", "visit", "negotiating", "closed", "lost")
@@ -27,16 +30,10 @@ SALE_RATE = 0.01
 REPLY_AFTER = timedelta(hours=24)
 NOTE_MAX = 120
 MAX_AMOUNT = 100_000_000
-class DealError(ValueError):
+class DealError(CheetiError, ValueError):
     """Bad deal input; `status` is the HTTP status, the message is safe to show.
 
     `extra` goes into the JSON error body (F09C: what to do first, e.g. sign the agreement)."""
-
-    def __init__(self, message: str, status: int = 400, extra: dict | None = None) -> None:
-        super().__init__(message)
-        self.message = message
-        self.status = status
-        self.extra = extra or {}
 
 
 def now() -> datetime:
@@ -71,9 +68,7 @@ def connect(write: bool = True) -> Iterator[sqlite3.Connection]:
 
 
 def _next_id(conn: sqlite3.Connection) -> str:
-    numbers = [int(row[0][1:]) for row in conn.execute("SELECT id FROM deals")
-               if row[0][1:].isdigit()]
-    return f"D{max([0, *numbers]) + 1:03d}"
+    return ids.next_id(conn, "deals", "D")
 
 
 def estimate(listing: dict, split_pct: int = 100) -> int | None:
@@ -88,11 +83,10 @@ def estimate(listing: dict, split_pct: int = 100) -> int | None:
 def _insert(conn: sqlite3.Connection, broker_id: str, listing_id: str, client_id: str | None,
             stage: str, expected: int | None, at: datetime, **extra) -> str:
     """Insert one deal (history starts at 'new'); returns its id."""
-    deal_id = _next_id(conn)
     history = [{"at": stamp(at), "from": None, "to": "new"}]
     if stage != "new":
         history.append({"at": stamp(at), "from": "new", "to": stage})
-    conn.execute(
+    return ids.insert_new(conn, lambda: _next_id(conn), lambda deal_id: conn.execute(
         "INSERT INTO deals (id, broker_id, listing_id, client_id, stage, commission_expected, "
         "commission_earned, split_pct, partner_broker_id, next_action_at, next_action_note, "
         "history, created_at, updated_at, intro_id) "
@@ -100,8 +94,7 @@ def _insert(conn: sqlite3.Connection, broker_id: str, listing_id: str, client_id
         (deal_id, broker_id, listing_id, client_id, stage, expected,
          extra.get("earned"), extra.get("split_pct", 100), extra.get("partner_broker_id"),
          extra.get("next_action_at"), extra.get("next_action_note"), json.dumps(history),
-         stamp(at), stamp(at), extra.get("intro_id")))
-    return deal_id
+         stamp(at), stamp(at), extra.get("intro_id"))))
 
 
 def _owns(conn: sqlite3.Connection, table: str, row_id: str, broker_id: str) -> bool:
@@ -259,7 +252,12 @@ def _check_pair(listing_id: str, client_id: str | None, broker_id: str) -> tuple
 
 
 def create(body: dict, broker_id: str) -> dict:
-    """POST /api/deals body -> the new deal (public view)."""
+    """POST /api/deals body -> the new deal (public view; the existing one for a known pair)."""
+    return create_once(body, broker_id)[0]
+
+
+def create_once(body: dict, broker_id: str) -> tuple[dict, bool]:
+    """(deal, created?): one deal per (broker, listing, client); a second ask returns the first."""
     listing, client_id = _check_pair(body.get("listing_id"), body.get("client_id"), broker_id)
     stage = body.get("stage") or "new"
     if stage not in STAGES:
@@ -274,8 +272,13 @@ def create(body: dict, broker_id: str) -> dict:
     if stage == "closed" and extra["earned"] is None:
         extra["earned"] = expected
     with connect() as conn:
+        row = client_id and conn.execute(
+            "SELECT id FROM deals WHERE broker_id = ? AND listing_id = ? AND client_id = ?",
+            (broker_id, listing["id"], client_id)).fetchone()
+        if row:
+            return get_deal(row["id"], broker_id), False
         deal_id = _insert(conn, broker_id, listing["id"], client_id, stage, expected, now(), **extra)
-    return get_deal(deal_id, broker_id)
+    return get_deal(deal_id, broker_id), True
 
 
 def from_match(listing_id: str, client_id: str, broker_id: str) -> tuple[dict, bool]:
@@ -448,7 +451,7 @@ def deal_intent(text: str) -> str | None:
 
 
 def _first(name: str | None) -> str:
-    return (first_name(re.sub(r"\s*\((?:sample|demo)\)", "", name or "")) or "").lower()
+    return (first_name(plain(name)) or "").lower()
 
 
 def _said_id(pattern: re.Pattern, prefix: str, text: str, width: int) -> str | None:

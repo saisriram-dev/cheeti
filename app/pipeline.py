@@ -9,7 +9,7 @@ from datetime import date
 from pathlib import Path
 from time import perf_counter
 
-from app import areas, config, llm, metrics, privacy, store
+from app import areas, config, dupes, llm, metrics, privacy, store
 from app.match import amount, match_listing, match_requirement
 from app.parse import (LABELS, apply_confidence, heard_numbers, is_hindi, listing_fields,
                        new_area_offer, normalise, parse_full, parse_listing, parse_requirement,
@@ -283,7 +283,16 @@ def save_new_listing(data: dict, found: set[str], checks: list[dict], text_en: s
     privacy.owner_phone_meta(meta, text_en, text_original)  # full number: encrypted only
     existing = store.find_by_source(source_key, broker_id) if source_key else None
     saved = store.save_listing(data, meta, existing, source_key, broker_id)
-    return listing_result(saved, meta, stt_ms, parse_ms, broker_id)
+    return with_double(listing_result(saved, meta, stt_ms, parse_ms, broker_id), existing, broker_id)
+
+
+def with_double(result: dict, existing: str | None, broker_id: str) -> dict:
+    """F14: a NEW listing that looks like an older one -> result['possible_duplicate']."""
+    if not existing:
+        double = dupes.possible_listing(result["listing"], broker_id)
+        if double:
+            result["possible_duplicate"] = double
+    return result
 
 
 def _with_months_deposit(listing: dict, text: str, new: dict, new_found: set[str]) -> None:

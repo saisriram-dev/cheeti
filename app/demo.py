@@ -9,19 +9,15 @@ PIN -> a signed agreement with a 90-day Deal Lock. A demo reset removes it again
 from __future__ import annotations
 
 from app import auth, network, store, trust
+from app.util.errors import CheetiError
 
 RAVI, SRI = "B01", "B02"
 DEMO_IDS = (RAVI, SRI)
 SCENE_CLIENT, SCENE_LISTING, SCENE_SPLIT = "C01", "LB01", 50
 
 
-class DemoError(Exception):
+class DemoError(CheetiError):
     """A demo tool refused: message + HTTP status."""
-
-    def __init__(self, message: str, status: int = 400) -> None:
-        super().__init__(message)
-        self.message = message
-        self.status = status
 
 
 def require_demo(broker: dict) -> None:

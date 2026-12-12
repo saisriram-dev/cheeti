@@ -1,11 +1,12 @@
 // #/team: Team plan. Dashboard, members (owner invites / removes), Team listings (everyone's active flats).
 
 import { api, app, loadBilling } from "../api.js";
-import { $, colourFor, confirmSheet, emptyState, errorState, esc, icon, initials, listingSummary, skeletonCards, toast } from "../ui.js";
+import { rupees } from "../lib/format.js";
+import { $, confirmSheet, emptyState, errorState, esc, icon, listingSummary, skeletonCards, toast } from "../ui.js";
+import { avatar } from "../components/kit.js";
 
 const TABS = [["dash", "Dashboard"], ["members", "Members"], ["listings", "Team listings"]];
 const STAGE = { new: "New", sent: "Sent", visit: "Visit", negotiating: "Negotiating", closed: "Closed", lost: "Lost" };
-const rupees = (n) => `₹${Number(n || 0).toLocaleString("en-IN")}`;
 
 function dashHTML(t) {
   const d = t.dashboard;
@@ -22,7 +23,7 @@ function dashHTML(t) {
 function membersHTML(t) {
   const owner = t.team.is_owner;
   const rows = t.members.map((m) => `<li class="team-member">
-      <span class="avatar w-11 h-11 rounded-full flex items-center justify-center font-bold flex-none" style="background:${colourFor(m.name || "?")}" aria-hidden="true">${esc(initials(m.name))}</span>
+      ${avatar(m.name || "?")}
       <span class="min-w-0 flex-1"><span class="block font-semibold">${esc(m.name)}${m.role === "owner" ? ' <span class="tag tag-saffron">Owner</span>' : ""}</span>
         <span class="block text-xs text-slate-600">${esc(m.listings)} listings · ${esc(m.deals)} open deals · ${esc(rupees(m.earned))} earned${m.phone_masked ? ` · <span class="font-num">${esc(m.phone_masked)}</span>` : ""}</span></span>
       ${owner && m.role !== "owner" ? `<button type="button" class="btn-outline btn-sm" data-remove="${esc(m.id)}" aria-label="Remove ${esc(m.name)}">Remove</button>` : ""}
@@ -40,7 +41,7 @@ function membersHTML(t) {
 }
 
 function listingsHTML(list) {
-  if (!list.length) return emptyState({ say: "No active listings in the team yet.", href: "#/home", label: "Speak a listing" });
+  if (!list.length) return emptyState({ say: "No active listings in the team yet.", href: "#/home", label: "Speak a listing", art: "listings" });
   return `<ul class="stack">${list.map((L) => {
     const s = listingSummary(L);
     return `<li class="card card-pad"><p class="font-semibold">${esc(s.what)}</p><p class="text-sm">${esc(s.price)} · ${esc(s.deal)}</p>

@@ -21,8 +21,7 @@ from pathlib import PurePosixPath
 from time import perf_counter
 
 from app import audio, config, pipeline, privacy, store, stt
-from app.crypto import mask_phone
-from app.parse import PHONE_RE
+from app.privacy import mask_phones
 
 log = logging.getLogger("cheeti")
 
@@ -174,13 +173,6 @@ def read_upload(data: bytes, filename: str) -> Export:
 
 
 # ---------------------------------------------------------------- sorting messages
-
-
-def mask_phones(text: str) -> str:
-    """Mask every 10-digit phone number in a transcript (98XXXXXX10)."""
-    def masked(found: re.Match) -> str:
-        return " " + mask_phone(found.group(1)) + " "
-    return re.sub(r"\s{2,}", " ", PHONE_RE.sub(masked, text)).strip()
 
 
 def is_requirement_text(text: str) -> bool:
@@ -339,7 +331,9 @@ def save_found(listing: Found, broker_id: str = store.DEFAULT_BROKER) -> dict:
     saved = store.save_listing(data, meta, existing_id, key, broker_id)
     broker_count = len(listing.senders)
     save_seen(saved["id"], listing.seen_count, broker_count)
-    result = pipeline.listing_result(saved, meta, item.stt_ms, listing.parse_ms, broker_id)
+    result = pipeline.with_double(
+        pipeline.listing_result(saved, meta, item.stt_ms, listing.parse_ms, broker_id),
+        existing_id, broker_id)
     return {**result, "seen_count": listing.seen_count, "broker_count": broker_count}
 
 

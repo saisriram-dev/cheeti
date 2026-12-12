@@ -2,7 +2,8 @@
 // Used by #/deals, Home's money card, and the listing and client pages.
 
 import { api, sayLang } from "../api.js";
-import { $, closeSheet, confirmSheet, esc, icon, inr, reducedMotion, sheet, toast } from "../ui.js";
+import { plainName as plain, rupees } from "../lib/format.js";
+import { $, closeSheet, confirmSheet, esc, icon, reducedMotion, sheet, toast } from "../ui.js";
 
 export const STAGES = ["new", "sent", "visit", "negotiating", "closed", "lost"];
 export const OPEN = ["new", "sent", "visit", "negotiating"];
@@ -10,8 +11,8 @@ export const STAGE_LABEL = { new: "New", sent: "Sent", visit: "Visit", negotiati
 const STAGE_TAG = { new: "tag-paper", sent: "tag-paper", visit: "tag-saffron", negotiating: "tag-amber", closed: "tag-green", lost: "tag-closed" };
 const DAY_MS = 86400000;
 
-export const rupees = (n) => `₹${inr(Math.round(Number(n) || 0))}`;
-const plainName = (name) => String(name || "Client").replace(/\s*\((sample|demo)\)/i, "").trim();
+export { rupees };
+const plainName = (name) => plain(name, "Client");
 
 function parseLocal(iso) {
   if (!iso) return null;

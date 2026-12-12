@@ -4,6 +4,7 @@ import { api, app, loadMe, shortName } from "../api.js";
 import { lockNow } from "../components/lock.js";
 import { startTour } from "../components/tour.js";
 import { closeSheet, colourFor, confirmSheet, esc, icon, initials, sheet, toast } from "../ui.js";
+import { avatar } from "../components/kit.js";
 
 function item({ href = "", action = "", ico, title, sub = "", danger = false }) {
   const inner = `<span class="m-ico">${icon(ico, "w-5 h-5")}</span><span class="min-w-0"><span class="block">${esc(title)}</span>${sub ? `<span class="m-sub">${esc(sub)}</span>` : ""}</span><span class="chev">${icon("chev", "w-5 h-5")}</span>`;
@@ -49,7 +50,7 @@ export default {
       <div class="max-w-2xl mx-auto stack">
         <h1 class="page-title" tabindex="-1" data-page-title><em>More</em></h1>
         <section class="card card-pad flex items-center gap-4" aria-label="Your account">
-          <span class="avatar w-14 h-14 rounded-full flex items-center justify-center font-bold flex-none" style="background:${colourFor(me.name || "?")}" aria-hidden="true">${esc(initials(me.name))}</span>
+          ${avatar(me.name || "?", "lg")}
           <div class="min-w-0">
             <p class="font-display text-2xl font-extrabold tracking-tight leading-tight">${esc(me.name || "Broker")}</p>
             <p class="text-sm text-slate-600">${esc(me.city || "")}${me.phone_masked ? ` · <span class="font-num">${esc(me.phone_masked)}</span>` : ""}${guest ? " · not logged in" : ""}</p>

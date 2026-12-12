@@ -5,6 +5,7 @@ import { api, loadBilling, loadMe, loadNetwork } from "../api.js";
 import { paise } from "../components/safesplit.js";
 import { payWithRazorpay } from "../razorpay.js";
 import { $, errorState, esc, icon, skeletonCards, toast } from "../ui.js";
+import { okCheck } from "../components/kit.js";
 
 const badgeHTML = (text) => `<p class="sandbox-banner sandbox-big" role="note">${icon("shield", "w-5 h-5 flex-none")} ${esc(text)}</p>`;
 const failed = (el, msg, label) => {
@@ -35,7 +36,7 @@ async function settlementPay({ root, params, alive, go }) {
     s = res.data;
     const back = `#/network/deal/${encodeURIComponent(s.intro_id)}`;
     if (["held", "released", "settled_direct"].includes(s.status)) {
-      body.innerHTML = `<section class="card card-pad"><p class="eyebrow">${esc(s.status_label)}</p><p class="guide-say mt-1">${esc(s.amount_total)} is paid.</p><a href="${back}" class="btn-ink mt-5">Back to the co-deal</a></section>`;
+      body.innerHTML = `<section class="card card-pad">${okCheck(true)}<p class="eyebrow mt-4">${esc(s.status_label)}</p><p class="guide-say mt-1">${esc(s.amount_total)} is paid.</p><a href="${back}" class="btn-ink mt-5">Back to the co-deal</a></section>`;
       return;
     }
     const b = s.breakdown || {};
@@ -107,7 +108,7 @@ export default {
       if (!res.ok) { body.innerHTML = errorState(res.error, { extra: '<a href="#/plans" class="btn-outline">See plans</a>' }); return; }
       const c = res.data;
       if (c.status === "paid") {
-        body.innerHTML = `<section class="card card-pad"><p class="eyebrow">Paid</p><p class="guide-say mt-1">This checkout is already paid.</p>${bill(c)}<a href="#/plans" class="btn-ink mt-5">Back to Plan &amp; billing</a></section>`;
+        body.innerHTML = `<section class="card card-pad">${okCheck(true)}<p class="eyebrow mt-4">Paid</p><p class="guide-say mt-1">This checkout is already paid.</p>${bill(c)}<a href="#/plans" class="btn-ink mt-5">Back to Plan &amp; billing</a></section>`;
         return;
       }
       checkout = c;

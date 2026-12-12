@@ -2,6 +2,7 @@
 
 import { app, live, shortName } from "../api.js";
 import { $, esc, icon } from "../ui.js";
+import { THEMES, setTheme, themePref } from "../lib/theme.js";
 
 const TABS = [
   ["home", "Home", "home"],
@@ -50,11 +51,31 @@ function topBar(route, page) {
       ${who}
       <div class="top-end">
         ${modeBadge()}
+        ${themeButton()}
         <button type="button" class="top-bell" data-bell aria-label="Notifications">${icon("bell", "w-5 h-5")}<span class="nav-badge" data-bell-count hidden></span></button>
         <a href="#/privacy" class="top-lock" aria-label="Private by default: your listings are yours. Open Privacy.">${icon("lock", "w-4 h-4")}<span class="lbl">Private</span></a>
       </div>
     </div>`;
 }
+
+/** Light / dark / system in one tap (the same choice as Settings). */
+function themeButton() {
+  const at = Math.max(0, THEMES.findIndex((t) => t[0] === themePref()));
+  const [, label, ico] = THEMES[at];
+  const next = THEMES[(at + 1) % THEMES.length];
+  return `<button type="button" class="top-theme" data-theme-cycle aria-label="Theme: ${label}. Switch to ${next[1]}">${icon(ico, "w-5 h-5")}</button>`;
+}
+
+document.addEventListener("click", (event) => {
+  const btn = event.target instanceof Element ? event.target.closest("[data-theme-cycle]") : null;
+  if (!btn) return;
+  const at = Math.max(0, THEMES.findIndex((t) => t[0] === themePref()));
+  setTheme(THEMES[(at + 1) % THEMES.length][0]);
+  const fresh = document.createElement("div");
+  fresh.innerHTML = themeButton();
+  btn.setAttribute("aria-label", fresh.firstChild.getAttribute("aria-label"));
+  btn.innerHTML = fresh.firstChild.innerHTML;
+});
 
 /** Where a "requests waiting" badge goes: the More tab and the Network side link. */
 const BADGED = ["more", "network"];
@@ -95,6 +116,7 @@ function sideNav(active, routeName) {
     ${SIDE_EXTRA.map((t) => link(t, t[0] === routeName)).join("")}
     <p class="side-sep">Account</p>
     ${SIDE_MORE.map((t) => link(t, t[0] === routeName)).join("")}
+    <a href="#/home" class="side-cta" data-side-cta><span class="side-bars" aria-hidden="true">${"<i></i>".repeat(18)}</span><b>Speak a listing</b><span>Tap the mic, talk, done.</span></a>
     <p class="side-foot">${icon("lock", "w-3.5 h-3.5 inline -mt-0.5")} Private by default. Your listings are yours.</p>`;
 }
 

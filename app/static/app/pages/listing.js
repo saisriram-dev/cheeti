@@ -7,6 +7,7 @@ import { revealNumber } from "../components/pin.js";
 import { bindDeals, dealsSection, followDeals } from "../components/deals.js";
 import { netShareHTML, previewSheet } from "../components/netshare.js";
 import { whoSheet } from "../components/safesplit.js";
+import { doublePrompt } from "../components/double.js";
 import { shareCard } from "../share.js";
 import { $, closeSheet, copyText, display, errorState, esc, fillBars, icon, sheet, toast } from "../ui.js";
 import { capture, say } from "../voice.js";
@@ -41,7 +42,7 @@ function changedFields(prev, next) {
 export default {
   title: (route) => `Listing ${route.params.id}`,
   back: "#/listings",
-  async render({ root, params, alive }) {
+  async render({ root, params, alive, go }) {
     const id = String(params.id || "").toUpperCase();
     const view = { editing: null, via: "", changed: null, localities: [] };
     let r = null;
@@ -100,6 +101,12 @@ export default {
       try { await fn(); } finally { busy = false; }
     };
 
+    // F14: "Looks like L03" -> Merge (go to L03) or Keep both (stay here).
+    const askDouble = async (double) => {
+      const out = await doublePrompt({ kind: "listing", newId: r.id, double });
+      if (out === "merged" && alive()) go(`#/listings/${encodeURIComponent(double.listing_id)}`);
+    };
+
     const load = async () => {
       root.innerHTML = `<div class="max-w-3xl mx-auto">${resultSkeleton()}</div>`;
       const cached = app.results.get(id);
@@ -108,6 +115,7 @@ export default {
         view.via = cached.via || "";
         r = cached;
         paint();
+        if (cached.possible_duplicate) askDouble(cached.possible_duplicate);
         return;
       }
       const res = await api(`/api/listings/${encodeURIComponent(id)}`);

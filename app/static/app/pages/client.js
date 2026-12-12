@@ -5,7 +5,8 @@ import { clientNeed } from "../components/cards.js";
 import { revealNumber } from "../components/pin.js";
 import { bindDeals, dealsSection, followDeals } from "../components/deals.js";
 import { matchRow } from "../components/result.js";
-import { $, colourFor, confirmSheet, emptyState, errorState, esc, fillBars, icon, initials, skeletonCards, toast } from "../ui.js";
+import { $, confirmSheet, emptyState, errorState, esc, fillBars, icon, skeletonCards, toast } from "../ui.js";
+import { avatar } from "../components/kit.js";
 
 export default {
   title: "Client",
@@ -24,7 +25,7 @@ export default {
       if (!alive()) return;
       if (!res.ok) {
         root.innerHTML = res.status === 404
-          ? emptyState({ eyebrow: "Not found", say: "This client isn't in your book.", href: "#/clients", label: "See my clients" })
+          ? emptyState({ eyebrow: "Not found", say: "This client isn't in your book.", href: "#/clients", label: "See my clients", art: "clients" })
           : errorState(res.error);
         return;
       }
@@ -36,7 +37,7 @@ export default {
         <div class="stack max-w-3xl mx-auto">
           <section class="card card-pad">
             <div class="flex items-center gap-4">
-              <span class="avatar w-14 h-14 rounded-full flex items-center justify-center text-base font-bold flex-none" style="background:${colourFor(c.name)}" aria-hidden="true">${esc(initials(c.name))}</span>
+              ${avatar(c.name, "lg")}
               <div class="min-w-0">
                 <h1 class="page-title !text-[32px]" tabindex="-1" data-page-title>${esc(c.name)}</h1>
                 <p class="page-sub">${esc(clientNeed(c))}</p>
@@ -47,7 +48,7 @@ export default {
           </section>
           <section aria-labelledby="fit-title">
             <h2 id="fit-title" class="section-title">Flats that fit <span class="count">${esc(String((data.matches || []).length))}</span></h2>
-            ${rows ? `<ul class="matches">${rows}</ul>` : emptyState({ eyebrow: "No match yet", say: "No listing scores 50+ for this client yet.", href: "#/home", label: "Speak a new listing" })}
+            ${rows ? `<ul class="matches stagger">${rows}</ul>` : emptyState({ eyebrow: "No match yet", say: "No listing scores 50+ for this client yet.", art: "listings", href: "#/home", label: "Speak a new listing" })}
           </section>
           <div data-deals>${dealsSection(follow ? follow.get() : null, "")}</div>
           <button type="button" class="btn-link justify-self-start c-brick" data-action="delete">${icon("trash", "w-4 h-4 inline -mt-0.5")} Delete this client</button>

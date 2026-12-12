@@ -47,9 +47,10 @@ async def create_deal(request: Request) -> JSONResponse:
     if body is None:
         return error("Please send the deal as JSON")
     try:
-        return JSONResponse(deals.create(body, _broker_id(request)), status_code=201)
+        deal, created = deals.create_once(body, _broker_id(request))
     except deals.DealError as exc:
         return error(exc.message, exc.status)
+    return JSONResponse(deal, status_code=201 if created else 200)
 
 
 @router.post("/api/deals/from-match", openapi_extra=BODY_DOCS)

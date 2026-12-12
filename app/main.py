@@ -17,9 +17,11 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app import audio, auth, clients as client_book, config, entitlements, metrics, pipeline, store, stt, tts
+from app import (audio, auth, clients as client_book, config, entitlements, idempotency, metrics,
+                 pipeline, store, stt, tts)
 
 APP_DIR = Path(__file__).resolve().parent
 FIXTURES = APP_DIR / "fixtures"
@@ -41,6 +43,45 @@ async def revalidate_static(request: Request, call_next) -> Response:
     if request.url.path.startswith("/static/"):
         response.headers["Cache-Control"] = "no-cache"
     return response
+
+
+def _replay(saved: dict) -> Response:
+    return Response(content=saved["body"], status_code=saved["status"],
+                    media_type=saved["content_type"], headers={"Idempotent-Replay": "true"})
+
+
+def _key_owner(request: Request) -> str:
+    broker = auth.session_broker(request.cookies.get(auth.COOKIE))
+    return broker["id"] if broker else store.DEFAULT_BROKER
+
+
+@app.middleware("http")
+async def idempotent_posts(request: Request, call_next) -> Response:
+    """F14: the same Idempotency-Key again -> the first answer, nothing runs twice."""
+    key = request.headers.get(idempotency.HEADER)
+    if not idempotency.applies(request.method, request.url.path, key):
+        return await call_next(request)
+    owner = await run_in_threadpool(_key_owner, request)
+    route = request.url.path
+    state, saved = await run_in_threadpool(idempotency.begin, key, owner, route)
+    if state == "busy":
+        saved = await run_in_threadpool(idempotency.wait, key, owner, route)
+        if saved is None:
+            return JSONResponse({"error": "Still working on your first tap. Please try again."},
+                                status_code=409)
+    if saved is not None:
+        return _replay(saved)
+    try:
+        response = await call_next(request)
+        body = b"".join([chunk async for chunk in response.body_iterator])
+    except BaseException:
+        await run_in_threadpool(idempotency.drop, key, owner, route)
+        raise
+    await run_in_threadpool(idempotency.finish, key, owner, route, response.status_code, body,
+                            response.headers.get("content-type", ""))
+    out = Response(content=body, status_code=response.status_code)
+    out.raw_headers = response.raw_headers
+    return out
 
 
 SECURITY_HEADERS = {

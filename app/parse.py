@@ -636,11 +636,6 @@ NAME_SKIP = {"name", "is", "peru", "number", "phone", "garu", "ki", "ku", "detai
 # ---------------------------------------------------------------- localities
 
 
-def _find_localities(toks: list[Tok], areas: list[dict] | tuple[dict, ...] = ()) -> list[str]:
-    """Known localities in order of appearance: exact aliases first, then difflib (0.8)."""
-    return [name for name, _score, _heard in _scored_localities(toks, areas)]
-
-
 def _scored_localities(toks: list[Tok], areas: list[dict] | tuple[dict, ...] = ()
                        ) -> list[tuple[str, float, str]]:
     """[(name, similarity, words heard)] in order of appearance; similarity 1.0 = exact.
@@ -689,11 +684,6 @@ def _scored_localities(toks: list[Tok], areas: list[dict] | tuple[dict, ...] = (
         if name not in [o[0] for o in out]:
             out.append((name, score, phrase))
     return out
-
-
-def _unknown_place_said(toks: list[Tok]) -> bool:
-    """Was some area named ('in Xyzpuram', 'Xyzpuram lo') that we did not recognise?"""
-    return heard_place(toks) is not None
 
 
 PLACE_BEFORE = ("lo", "mein")   # "Xyzpuram lo", "Xyzpuram mein"

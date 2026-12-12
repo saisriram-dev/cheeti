@@ -1,6 +1,7 @@
 // #/plans: Free / Pro / Team cards, monthly/yearly, founding coupon, usage meters, checkout, invoices.
 
 import { api, app, loadBilling } from "../api.js";
+import { paise, rupees } from "../lib/format.js";
 import { $, closeSheet, confirmSheet, errorState, esc, icon, sheet, skeletonCards, toast } from "../ui.js";
 
 const PERIOD_KEY = "cheeti.plans.period";
@@ -10,12 +11,7 @@ const METERS = [
   ["network_request", "Intro requests this month"],
 ];
 
-const rupees = (n) => `₹${Number(n).toLocaleString("en-IN")}`;
-const paise = (p) => {
-  const whole = Math.floor(p / 100);
-  const rest = p % 100;
-  return `₹${whole.toLocaleString("en-IN")}${rest ? `.${String(rest).padStart(2, "0")}` : ""}`;
-};
+
 
 /** Amber from 80%, red at 100%. */
 function meterHTML(kind, label, u) {
@@ -40,17 +36,20 @@ function currentHTML(b) {
   const canCancel = !guest && p.plan !== "free" && p.until && !p.cancelled && !p.trial && !p.member_of;
   return `
     <section class="card card-pad" aria-label="Your plan">
-      <div class="flex items-center justify-between gap-3 flex-wrap">
+      <div class="plan-usage">
         <div>
           <p class="eyebrow">Your plan</p>
-          <p class="mt-1"><span class="plan-badge plan-${esc(p.plan)}">${esc(p.label)}</span>${p.coupon === "FOUNDING299" ? ' <span class="tag tag-saffron">Founding broker</span>' : ""}</p>
+          <p class="mt-2 flex flex-wrap items-center gap-2"><span class="plan-badge plan-${esc(p.plan)}">${esc(p.label)}</span>${p.coupon === "FOUNDING299" ? '<span class="tag tag-saffron">Founding broker</span>' : ""}</p>
           ${when ? `<p class="text-sm text-slate-600 mt-2">${esc(when)}</p>` : ""}
           ${guest ? '<p class="text-sm text-slate-600 mt-2">Not logged in: the demo broker is always Pro.</p>' : ""}
+          <p class="net-fee mt-3">Network fee: ${esc(p.fee_pct)}% of your share, only when a network deal closes.</p>
+          ${canCancel ? '<button type="button" class="btn-outline btn-sm mt-3" data-action="cancel">Cancel renewal</button>' : ""}
         </div>
-        ${canCancel ? '<button type="button" class="btn-outline btn-sm" data-action="cancel">Cancel renewal</button>' : ""}
+        <div>
+          <p class="eyebrow mb-3">This month</p>
+          <div class="plan-meters">${METERS.map(([k, label]) => meterHTML(k, label, b.usage[k])).join("")}</div>
+        </div>
       </div>
-      <div class="mt-4 plan-meters">${METERS.map(([k, label]) => meterHTML(k, label, b.usage[k])).join("")}</div>
-      <p class="net-fee mt-4">Network fee: ${esc(p.fee_pct)}% of your share, only when a network deal closes.</p>
     </section>`;
 }
 
@@ -68,10 +67,11 @@ function cardHTML(plan, b, period, coupon) {
   else if (plan.id === "free") action = '<p class="text-sm text-slate-600 text-center">Always free. Drop here any time: nothing is deleted.</p>';
   else action = `<button type="button" class="btn-solid w-full" data-upgrade="${esc(plan.id)}">Upgrade to ${esc(plan.label)}</button>`;
   return `
-    <article class="card card-pad plan-card${current ? " is-current" : ""}${plan.id === "pro" ? " is-pick" : ""}" aria-label="${esc(plan.label)} plan">
-      <div class="flex items-center justify-between gap-2">
+    <article class="card card-pad plan-card${current ? " is-current" : ""}${plan.id === "pro" ? " is-pick" : ""}" aria-label="${esc(plan.label)} plan${current ? ", your current plan" : ""}">
+      ${current ? `<span class="plan-flag">${icon("check", "w-3.5 h-3.5")} Your plan</span>` : (plan.id === "pro" ? '<span class="plan-flag is-pick">Most brokers</span>' : "")}
+      <div class="flex items-center justify-between gap-2 mt-1">
         <h2 class="card-title">${esc(plan.label)}</h2>
-        ${plan.id === "pro" ? '<span class="tag tag-saffron">Most brokers</span>' : ""}
+        ${plan.id === "pro" && current ? '<span class="tag tag-saffron">Most brokers</span>' : ""}
       </div>
       <p class="plan-price mt-2"><span class="font-num">${now ? rupees(now) : "₹0"}</span>${now ? `<small>${per} + GST</small>` : ""}</p>
       ${was ? `<p class="text-sm text-slate-600"><s>${rupees(was)}</s> · founding price, locked for life</p>` : ""}

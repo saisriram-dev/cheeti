@@ -29,6 +29,9 @@ import sqlite3
 from datetime import datetime, timedelta
 
 from app import auth, crypto, deals, entitlements, network, payments, plans
+from app.util.errors import CheetiError
+from app.util import ids
+from app.util.names import plain as _plain
 
 PROTECT_DAYS = 90
 SETTLE_DAYS = 7
@@ -61,16 +64,10 @@ STATUS_LABEL = {
 }
 
 
-class TrustError(ValueError):
+class TrustError(CheetiError, ValueError):
     """Bad SafeSplit request; `status` is the HTTP status, the message is safe to show.
 
     `extra` goes into the JSON error body (a question to answer, what to do next)."""
-
-    def __init__(self, message: str, status: int = 400, extra: dict | None = None) -> None:
-        super().__init__(message)
-        self.message = message
-        self.status = status
-        self.extra = extra or {}
 
 
 # ---------------------------------------------------------------- small helpers
@@ -93,11 +90,6 @@ def _day(value: str | datetime | None) -> str:
     """'2026-12-18T09:30' -> '18 Dec'."""
     moment = _time(value) if isinstance(value, str) else value
     return moment.strftime("%d %b").lstrip("0") if moment else ""
-
-
-def _plain(name: str | None) -> str:
-    """'Ravi Realty (demo)' -> 'Ravi Realty'."""
-    return re.sub(r"\s*\((?:sample|demo)\)", "", name or "").strip()
 
 
 def _canon(obj) -> str:
@@ -139,9 +131,7 @@ def _connect(write: bool = True):
 
 
 def _next_id(conn: sqlite3.Connection, table: str, prefix: str, width: int = 3) -> str:
-    numbers = [int(row[0][len(prefix):]) for row in conn.execute(f"SELECT id FROM {table}")
-               if row[0][len(prefix):].isdigit()]
-    return f"{prefix}{max([0, *numbers]) + 1:0{width}d}"
+    return ids.next_id(conn, table, prefix, width)
 
 
 # ---------------------------------------------------------------- the trust ledger (append-only)
@@ -1025,6 +1015,12 @@ def checkout(viewer: str, settlement_id: str) -> dict:
         raise TrustError(exc.message, exc.status) from None
     moment = now()
     with _connect() as conn:
+        fresh = _settlement(conn, sid)  # F14: a double tap made two orders -> keep the first
+        if fresh["paid_at"]:
+            raise TrustError("This commission is already paid", 409)
+        if _open_order(fresh) and fresh["provider_ref"] != order["order_ref"]:
+            view = settlement_view(conn, fresh, viewer)
+            return {**view, "pay_url": view["pay_url"], "provider": payments.RAZORPAY}
         # an overdue settlement stays overdue (network paused) until the money really arrives
         conn.execute("UPDATE settlements SET status = CASE status WHEN 'overdue' THEN 'overdue' "
                      "ELSE 'awaiting_payment' END, method = 'safesplit', provider = ?, provider_ref = ? "

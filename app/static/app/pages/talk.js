@@ -5,7 +5,9 @@
 // Captions are romanized; the voice gets the `voice` text (Telugu script).
 
 import { api, app, live } from "../api.js";
+import { fillRings, okCheck } from "../components/kit.js";
 import { matchRow } from "../components/result.js";
+import { canMeterAlongside, startMeter } from "../lib/meter.js";
 import { $, display, esc, fillBars, icon, reducedMotion, toast } from "../ui.js";
 import { VOICE_ERRORS, canListen, listenTurn, speakLine, stopSpeaking, stopTurn } from "../voice.js";
 
@@ -39,15 +41,22 @@ function savedHTML(result) {
   const rows = matches.map((m, i) => matchRow(result, m, i)).join("");
   return `
     <div class="talk-done card card-pad">
-      <p class="flex items-center gap-2 font-semibold">${icon("check", "w-5 h-5 text-leaf")} Saved as <span class="id-tag">${esc(result.id)}</span></p>
+      <p class="flex items-center gap-3 font-semibold">${okCheck()} Saved as <span class="id-tag">${esc(result.id)}</span></p>
       <p class="mt-1 text-sm text-slate-600">${matches.length ? `${matches.length} ${matches.length === 1 ? "client fits" : "clients fit"}. Send it on WhatsApp:` : "No clients fit yet. It's in your listings."}</p>
-      ${rows ? `<ul class="mt-3 space-y-3">${rows}</ul>` : ""}
+      ${rows ? `<ul class="matches stagger mt-4">${rows}</ul>` : ""}
       <div class="mt-4 grid grid-cols-2 gap-2">
         <a href="#/listings/${esc(result.id)}" class="btn-ink" data-action="open">Open listing</a>
         <button type="button" class="btn-outline" data-action="again">Talk again</button>
       </div>
     </div>`;
 }
+
+/** 28 level bars around the orb, each with its own reach so the ring looks like a voice. */
+const BARS = Array.from({ length: 28 }, (_, i) => {
+  const k = (0.5 + ((i * 7) % 11) / 11).toFixed(2);
+  return `<i style="--a:${(i * 360 / 28).toFixed(1)}deg;--k:${k}"></i>`;
+}).join("");
+const STATE = { speaking: "Speaking", listening: "Listening", thinking: "Thinking", idle: "Ready", waiting: "Ready", saved: "Saved" };
 
 export default {
   title: "Talk mode",
@@ -67,11 +76,17 @@ export default {
         <p class="talk-note">Speak or type — Telugu, English or any mix.${live() ? "" : " Telugu voice needs live mode (Sarvam key)."}</p>
         <div class="talk-stage">
           <button type="button" class="talk-orb" data-orb aria-label="Start talking" ${reducedMotion() ? 'data-still="1"' : ""}>
+            <span class="talk-bars" aria-hidden="true">${BARS}</span>
+            <span class="talk-ring r2" aria-hidden="true"></span>
+            <span class="talk-ring" aria-hidden="true"></span>
             <span class="talk-orb-core" aria-hidden="true"></span>
           </button>
+          <p class="talk-state" data-state aria-hidden="true">Ready</p>
           <p class="talk-status" data-status aria-live="polite">Tap the circle to start</p>
-          <p class="talk-cheeti" data-cheeti aria-live="polite"></p>
-          <p class="talk-you" data-you></p>
+          <div class="talk-caps">
+            <div class="talk-cap" data-cap="cheeti" hidden><p class="talk-cap-who">Cheeti says</p><p class="talk-cheeti" data-cheeti aria-live="polite"></p></div>
+            <div class="talk-cap is-you" data-cap="you" hidden><p class="talk-cap-who">Cheeti heard</p><p class="talk-you" data-you></p></div>
+          </div>
           <div class="talk-error" data-error hidden role="alert"></div>
           <div data-done></div>
         </div>
@@ -98,14 +113,22 @@ export default {
     document.body.classList.add("talk-open");
     $("#talk-title", root).focus({ preventScroll: true });
 
+    let meter = null;   // desktop + browser voice: the orb's own mic level
     function phase(name, status) {
       panel.dataset.phase = name;
+      el("state").textContent = STATE[name] || "Ready";
+      if (name !== "listening" && meter) { meter(); meter = null; }
       if (status !== undefined) el("status").textContent = status;
       const labels = { speaking: "Cheeti is talking. Tap to interrupt and answer",
         listening: "Listening. Tap to send now", thinking: "Working on it", idle: "Tap to speak" };
       orb.setAttribute("aria-label", labels[name] || "Talk");
     }
     function level(v) { orb.style.setProperty("--lv", String(v.toFixed ? v.toFixed(3) : v)); }
+    /** A caption bubble: Cheeti's line or what Cheeti heard (hidden while empty). */
+    function cap(name, text) {
+      el(name).textContent = text || "";
+      $(`[data-cap="${name}"]`, root).hidden = !text;
+    }
     function showError(message) {
       const box = el("error");
       box.hidden = !message;
@@ -124,7 +147,7 @@ export default {
       showError("");
       el("done").innerHTML = "";
       el("chips").innerHTML = "";
-      el("you").textContent = "";
+      cap("you", "");
       el("type").hidden = false;
       panel.classList.remove("is-saved", "is-ended");
       phase("thinking", "Starting…");
@@ -145,13 +168,14 @@ export default {
       const spoken = lineFor(data.voice || data.say, s.language);   // Telugu script for the voice
       const fallback = (data.voice || data.say || {}).en || line;   // no voice for that language -> English
       const talkNow = () => speakLine(spoken, s.language, fallback);
-      el("cheeti").textContent = line;
+      cap("cheeti", line);
       if (data.draft) el("chips").innerHTML = chipsHTML(data.draft);
       if (data.state === "saved" && data.result) {
         app.results.set(data.result.id, { ...data.result, via: "talk" });
         panel.classList.add("is-saved");
         el("done").innerHTML = savedHTML(data.result);
         fillBars(el("done"));
+        fillRings(el("done"));
         el("type").hidden = true;
         s.ended = true;
         phase("saved", "Saved");
@@ -174,11 +198,12 @@ export default {
       if (!alive() || s.ended || !s.sid) return;
       if (!canListen()) { waitForAnswer("Voice needs Chrome or Edge here — type your answer below"); input.focus(); return; }
       showError("");
-      el("you").textContent = "";
+      cap("you", "");
       phase("listening", "Listening… speak or type");
+      if (!live() && canMeterAlongside() && !reducedMotion()) meter = startMeter(level);   // the real mic level
       s.listener = listenTurn({
-        onInterim: (text) => { if (text) el("you").textContent = text; },
-        onLevel: level,
+        onInterim: (text) => { if (text) cap("you", text); },
+        onLevel: (v) => { if (!meter) level(v); },
         onPhase: (p) => { if (p === "sending") phase("thinking", "Got it…"); },
         onText: (en, original, code) => send(en, original, code, "speech"),
         onError: (message) => {
@@ -196,7 +221,7 @@ export default {
       s.listener = null;
       if (!alive() || s.ended || !s.sid) return;
       showError("");
-      el("you").textContent = original || en;
+      cap("you", original || en);
       phase("thinking", "Got it…");
       const res = await api("/api/talk/turn", { method: "POST", body: {
         session_id: s.sid, text_en: en, text_original: original, language_code: code || undefined, source,
@@ -218,7 +243,7 @@ export default {
       if (s.listener) { s.listener.cancel(); s.listener = null; }
       panel.classList.add("is-ended");
       phase("idle", "Nothing saved");
-      if (line) el("cheeti").textContent = line;
+      if (line) cap("cheeti", line);
       el("type").hidden = true;
       el("done").innerHTML = `<div class="grid grid-cols-2 gap-2 mt-2">
           <button type="button" class="btn-solid" data-action="again">Talk again</button>
@@ -226,6 +251,7 @@ export default {
     }
 
     function stopAllTalk() {
+      if (meter) { meter(); meter = null; }
       stopSpeaking();
       stopTurn();
       if (s.listener) { s.listener.cancel(); s.listener = null; }

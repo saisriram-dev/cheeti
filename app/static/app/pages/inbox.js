@@ -2,7 +2,8 @@
 
 import { api, app } from "../api.js";
 import { headline } from "../components/result.js";
-import { $, colourFor, display, emptyState, errorState, esc, icon, initials, ms, plural, skeletonCards, toast } from "../ui.js";
+import { $, display, emptyState, errorState, esc, icon, ms, plural, skeletonCards, toast } from "../ui.js";
+import { avatar } from "../components/kit.js";
 
 const TIMEOUT_MS = 90000;            // a .zip with voice notes can take a while
 const MAX_BYTES = 20 * 1024 * 1024;
@@ -25,8 +26,8 @@ function topMatch(item) {
   if (!top) return '<p class="mt-3 text-xs text-slate-600">No saved client fits yet (score 50+).</p>';
   const first = display("name", top.name);
   return `
-    <div class="mt-3 flex items-center gap-2 rounded-xl border border-slate-200 bg-white/70 p-2">
-      <span class="avatar w-10 h-10 rounded-full flex items-center justify-center text-[11px] font-bold flex-none" style="background:${colourFor(top.name)}" aria-hidden="true">${esc(initials(top.name))}</span>
+    <div class="mt-3 flex items-center gap-2 rounded-xl border border-slate-200 bg-paper p-2">
+      ${avatar(top.name, "sm")}
       <div class="min-w-0 flex-1">
         <p class="text-sm font-semibold truncate">${esc(first)}${/\(sample\)/i.test(top.name) ? '<span class="text-xs font-normal text-slate-500"> (sample)</span>' : ""}</p>
         <p class="text-xs text-slate-600">Top match · score ${esc(top.score)}</p>
@@ -69,7 +70,7 @@ function requirementHTML(r, i) {
       <p class="eyebrow">${esc(h.pill)}</p>
       <h3 class="inv-title break-words">${esc(h.title)}</h3>
       <p class="font-num text-xl leading-none mt-1">${esc(h.big)} <span class="font-sans text-xs text-slate-600">${esc(h.small)}</span></p>
-      ${rows ? `<p class="eyebrow mt-3">${esc(plural(matches.length, "flat"))} fit</p><ul class="divide-y divide-ink/10">${rows}</ul>` : '<p class="mt-3 text-sm">No listing fits yet (score 50+).</p>'}
+      ${rows ? `<p class="eyebrow mt-3">${esc(plural(matches.length, "flat"))} fit</p><ul class="divide-line">${rows}</ul>` : '<p class="mt-3 text-sm">No listing fits yet (score 50+).</p>'}
       <button type="button" class="btn-outline w-full mt-3 text-sm" data-action="open-ask" data-index="${i}">Open in Ask inventory</button>
     </li>`;
 }

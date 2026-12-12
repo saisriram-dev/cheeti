@@ -4,15 +4,28 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Cheeti — speak a property, get it listed and matched</title>
-  <meta name="description" content="Voice-first inventory for Hyderabad's property brokers. Speak a flat in Telugu-English or English: Cheeti lists it, finds the client and writes the WhatsApp.">
-  <meta name="theme-color" content="#0C0B0A">
-  <link rel="manifest" href="/static/manifest.json">
-  <link rel="apple-touch-icon" href="/static/icon.svg">
-  <meta name="apple-mobile-web-app-title" content="Cheeti">
-  <link rel="icon" type="image/svg+xml"
-        href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M7 3h18v24l-3-2-3 2-3-2-3 2-3-2-3 2z' fill='%23FFFDF8' stroke='%2316130F' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M11 10h10M11 14h10M11 18h6' stroke='%2316130F' stroke-width='2' stroke-linecap='round'/%3E%3Ccircle cx='22' cy='21' r='4' fill='%23FF4A1C'/%3E%3C/svg%3E">
+  <meta name="description" content="Voice-first CRM for India's property brokers. Speak a flat in Telugu-English, Hindi-English or English: Cheeti lists it, finds the client and writes the WhatsApp.">
+  <meta name="theme-color" content="#F3EDE3">
+  <meta name="color-scheme" content="light dark">
   <script>
-    // Motion guard: reduced motion -> "no-fx" (instant final states). Otherwise hide what fx.js animates until it is
+    // F15 theme, same key and logic as /app (app.html): "system" follows prefers-color-scheme, the nav toggle can pin
+    // light or dark. Runs before any stylesheet, so a dark phone never flashes a light page.
+    (function () {
+      var d = document.documentElement, pref = "system";
+      try { pref = localStorage.getItem("cheeti.theme") || "system"; } catch (e) { /* private mode */ }
+      var mq = window.matchMedia("(prefers-color-scheme: dark)");
+      var meta = document.querySelector('meta[name="theme-color"]');
+      var paint = function () {
+        var p = d.dataset.themePref, dark = p === "dark" || (p === "system" && mq.matches);
+        d.dataset.theme = dark ? "dark" : "light";
+        if (meta) meta.setAttribute("content", dark ? "#0C0B0A" : "#F3EDE3");
+      };
+      d.dataset.themePref = pref === "light" || pref === "dark" ? pref : "system";
+      paint();
+      window.cheetiPaintTheme = paint;
+      if (mq.addEventListener) mq.addEventListener("change", function () { if (d.dataset.themePref === "system") paint(); });
+    })();
+    // Motion guard: reduced motion -> "no-fx" (instant final states). Otherwise hide what fx.js reveals until it is
     // ready; if the CDN or fx.js fails, a 4 s timer shows everything without animation.
     (function () {
       var d = document.documentElement;
@@ -23,172 +36,67 @@
       }, 4000);
     })();
   </script>
+  <link rel="manifest" href="/static/manifest.json">
+  <link rel="apple-touch-icon" href="/static/icon.svg">
+  <meta name="apple-mobile-web-app-title" content="Cheeti">
+  <link rel="icon" type="image/svg+xml"
+        href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M7 3h18v24l-3-2-3 2-3-2-3 2-3-2-3 2z' fill='%23FFFDF8' stroke='%2316130F' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M11 10h10M11 14h10M11 18h6' stroke='%2316130F' stroke-width='2' stroke-linecap='round'/%3E%3Ccircle cx='22' cy='21' r='4' fill='%23FF4A1C'/%3E%3C/svg%3E">
+  <!-- Fonts never block the first paint (system fallbacks first, then swap). Only the weights this page uses. -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Anek+Bangla:wght@800&family=Anek+Devanagari:wght@800&family=Anek+Kannada:wght@800&family=Anek+Malayalam:wght@800&family=Anek+Tamil:wght@800&family=Anek+Telugu:wght@400;600;800&family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Caveat:wght@500;700&family=Geist:wght@400..700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
-  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Bangla:wght@800&family=Anek+Devanagari:wght@800&family=Anek+Kannada:wght@800&family=Anek+Malayalam:wght@800&family=Anek+Tamil:wght@800&family=Anek+Telugu:wght@600;800&family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=Caveat:wght@500&family=Geist:wght@400..700&family=Instrument+Serif:ital@1&display=swap" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Bangla:wght@800&family=Anek+Devanagari:wght@800&family=Anek+Kannada:wght@800&family=Anek+Malayalam:wght@800&family=Anek+Tamil:wght@800&family=Anek+Telugu:wght@600;800&family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=Caveat:wght@500&family=Geist:wght@400..700&family=Instrument+Serif:ital@1&display=swap"></noscript>
+  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/home/home.css">
   <script>
-    // Tailwind only does layout; colours map onto the CSS variables' values (styles.css is the source).
-    // "cream" = bone and "chilli" = brick so older utility names stay on-palette; "slate" = warm ink tints (500+ pass AA).
-    if (window.tailwind) tailwind.config = {
-      theme: {
-        extend: {
-          colors: {
-            night: "#0C0B0A", bone: "#F3EDE3", cream: "#F3EDE3", paper: "#FFFDF8", ink: "#16130F",
-            saffron: "#FFB21E", tomato: "#FF4A1C", mango: "#FF4A1C", leaf: "#1E9E5A", turmeric: "#E9A100",
-            brick: "#D23B2A", chilli: "#D23B2A", dust: "#8C8274", muted: "#8C8274", brand: "#16130F",
-            slate: { 50: "#FBF8F2", 100: "#F3EDE3", 200: "#E4DCCF", 300: "#CFC5B5", 400: "#A89E8E", 500: "#6E655A",
-                     600: "#564E45", 700: "#3D372F", 800: "#29241E", 900: "#16130F" },
-            amber: { 100: "#FBEBC4", 300: "#E9A100", 800: "#5C4000" },
-          },
-          fontFamily: {
-            sans: ["Geist", "Inter", "ui-sans-serif", "system-ui", "Segoe UI", "Roboto", "sans-serif"],
-            display: ["Bricolage Grotesque", "Geist", "ui-sans-serif", "system-ui", "sans-serif"],
-            serif: ["Instrument Serif", "Georgia", "Times New Roman", "serif"],
+    // Tailwind only lays out the workspace markup (index.html + app.js). It loads async, so the first paint never waits
+    // for it. Colours map onto the palette's CSS variables, so the workspace follows light and dark like /app.
+    window.CHEETI_TW = (function () {
+      var v = function (name) {
+        return function (o) {
+          var a = o && o.opacityValue;
+          return a === undefined ? "var(" + name + ")" : "color-mix(in srgb, var(" + name + ") calc(" + a + " * 100%), transparent)";
+        };
+      };
+      return {
+        theme: {
+          extend: {
+            colors: {
+              night: "#0C0B0A", bone: v("--bone"), cream: v("--bone"), paper: v("--paper"), ink: v("--ink"),
+              saffron: "#FFB21E", tomato: "#FF4A1C", mango: "#FF4A1C", leaf: "#1E9E5A", turmeric: "#E9A100",
+              brick: "#D23B2A", chilli: "#D23B2A", dust: "#8C8274", muted: "#8C8274", brand: "#16130F",
+              slate: { 50: "var(--bone)", 100: "var(--bone)", 200: "var(--line-2)", 300: "var(--line-3)", 400: "var(--ink-3)", 500: "var(--ink-3)",
+                       600: "var(--ink-2)", 700: "var(--ink-soft)", 800: "var(--ink)", 900: "var(--ink)" },
+              amber: { 100: "#FBEBC4", 300: "#E9A100", 800: "#5C4000" },
+            },
+            fontFamily: {
+              sans: ["Geist", "Inter", "ui-sans-serif", "system-ui", "Segoe UI", "Roboto", "sans-serif"],
+              display: ["Bricolage Grotesque", "Geist", "ui-sans-serif", "system-ui", "sans-serif"],
+              serif: ["Instrument Serif", "Georgia", "Times New Roman", "serif"],
+            },
           },
         },
-      },
-    };
+      };
+    })();
   </script>
-  <link rel="stylesheet" href="/static/styles.css">
-  <style>
-    /* M11: "How it works" scroll wheel + "Where Cheeti goes next" (scoped here; styles.css is untouched). */
-    :root { --live: #15803D; }
-
-    /* ---- How it works. Static first (reduced motion / before JS): a plain grid of posters. */
-    .wheel-head .sec-title { font-size: clamp(42px, 6.2vw, 100px); }
-    .wheel-ring { margin-top: 32px; display: grid; gap: 16px; }
-    @media (min-width: 640px) { .wheel-ring { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-    @media (min-width: 1024px) { .wheel-ring { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-    .wheel-rim, .wheel-glow, .wheel-bar { display: none; }
-
-    /* Wheel mode (app.js adds .wheel-js): the stage sticks while the page scrolls past, and scrolling turns the wheel. */
-    .how.how-wheel { padding-block: 0; }
-    .wheel-js .wheel-stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; display: flex; flex-direction: column;
-      padding-top: calc(var(--nav-h) + clamp(14px, 4vh, 44px)); padding-bottom: 12px; }
-    .wheel-js .wheel-stage:focus-visible { outline-offset: -8px; }
-    @media (max-width: 767px) { .wheel-js .wheel-stage { padding-bottom: calc(var(--dock-h) + 84px); } }
-    .wheel-js .wheel-ring { position: relative; flex: 1; min-height: 250px; margin: 0; max-width: none; padding: 0; display: block; }
-    .wheel-js .wheel-ring::after { content: ""; position: absolute; inset: auto 0 0 0; height: 34%; z-index: 1; pointer-events: none;
-      background: linear-gradient(to bottom, transparent, var(--paper) 78%); }   /* the dial fades out before the dots */
-    .wheel-js .wheel-bar { position: relative; z-index: 2; }
-    .wheel-js .wheel-bar::before { content: ""; position: absolute; z-index: -1; left: 50%; width: 100vw; top: -28px; bottom: -40px; transform: translateX(-50%);
-      pointer-events: none; background: linear-gradient(to bottom, transparent, var(--paper) 42%); }
-    .wheel-js .wheel-card { position: absolute; left: 50%; top: 46%; width: var(--card-w, 360px); height: var(--card-h, 330px);
-      margin: calc(var(--card-h, 330px) / -2) 0 0 calc(var(--card-w, 360px) / -2); will-change: transform, opacity; backface-visibility: hidden; cursor: pointer; }
-    .wheel-js .wheel-card.is-center { cursor: default; }
-    .wheel-js .wheel-card .poster { min-height: 0; }
-    .wheel-js .wheel-card { transform-origin: 50% 0; }   /* cards hang from the cord by their top edge */
-    .wheel-js .wheel-card::before { content: ""; position: absolute; z-index: 3; top: -11px; left: 50%; width: 30px; height: 22px; margin-left: -15px;
-      border-radius: 6px; background: var(--ink); box-shadow: 0 2px 0 color-mix(in srgb, var(--ink) 30%, transparent); }   /* the peg */
-    .wheel-js .wheel-card::after { content: ""; position: absolute; z-index: 4; top: -4px; left: 50%; width: 8px; height: 8px; margin-left: -4px;
-      border-radius: 9999px; background: var(--tomato); }
-    .wheel-js .wheel-card.is-center .poster { border-color: var(--ink); box-shadow: var(--shadow-up); }
-    .wheel-js .poster-no { font-size: clamp(56px, 9vh, 88px); }
-    .wheel-js .wheel-glow { display: block; position: absolute; left: 50%; top: 46%; width: min(130vw, 980px); aspect-ratio: 1; transform: translate(-50%, -50%);
-      pointer-events: none; background: radial-gradient(closest-side, color-mix(in srgb, var(--saffron) 22%, transparent), color-mix(in srgb, var(--blush) 14%, transparent) 55%, transparent 74%); }
-    .wheel-js .wheel-rim { display: block; position: absolute; left: 50%; top: 46%; overflow: visible; pointer-events: none; will-change: transform; }
-    .wheel-rim .cord { fill: none; stroke: var(--ink); stroke-width: 2; opacity: .55; }
-    .wheel-rim .rim { fill: none; stroke: color-mix(in srgb, var(--ink) 16%, transparent); stroke-width: 1.5; }
-    .wheel-rim .ticks { fill: none; stroke: color-mix(in srgb, var(--ink) 26%, transparent); stroke-width: 12; stroke-dasharray: 1 5; }
-    .wheel-rim .spoke { stroke: color-mix(in srgb, var(--ink) 8%, transparent); stroke-width: 1.5; }
-    .wheel-rim .spoke.main { stroke: color-mix(in srgb, var(--ink) 20%, transparent); stroke-dasharray: 3 9; }
-    .wheel-rim .stop { fill: var(--paper); stroke: var(--ink); stroke-width: 2; transition: fill .3s ease; }
-    .wheel-rim .stop.is-on { fill: var(--tomato); stroke: var(--tomato); }
-    .wheel-js .wheel-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-    .wheel-cap { font-family: var(--f-display); font-weight: 800; letter-spacing: -.02em; font-size: 15px; color: var(--ink-2); white-space: nowrap; }
-    .wheel-cap b { font-size: 22px; color: var(--ink); }
-    .wheel-cap span { font-family: var(--f-serif); font-style: italic; font-weight: 400; font-size: 20px; letter-spacing: 0; color: var(--henna); }
-    @media (max-width: 639px) { .wheel-cap { display: none; } }
-    .crsl-dots { display: flex; flex-wrap: wrap; margin-left: -12px; }
-    .crsl-dot { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 9999px; background: transparent; cursor: pointer; }
-    .crsl-dot::before { content: ""; width: 10px; height: 10px; border-radius: 9999px; background: color-mix(in srgb, var(--ink) 20%, transparent); transition: width .25s ease, background-color .25s ease; }
-    .crsl-dot[aria-current="true"]::before { width: 28px; background: var(--tomato); }
-    .crsl-arrows { display: none; gap: 10px; }
-    @media (min-width: 640px) { .crsl-arrows { display: flex; } }
-    .crsl-arrow { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 9999px; border: 1.5px solid var(--ink);
-      color: var(--ink); background: var(--paper); transition: background-color .2s ease, color .2s ease; }
-    .crsl-arrow:hover { background: var(--ink); color: var(--bone); }
-
-    /* Posters in the page's own palette, like the original How it works panels: bone, blush, night, turmeric, saffron, henna. */
-    .poster { height: 100%; min-height: 290px; display: flex; flex-direction: column; gap: 10px; padding: 26px 24px; border-radius: 10px 10px var(--radius) var(--radius);
-      color: var(--ink); background: var(--bone); border: 1.5px solid var(--line-2); box-shadow: var(--shadow); transition: box-shadow .35s ease, border-color .35s ease; }
-    .wheel-card:nth-child(4) .poster { background: var(--blush-tint); }
-    .wheel-card:nth-child(5) .poster { background: var(--night); color: var(--bone); }
-    .wheel-card:nth-child(6) .poster { background: var(--turmeric-tint); }
-    .wheel-card:nth-child(7) .poster { background: var(--saffron); }
-    .wheel-card:nth-child(8) .poster { background: var(--henna); color: var(--bone); }
-    .poster-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-    .poster-no { font-family: var(--f-serif); font-style: italic; font-size: 80px; line-height: .8; color: var(--brick-ink); }
-    .wheel-card:nth-child(4) .poster-no { color: var(--terracotta-ink); }
-    .wheel-card:nth-child(5) .poster-no { color: var(--saffron); }
-    .wheel-card:nth-child(6) .poster-no { color: var(--turmeric-ink); }
-    .wheel-card:nth-child(7) .poster-no { color: var(--ink); }
-    .wheel-card:nth-child(8) .poster-no { color: var(--blush); }
-    .poster-ico { flex: none; width: 56px; height: 56px; display: grid; place-items: center; border-radius: 16px; font-size: 27px; color: var(--ink);
-      background: var(--paper); border: 1.5px dashed color-mix(in srgb, var(--dust) 70%, transparent); }
-    .wheel-card:nth-child(5) .poster-ico, .wheel-card:nth-child(8) .poster-ico { color: var(--bone); background: color-mix(in srgb, var(--bone) 12%, transparent);
-      border-color: color-mix(in srgb, var(--bone) 35%, transparent); }
-    .poster h3 { margin-top: auto; font-family: var(--f-display); font-weight: 800; letter-spacing: -.035em; font-size: 32px; line-height: 1; }
-    .poster p { font-size: 15.5px; line-height: 1.45; color: var(--ink-2); }
-    .wheel-card:nth-child(5) .poster p, .wheel-card:nth-child(8) .poster p { color: color-mix(in srgb, var(--bone) 84%, transparent); }
-    @media (prefers-reduced-motion: reduce) { .crsl-dot::before, .crsl-arrow, .poster, .wheel-rim .stop { transition: none; } }
-
-    /* ---- Where Cheeti goes next: same editorial language as the rest of the page (bone, dashed edges, serif numbers). */
-    .road-sub { margin-top: 18px; max-width: 40rem; font-size: 17px; color: var(--ink-2); }
-    .road-block { margin-top: 64px; }
-    .road-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px 14px; padding-bottom: 14px;
-      border-bottom: 1.5px dashed color-mix(in srgb, var(--dust) 60%, transparent); }
-    .road-head h3 { font-family: var(--f-display); font-weight: 800; letter-spacing: -.035em; font-size: clamp(30px, 3.6vw, 48px); line-height: 1; }
-    .road-head h3 em { font-family: var(--f-serif); font-weight: 400; letter-spacing: -.01em; color: var(--terracotta-ink); }
-    .road-intro { margin-top: 18px; max-width: 44rem; font-size: 17px; color: var(--ink-2); }
-    .road-intro b { color: var(--ink); }
-    .lang-chips { margin-top: 20px; display: flex; flex-wrap: wrap; gap: 8px; }
-    .lang-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 6px 13px; border-radius: 6px; font-size: 14px; font-weight: 600;
-      color: var(--ink); background: var(--bone); border: 1.5px dashed color-mix(in srgb, var(--dust) 75%, transparent); }
-    .lang-chip.is-live { color: #fff; background: var(--live); border: 1.5px solid var(--live); }
-    .lang-live { padding: 2px 7px; border-radius: 4px; font-size: 10.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; background: rgba(255, 255, 255, .22); }
-    .lang-cap { margin-top: 16px; font-family: var(--f-hand); font-size: 22px; line-height: 1.2; color: var(--henna); }
-    .road-grid { margin-top: 28px; }
-    .road-grid .next-card:nth-child(5) .next-no { color: var(--brick-ink); }
-    .road-grid .next-card:nth-child(6) .next-no { color: var(--terracotta-ink); }
-    @media (min-width: 1100px) {
-      .road-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-      .road-grid .next-card:nth-child(even) { margin-top: 0; }
-      .road-grid .next-card:nth-child(3n+2) { margin-top: 36px; }      /* editorial stagger on the middle column */
-    }
-    .road-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
-    .road-emo { font-size: 34px; line-height: 1; }
-    .road-idea { margin-top: 28px; display: grid; gap: 14px; padding: 28px 24px; border-radius: 6px 6px 22px 22px; background: var(--paper);
-      border: 2px dashed var(--terracotta); box-shadow: var(--shadow); }
-    @media (min-width: 1100px) { .road-idea { margin-top: 64px; } }
-    @media (min-width: 768px) { .road-idea { grid-template-columns: 1fr auto; align-items: center; column-gap: 40px; padding: 32px 36px; } }
-    .road-idea .road-idea-hand { margin-top: 0; font-family: var(--f-hand); font-size: 30px; line-height: 1; color: var(--terracotta-ink); }
-    .road-idea h3 { margin-top: 6px; font-family: var(--f-display); font-weight: 800; letter-spacing: -.035em; font-size: clamp(26px, 3vw, 38px); line-height: 1.02; }
-    .road-idea p { margin-top: 10px; max-width: 46rem; font-size: 15.5px; color: var(--ink-2); }
-    .road-idea .btn-ink { justify-self: start; }
-    .hero-open { flex-basis: 100%; max-width: 22rem; font-size: 17px; }
-    .live-grid { margin-top: 28px; display: grid; gap: 12px; list-style: none; padding: 0; }
-    @media (min-width: 640px) { .live-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-    @media (min-width: 1100px) { .live-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-    .live-card { display: flex; gap: 12px; align-items: flex-start; min-height: 44px; height: 100%; padding: 16px 18px; border-radius: 6px 6px 18px 18px;
-      background: var(--paper); border: 1.5px solid color-mix(in srgb, var(--live) 45%, transparent); color: var(--ink); }
-    .live-card:hover { border-color: var(--live); }
-    .live-card:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
-    .live-tick { flex: none; display: grid; place-items: center; width: 26px; height: 26px; margin-top: 2px; border-radius: 9999px; background: var(--live); color: #fff; font-weight: 800; font-size: 14px; }
-    .live-card b { display: block; font-family: var(--f-display); font-weight: 800; font-size: 19px; letter-spacing: -.02em; line-height: 1.15; }
-    .live-card span.live-say { display: block; margin-top: 4px; font-size: 14.5px; color: var(--ink-2); }
-    .road-foot { margin-top: 48px; text-align: center; font-family: var(--f-serif); font-style: italic; font-size: clamp(20px, 2.2vw, 28px); line-height: 1.25; color: var(--ink-2); }
-  </style>
+  <script src="https://cdn.tailwindcss.com/3.4.17" async onload="tailwind.config = window.CHEETI_TW"></script>
 </head>
-<body class="font-sans antialiased">
-  <a href="#app" class="skip">Skip to the app</a>
+{%- macro letters(word, w) -%}
+<span class="hw">{% for ch in word %}<span class="hl" style="--w:{{ w }};--l:{{ loop.index0 }}">{{ ch }}</span>{% endfor %}</span>
+{%- endmacro %}
+<body class="home">
+  <a href="#app" class="skip">Skip to the live demo</a>
 
-  <!-- Nav -->
-  <header id="nav" class="nav">
-    <div class="wrap nav-row">
+  <!-- 0. Background: grid, two aurora blobs, grain, cursor spotlight (home.js moves it) -->
+  <div class="lp-bg" aria-hidden="true">
+    <div class="lp-grid"></div><div class="lp-aurora a1"></div><div class="lp-aurora a2"></div><div class="lp-grain"></div><div class="lp-spot"></div>
+  </div>
+
+  <!-- 1. Nav -->
+  <header id="nav" class="lp-nav">
+    <div class="lp-wrap lp-nav-row">
       <a href="#top" class="wordmark" aria-label="Cheeti, back to top">
-        <svg viewBox="0 0 32 32" class="w-7 h-7 flex-none" aria-hidden="true">
+        <svg viewBox="0 0 32 32" width="28" height="28" class="flex-none" aria-hidden="true">
           <path d="M7 3h18v24l-3-2-3 2-3-2-3 2-3-2-3 2z" fill="#FFFDF8" stroke="#16130F" stroke-width="2" stroke-linejoin="round"/>
           <path d="M11 10h10M11 14h10M11 18h6" stroke="#16130F" stroke-width="2" stroke-linecap="round"/>
           <circle cx="22" cy="21" r="4" fill="#FF4A1C"/>
@@ -196,594 +104,744 @@
         <span class="wordmark-name">Cheeti</span>
         <span class="wordmark-te" lang="te">చీటీ</span>
       </a>
-      <nav class="nav-links" aria-label="Sections">
+      <nav class="lp-links" aria-label="Sections">
         <a href="#how">How it works</a>
-        <a href="#app">The app</a>
-        <a href="#why">Business</a>
+        <a href="#product">Product</a>
+        <a href="#app">Live demo</a>
+        <a href="#pricing">Pricing</a>
       </nav>
-      <div class="nav-end">
-        <button id="help-btn" type="button" class="help-btn" data-action="coach" aria-label="Show me how it works (3 quick tips)">?</button>
+      <div class="lp-nav-end">
+        <button type="button" class="lp-icon-btn lp-theme" data-theme-toggle aria-label="Theme: same as your device. Switch to light">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <g class="ti ti-sun"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></g>
+            <g class="ti ti-moon"><path d="M20 14.6A8.2 8.2 0 0 1 9.4 4a8.2 8.2 0 1 0 10.6 10.6z"/></g>
+            <g class="ti ti-auto"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" stroke="none"/></g>
+          </svg>
+        </button>
+        <button id="help-btn" type="button" class="lp-icon-btn help-btn" data-action="coach" aria-label="Show me how it works (3 quick tips)">?</button>
         <span id="mode-badge" role="status" class="badge"
               title="{% if health.demo_mode %}Demo mode · browser voice + saved samples. Add a Sarvam key in .env for Telugu voice.{% else %}Live · Sarvam voice — tap the mic, speak, tap again to send{% endif %}">
           <span class="dot {% if health.demo_mode %}dot-demo{% else %}dot-live{% endif %}" aria-hidden="true"></span>
           <span id="mode-badge-text">{% if health.demo_mode %}Demo{% else %}Live · Sarvam{% endif %}</span>
         </span>
-        <a href="/app" class="btn-ghost btn-sm !px-3.5" aria-label="Open the app">
-          <span class="hidden min-[480px]:inline">Open the&nbsp;</span>app&nbsp;→</a>
-        <a href="#new" class="btn-solid btn-sm nav-try" data-action="goto-tab" data-tab="new">Try it</a>
+        <a href="/app" class="lp-btn lp-btn-ghost lp-open">Open the app <span class="lp-arrow" aria-hidden="true">→</span></a>
+        <a href="#new" class="lp-btn lp-btn-primary lp-try" data-action="goto-tab" data-tab="new">Try it</a>
+        <button type="button" class="lp-icon-btn lp-menu" aria-expanded="false" aria-controls="lp-sheet" aria-label="Open the menu">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path class="m1" d="M4 8h16"/><path class="m2" d="M4 16h16"/></svg>
+        </button>
       </div>
     </div>
   </header>
-
-  <!-- Hero -->
-  <section id="top" class="hero dark" aria-labelledby="hero-title">
-    <div class="hero-lines" aria-hidden="true">
-      {%- for k in range(72) %}<i style="--h:{{ 22 + (k * 37) % 70 }}%"></i>{% endfor -%}
+  <div id="lp-sheet" class="lp-sheet" hidden>
+    <nav aria-label="Menu">
+      <a href="#how">How it works <span aria-hidden="true">→</span></a>
+      <a href="#product">Product <span aria-hidden="true">→</span></a>
+      <a href="#app">Live demo <span aria-hidden="true">→</span></a>
+      <a href="#pricing">Pricing <span aria-hidden="true">→</span></a>
+      <button type="button" class="lp-sheet-link" data-action="coach">Three quick tips <span aria-hidden="true">?</span></button>
+    </nav>
+    <div class="lp-sheet-ctas">
+      <a href="/app" class="lp-btn lp-btn-primary">Open the app <span class="lp-arrow" aria-hidden="true">→</span></a>
+      <a href="#new" class="lp-btn lp-btn-ghost" data-action="goto-tab" data-tab="new">Try it on this page</a>
     </div>
-    <div class="wrap hero-grid">
-      <div class="hero-copy">
-        <p class="kicker"><span class="dot dot-live" aria-hidden="true"></span> For Hyderabad brokers · Telugu-English, Hindi-English + English</p>
-        <h1 id="hero-title" class="mega">
-          <span class="line">Speak a</span>
-          <span class="line">property.</span>
-          <span class="line line-serif">We'll write the <span class="u">slip<svg class="u-line" viewBox="0 0 200 22" preserveAspectRatio="none" aria-hidden="true"><path d="M3 15c34-7 70-10 104-7 30 3 58 4 90-5"/></svg></span>.</span>
+  </div>
+
+  <div class="lp-progress" aria-hidden="true"></div>
+
+  <!-- 2. Hero -->
+  <section id="top" class="lp-hero" aria-labelledby="hero-title" data-live>
+    <div class="lp-micbars" data-bars aria-hidden="true">{% for k in range(72) %}<i style="--h:{{ 22 + (k * 37) % 70 }}%"></i>{% endfor %}</div>
+    <div class="lp-wrap lp-hero-grid">
+      <div class="lp-hero-copy">
+        <p class="lp-kicker"><span class="lp-live" aria-hidden="true"></span>Voice-first CRM for India's property brokers</p>
+        <h1 id="hero-title" class="lp-h1">
+          <span class="sr-only">Speak a property. Cheeti does the rest.</span>
+          <span class="hv" aria-hidden="true">
+            <span class="ln">{{ letters("Speak", 0) }} {{ letters("a", 1) }}</span>
+            <span class="ln"><span class="hs" style="--w:2">property.</span></span>
+            <span class="ln">{{ letters("Cheeti", 3) }} {{ letters("does", 4) }}</span>
+            <span class="ln">{{ letters("the", 5) }} <span class="hw"><span class="u">{% for ch in "rest" %}<span class="hl" style="--w:6;--l:{{ loop.index0 }}">{{ ch }}</span>{% endfor %}<svg class="u-line" viewBox="0 0 200 22" preserveAspectRatio="none" aria-hidden="true"><path d="M3 15c34-7 70-10 104-7 30 3 58 4 90-5"/></svg></span><span class="hl" style="--w:6;--l:4">.</span></span></span>
+          </span>
         </h1>
-        <p class="hero-sub">One voice note becomes a clean listing, matched to your clients, with the WhatsApp message already written. No typing.</p>
-        <div class="hero-cta">
-          <button id="hero-mic" type="button" class="hero-mic" data-action="hero-mic" aria-label="Start talking: go to the app and start listening">
-            <svg viewBox="0 0 24 24" class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
-            <span>Start talking</span>
+        <p class="lp-sub">One voice note in <b>Telugu-English, Hindi-English or English</b> becomes a listing, matched to your clients, with the WhatsApp already written.</p>
+        <div class="lp-cta">
+          <a href="/app" class="lp-btn lp-btn-primary" data-magnetic>Open the app <span class="lp-arrow" aria-hidden="true">→</span></a>
+          <a href="/app#/home?tour=1" class="lp-btn lp-btn-ghost">
+            <span class="lp-play" aria-hidden="true"><svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span>
+            Watch 60-sec demo<span class="sr-only">: a guided tour of the app</span>
+          </a>
+        </div>
+        <div class="lp-voice">
+          <button id="hero-mic" type="button" class="lp-mic" data-action="hero-mic" aria-label="Start talking: go to the live demo and start listening">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
           </button>
-          <button type="button" class="btn-ghost" data-action="hero-sample">
-            <svg viewBox="0 0 24 24" class="w-4 h-4" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
-            Play a sample
-          </button>
-          <a href="/app" class="btn-solid btn-lg hero-open">Open the app <span aria-hidden="true">→</span></a>
+          <span class="lp-voice-text">
+            <b>Tap and talk</b>
+            <button type="button" class="lp-sample" data-action="hero-sample">
+              <svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+              or play a sample right here
+            </button>
+          </span>
         </div>
       </div>
-      <figure class="hero-slip-wrap" aria-label="A broker's voice note, written on a paper slip">
-        <div id="hero-slip" class="slip hero-slip">
-          <div class="slip-head"><span lang="te">చీటీ</span><span>No. 001 · Kondapur</span></div>
-          <p class="hand">“Anna, Kondapur lo oka 2BHK undi. Twelve hundred square feet, moodo floor, lift undi. Rent <mark>iravai enimidi velu</mark>, maintenance moodu velu. Advance rendu nelalu. Family ki matrame.”</p>
-          <div class="slip-foot">
-            <span>2BHK · Kondapur</span>
-            <b class="num">₹28,000<small>/mo</small></b>
+
+      <div class="lp-stage">
+        <canvas class="lp-wave" aria-hidden="true"></canvas>
+        <figure class="lp-term" data-term>
+          <figcaption class="lp-term-bar"><span class="lp-dots" aria-hidden="true"><i></i><i></i><i></i></span>Live pipeline<span class="lp-term-live"><span class="lp-live" aria-hidden="true"></span>sample s1</span></figcaption>
+          <div class="lp-term-body">
+            <span class="tl"><span class="t-a">▸</span> <span class="t-k">voice_note</span>  te-en <span class="t-d">· 0:18</span></span>
+            <span class="tl in"><span class="t-k">heard</span>  <span class="t-s">"rent iravai enimidi velu"</span></span>
+            <span class="tl in"><span class="t-k">rent</span> = ₹28,000  <span class="t-ok">✓ green</span></span>
+            <span class="tl in"><span class="t-k">deposit</span> = 2 × rent = ₹56,000 <span class="t-ok">✓</span></span>
+            <span class="tl in"><span class="t-k">match</span> <span class="t-a">→</span> Priya (sample)  <span class="t-d">score</span> 80</span>
+            <span class="tl in"><span class="t-k">whatsapp</span> <span class="t-ok">✓ ready</span> <span class="t-d">· phone hidden</span><span class="lp-caret" aria-hidden="true"></span></span>
           </div>
-        </div>
-        <figcaption class="slip-cap">Sample s1 · a real broker's way of saying it</figcaption>
-      </figure>
+        </figure>
+        <figure class="hero-slip-wrap" aria-label="A broker's voice note, written on a paper slip">
+          <div id="hero-slip" class="slip hero-slip">
+            <div class="slip-head"><span lang="te">చీటీ</span><span>No. 001 · Kondapur</span></div>
+            <p class="hand">“Anna, Kondapur lo oka 2BHK undi … Rent <mark>iravai enimidi velu</mark> … Advance rendu nelalu. Family ki matrame.”</p>
+            <div class="slip-foot">
+              <span>2BHK · Kondapur</span>
+              <b class="num">₹28,000<small>/mo</small></b>
+            </div>
+          </div>
+          <figcaption class="lp-slip-cap">Sample s1 · how a broker really says it</figcaption>
+        </figure>
+      </div>
+    </div>
+    <div class="lp-scroll" aria-hidden="true"><i></i>Scroll</div>
+  </section>
+
+  <!-- 3. Proof: real localities + languages, then only real numbers -->
+  <section id="proof" class="lp-proof" aria-labelledby="proof-title" data-live>
+    <h2 id="proof-title" class="sr-only">What Cheeti knows, in numbers</h2>
+    <p class="sr-only">Cheeti knows Hyderabad's localities, from Kondapur and Gachibowli to Kukatpally and Kokapet, and understands Telugu-English, Hindi-English and English.</p>
+    <div class="lp-mq" aria-hidden="true"><div class="lp-mq-track">
+      {%- for copy in range(2) %}<span class="lp-mq-run">{% for w in ["Kondapur", "Gachibowli", "Madhapur", "Hitech City", "Kukatpally", "Miyapur", "Manikonda", "Kokapet", "Narsingi", "Banjara Hills", "Jubilee Hills", "Ameerpet", "Begumpet", "Secunderabad", "Tellapur", "Nallagandla", "Financial District", "Tolichowki"] %}<span>{{ w }}</span><b>✶</b>{% endfor %}</span>{% endfor -%}
+    </div></div>
+    <div class="lp-mq is-b" aria-hidden="true"><div class="lp-mq-track">
+      {%- for copy in range(2) %}<span class="lp-mq-run">{% for w in ["Telugu-English", "Hindi-English", "English", "iravai enimidi velu = ₹28,000", "rendu nelalu advance", "family ki matrame", "voice → listing", "matched to clients", "WhatsApp in one tap", "group inbox", "blind co-broking", "SafeSplit"] %}<span>{{ w }}</span><b>✶</b>{% endfor %}</span>{% endfor -%}
+    </div></div>
+
+    <div class="lp-wrap">
+      <ul class="lp-stats" data-stagger>
+        <li class="lp-stat">
+          <p class="lp-num"><span data-lp-count="92">92</span><small>%</small></p>
+          <p>of fields exactly right on 10 held-out broker voice notes (60 of 65)</p>
+          <span class="lp-src">RESULTS.md · held-out</span>
+        </li>
+        <li class="lp-stat">
+          <p class="lp-num"><span data-lp-count="500">500</span><small>+</small></p>
+          <p>automated tests, run offline with no keys on every change</p>
+          <span class="lp-src">pytest -q</span>
+        </li>
+        <li class="lp-stat">
+          <p class="lp-num"><span class="pre">≈₹</span><span data-lp-count="0.25" data-dec="2">0.25</span></p>
+          <p>speech cost of a 30-second voice note (Sarvam, an estimate)</p>
+          <span class="lp-src">metrics.py · estimate</span>
+        </li>
+        <li class="lp-stat">
+          <p class="lp-num"><span>0</span></p>
+          <p>phone numbers in anything Cheeti shares: texts, group posts, share cards</p>
+          <span class="lp-src">checked by tests</span>
+        </li>
+      </ul>
     </div>
   </section>
 
-  <!-- Marquees -->
-  <div class="marquees" aria-hidden="true">
-    <div class="marquee m-a"><div class="marquee-track">
-      {%- for copy in range(2) %}<span class="marquee-run">{% for w in ["Speak once", "Listed", "Matched", "Shared", "Speak once", "Listed", "Matched", "Shared"] %}<span>{{ w }}</span><b>✶</b>{% endfor %}</span>{% endfor -%}
-    </div></div>
-    <div class="marquee m-b"><div class="marquee-track">
-      {%- for copy in range(2) %}<span class="marquee-run">{% for w in ["Iravai enimidi velu = ₹28,000", "Rendu nelalu advance", "Family ki matrame", "Iravai enimidi velu = ₹28,000", "Rendu nelalu advance", "Family ki matrame"] %}<span>{{ w }}</span><b>✶</b>{% endfor %}</span>{% endfor -%}
-    </div></div>
-  </div>
+  <!-- 4. Speak · Check · Send: a sticky 3-act story on desktop, three cards on phones -->
+  <section id="how" class="lp-section lp-story" aria-labelledby="how-title">
+    <div class="lp-wrap">
+      <div class="lp-head">
+        <p class="lp-eyebrow">How it works</p>
+        <h2 id="how-title" class="lp-title" data-reveal>Three steps. <em>One voice note.</em></h2>
+        <p class="lp-lede">No forms, no typing. Say the flat the way you'd say it to a friend; Cheeti does the paperwork.</p>
+      </div>
+    </div>
+    <div class="lp-story-track" data-lp-story>
+      <div class="lp-story-stage">
+        <div class="lp-wrap lp-story-grid">
+          <div class="lp-rail" aria-hidden="true">
+            <i class="lp-rail-fill"></i>
+            <button type="button" tabindex="-1" data-goto-act="0" aria-current="step">01</button>
+            <button type="button" tabindex="-1" data-goto-act="1">02</button>
+            <button type="button" tabindex="-1" data-goto-act="2">03</button>
+          </div>
+          <ol class="lp-acts">
+            <li class="lp-act is-on" data-act="0">
+              <div class="lp-act-copy">
+                <span class="lp-act-no" aria-hidden="true">01</span>
+                <h3>Speak</h3>
+                <ul>
+                  <li>Say it like you'd tell another broker: <b>Telugu-English, Hindi-English or English</b>.</li>
+                  <li>Numbers the way brokers say them: <b>iravai enimidi velu = ₹28,000</b>.</li>
+                  <li>Or drop a whole <b>WhatsApp group export</b>: every flat becomes a card.</li>
+                </ul>
+              </div>
+              <div class="lp-screen" aria-hidden="true">
+                <div class="lp-scr-top"><span>New listing</span><span>te-en</span></div>
+                <div class="lp-scr-mic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></div>
+                <div class="lp-bars">{% for k in range(24) %}<i style="--k:{{ k }};--h:{{ ((k * 37) % 10) / 10 }}"></i>{% endfor %}</div>
+                <p class="lp-scr-say">Listening…</p>
+                <p class="lp-bubble">“Kondapur lo 2BHK, rent <mark>iravai enimidi velu</mark>, advance <mark>rendu nelalu</mark>, car parking undi, family ki matrame.”</p>
+              </div>
+            </li>
+            <li class="lp-act" data-act="1">
+              <div class="lp-act-copy">
+                <span class="lp-act-no" aria-hidden="true">02</span>
+                <h3>Check</h3>
+                <ul>
+                  <li><b>Green</b> is heard, <b>yellow</b> means Cheeti asks you, <b>grey</b> was not said.</li>
+                  <li>An area it doesn't know turns red with a picker: flagged, never guessed.</li>
+                  <li>It reads the card back. Say a fix and only that field changes.</li>
+                </ul>
+              </div>
+              <div class="lp-screen" aria-hidden="true">
+                <div class="lp-scr-top"><span>Check</span><span>(sample)</span></div>
+                <div class="lp-scr-card">
+                  <div class="lp-scr-title">2BHK · Kondapur <small>for rent</small></div>
+                  <div class="lp-chips">
+                    <span class="lp-chip g"><span>Rent</span>₹28,000</span>
+                    <span class="lp-chip g"><span>Deposit</span>₹56,000</span>
+                    <span class="lp-chip g"><span>Parking</span>Car</span>
+                    <span class="lp-chip g"><span>Tenant</span>Family only</span>
+                    <span class="lp-chip n"><span>Floor</span>not said</span>
+                    <span class="lp-chip n"><span>Furnishing</span>not said</span>
+                  </div>
+                </div>
+                <p class="lp-readback">“Anna, Kondapur lo 2BHK undi, rent twenty eight thousand, deposit fifty six thousand… Correct-aa?”</p>
+                <div class="lp-legend"><span><i style="background:var(--leaf)"></i>heard</span><span><i style="background:var(--turmeric)"></i>asks you</span><span><i style="border:1.5px dashed var(--dust)"></i>not said</span></div>
+              </div>
+            </li>
+            <li class="lp-act" data-act="2">
+              <div class="lp-act-copy">
+                <span class="lp-act-no" aria-hidden="true">03</span>
+                <h3>Send</h3>
+                <ul>
+                  <li>The clients who fit are ranked, with the reasons.</li>
+                  <li>A WhatsApp message, a broker-group post or a 1080×1080 share card.</li>
+                  <li><b>Never a phone number</b> in anything you share.</li>
+                </ul>
+              </div>
+              <div class="lp-screen" aria-hidden="true">
+                <div class="lp-scr-top"><span>Send</span><span>best match</span></div>
+                <div class="lp-match"><span class="lp-ava">P</span><span><b>Priya (sample)</b><small>✓ Within budget ₹30,000 · ✓ Wants Kondapur</small></span><span class="lp-score">80</span></div>
+                <div class="lp-wa">Hi Priya,
+🏠 2BHK for rent in Kondapur
+₹28,000/month · Deposit ₹56,000
+Car parking · Family only
+— Shared via Cheeti<small>no phone number in it</small></div>
+                <div class="lp-send"><span class="lp-mini-card"><b>₹28,000</b><span>2BHK · Kondapur</span><span>1080 × 1080</span></span><span class="lp-send-btn">Send on WhatsApp</span></div>
+              </div>
+            </li>
+          </ol>
+          <div class="lp-phone" aria-hidden="true"></div>
+        </div>
+      </div>
+    </div>
+  </section>
 
-  <!-- Pricing strip (F09B): how Cheeti makes money -->
-  <section class="pricing-strip" aria-label="Cheeti pricing" style="background: var(--paper); border-bottom: 1px solid var(--line); padding: 14px 20px; text-align: center; font-weight: 600; font-size: 15px; color: var(--ink);">
-    <p>Cheeti pricing: <b>Free</b> · <b>Pro ₹499</b>/month · <b>Team ₹1,999</b>/month (+ GST) · network fee only on closed deals · <a href="/app#/plans" style="text-decoration: underline; text-underline-offset: 3px; display: inline-block; min-height: 44px; line-height: 44px;">See plans</a></p>
+  <!-- 5. Product bento: every card has a small live loop (runs only while it is on screen) -->
+  <section id="product" class="lp-section" aria-labelledby="product-title">
+    <div class="lp-wrap">
+      <div class="lp-head">
+        <p class="lp-eyebrow">Product</p>
+        <h2 id="product-title" class="lp-title" data-reveal>Everything a broker does all day, <em>by voice</em>.</h2>
+      </div>
+      <ul class="lp-bento" data-stagger>
+        <li class="lp-card b-inbox" data-live data-tilt>
+          <p class="lp-tag"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4.5 20l1.2-3.8A8 8 0 1 1 8.6 18.9z"/><path d="M9 10h6M9 13.5h4"/></svg>Group inbox</p>
+          <h3>Your WhatsApp groups, finally sorted.</h3>
+          <p>Drop a group export. Every flat becomes a clean card, reposts merge, sender names are only counted and numbers stay masked.</p>
+          <div class="lp-demo" aria-hidden="true">
+            <div class="lp-msgs">
+              <p class="lp-msg" style="--i:0"><b>Ramesh Realty (sample)</b>2BHK for rent in Kondapur, 1200 sft, 4th floor, rent 32k, family only</p>
+              <p class="lp-msg" style="--i:1"><b>Lakshmi Properties (sample)</b>AVAILABLE 2 BHK Kondapur ₹31,000 rent, 4th floor, car parking</p>
+              <p class="lp-msg" style="--i:2"><b>Ramesh Realty (sample)</b>2BHK for rent in Kondapur, 1200 sft, 4th floor, rent 32k…</p>
+            </div>
+            <div class="lp-cards">
+              <p class="lp-ccard" style="--i:0"><b>2BHK · Kondapur</b><span class="lp-pill">Seen 3× · 2 brokers</span><span>₹32,000</span></p>
+              <p class="lp-ccard" style="--i:1"><b>3BHK · Gachibowli</b><span>₹50,000</span></p>
+              <p class="lp-ccard" style="--i:2"><b>3BHK · Kukatpally</b><span>₹1.15 Cr</span></p>
+              <p class="lp-ccard" style="--i:3"><b>1BHK · Madhapur</b><span>₹15,000</span></p>
+              <p class="lp-ccard" style="--i:4"><b>2BHK · Miyapur</b><span>₹18,000</span></p>
+            </div>
+          </div>
+          <a class="lp-more" href="#inbox" data-action="goto-tab" data-tab="inbox">Open the group inbox <span aria-hidden="true">→</span></a>
+        </li>
+        <li class="lp-card b-upd" data-live data-tilt>
+          <p class="lp-tag"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Voice updates</p>
+          <h3>Say it. The listing changes.</h3>
+          <p>No menus: rented, sold, price changed, available again, all by voice.</p>
+          <div class="lp-demo" aria-hidden="true">
+            <p class="lp-said"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>“Kondapur 2BHK rented out”</p>
+            <div class="lp-row"><span><b>2BHK · Kondapur</b><small>₹28,000/month (sample)</small></span><span class="lp-flip"><span class="lp-pill f-a">Available</span><span class="lp-pill f-b">Rented</span></span></div>
+          </div>
+        </li>
+        <li class="lp-card b-brief" data-live data-tilt>
+          <p class="lp-tag"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10v4h4l5 4V6L8 10z"/><path d="M16 9a4 4 0 0 1 0 6"/></svg>Today's brief</p>
+          <h3>Your morning, read out loud.</h3>
+          <p>What's active, what's gone stale and the best fresh match.</p>
+          <div class="lp-demo" aria-hidden="true">
+            <div class="lp-brief"><span class="lp-play-btn"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span>
+              <span class="lp-bars-lg">{% for k in range(32) %}<i style="--k:{{ k }};--h:{{ ((k * 53) % 11) / 10 }}"></i>{% endfor %}</span></div>
+            <p class="lp-quote">“Good morning! … Best match: Sneha (sample) — Gachibowli 3BHK ₹50,000.”</p>
+          </div>
+        </li>
+        <li class="lp-card b-net" data-live data-tilt>
+          <p class="lp-tag"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.2 10.9l7.6-3.8M8.2 13.1l7.6 3.8"/></svg>Network</p>
+          <h3>Blind co-broking.</h3>
+          <p>Other brokers see BHK, area and a ₹ band. Nothing else, until you both agree the split.</p>
+          <div class="lp-demo" aria-hidden="true">
+            <div class="lp-blind"><p class="lp-blind-top">2BHK · Kondapur <span>₹28k–30k</span></p>
+              <p class="lp-hidden-rows"><i></i><i></i><i></i></p>
+              <span class="lp-lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span></div>
+            <p class="lp-trust"><span class="lp-pill t-ok-pill">Trusted</span><span class="lp-pill">Split agreed by both (sample)</span></p>
+          </div>
+          <a class="lp-more" href="/app#/network">Open the network <span aria-hidden="true">→</span></a>
+        </li>
+        <li class="lp-card b-split" data-live data-tilt>
+          <p class="lp-tag"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>SafeSplit</p>
+          <h3>Signed by both. Paid to both.</h3>
+          <p>A licensed payment company holds the money.</p>
+          <div class="lp-demo" aria-hidden="true">
+            <ol class="lp-tline">
+              <li style="--i:0"><i></i><span>Agreed split</span></li><li style="--i:1"><i></i><span>Signed by both</span></li><li style="--i:2"><i></i><span>Deal closed</span></li>
+              <li style="--i:3"><i></i><span>Money in SafeSplit</span></li><li style="--i:4"><i></i><span>Released</span></li>
+            </ol>
+            <p class="lp-payout"><span><small>You get (estimate)</small><br><b>₹13,020</b></span><small>₹14,000 share − 7% Pro fee<br>(sample)</small></p>
+          </div>
+        </li>
+        <li class="lp-card b-share" data-live data-tilt>
+          <p class="lp-tag"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 15l4-4 4 4 3-3 5 5"/></svg>Share card</p>
+          <h3>A card, not a phone number.</h3>
+          <p>A 1080×1080 image with listing facts only: never the owner's name or number.</p>
+          <div class="lp-demo" aria-hidden="true">
+            <span class="lp-sh-dim">1080 × 1080</span>
+            <span class="lp-sh-big"><b>₹28,000</b><span>2BHK · Kondapur<br>Car parking · Family</span><span>Shared via Cheeti</span></span>
+            <span class="lp-sh-phone"><span class="lp-sh-card"><b>₹28,000</b><span>2BHK · Kondapur</span><span>via Cheeti</span></span></span>
+          </div>
+        </li>
+      </ul>
+    </div>
   </section>
 
   <main>
-    <!-- The workspace -->
+    <!-- 6. Live demo: the real workspace (same ids and data-actions as before; app.js drives it) -->
     <section id="app" class="workspace" aria-labelledby="app-title">
       <div class="wrap">
-        <div class="ws-head">
-          <div class="ws-promise">
-            <p class="eyebrow">The app</p>
-            <h2 id="app-title" class="promise">Speak a flat. Cheeti <em class="c-terra">lists it</em>, <em class="c-henna">finds the client</em>, writes the <span class="u">WhatsApp<svg class="u-line" viewBox="0 0 200 22" preserveAspectRatio="none" aria-hidden="true"><path d="M3 15c34-7 70-10 104-7 30 3 58 4 90-5"/></svg></span>.</h2>
-          </div>
-          <ol id="steps" class="steps" aria-label="Your progress">
-            <li data-step="1" class="is-now" aria-current="step">
-              <button type="button" data-action="goto-step" data-step="1"><span class="step-no" aria-hidden="true">1</span><span><b>Speak</b><small data-step-note>Mic, sample or type</small></span></button>
-            </li>
-            <li data-step="2">
-              <button type="button" data-action="goto-step" data-step="2"><span class="step-no" aria-hidden="true">2</span><span><b>Check</b><small data-step-note>Fix anything yellow</small></span></button>
-            </li>
-            <li data-step="3">
-              <button type="button" data-action="goto-step" data-step="3"><span class="step-no" aria-hidden="true">3</span><span><b>Send</b><small data-step-note>WhatsApp in one tap</small></span></button>
-            </li>
-          </ol>
+        <div class="lp-head is-center">
+          <p class="lp-eyebrow">Live demo</p>
+          <h2 id="app-title" class="lp-title" data-reveal>Don't watch a demo. <em>Use it.</em></h2>
+          <p class="lp-lede">{% if health.demo_mode %}This is the real Cheeti, running keyless in demo mode: browser voice, saved samples and typing all work.{% else %}This is the real Cheeti, running live with Sarvam voice.{% endif %} Speak a flat, pick a sample or type one.</p>
         </div>
-
-        <div id="tabs" class="tabs" role="tablist" aria-label="Workspace">
-          <button type="button" role="tab" id="tab-new" data-tab="new" aria-controls="panel-new" aria-selected="true" tabindex="0">
-            <span class="tab-ind" aria-hidden="true"></span>
-            <svg viewBox="0 0 24 24" class="tab-ico" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
-            <span class="tab-text"><span class="tab-name"><span class="tab-short">New</span><span class="tab-long">New listing</span></span><span class="tab-sub">Speak a flat, check it, send it</span></span>
-          </button>
-          <button type="button" role="tab" id="tab-ask" data-tab="ask" aria-controls="panel-ask" aria-selected="false" tabindex="-1">
-            <svg viewBox="0 0 24 24" class="tab-ico" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>
-            <span class="tab-text"><span class="tab-name"><span class="tab-short">Find</span><span class="tab-long">Find for a client</span></span><span class="tab-sub">Say what they need, get flats</span></span>
-          </button>
-          <button type="button" role="tab" id="tab-inbox" data-tab="inbox" aria-controls="panel-inbox" aria-selected="false" tabindex="-1">
-            <svg viewBox="0 0 24 24" class="tab-ico" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4.5 20l1.2-3.8A8 8 0 1 1 8.6 18.9z"/><path d="M9 10h6M9 13.5h4"/></svg>
-            <span class="tab-text"><span class="tab-name"><span class="tab-short">Import</span><span class="tab-long">Import a group</span></span><span class="tab-sub">WhatsApp group chat → cards</span></span>
-          </button>
-          <button type="button" role="tab" id="tab-inventory" data-tab="inventory" aria-controls="panel-inventory" aria-selected="false" tabindex="-1">
-            <svg viewBox="0 0 24 24" class="tab-ico" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 4h11l3 3v13H5z"/><path d="M9 10h6M9 14h6"/></svg>
-            <span class="tab-text"><span class="tab-name"><span class="tab-short">Inventory</span><span class="tab-long">My inventory</span></span><span class="tab-sub">Listings, clients, today's brief</span></span>
-          </button>
-        </div>
-
-        <!-- 1. New listing -->
-        <section id="panel-new" class="panel" role="tabpanel" aria-labelledby="tab-new" tabindex="-1">
-          <p class="panel-intro">Speak a flat, check what Cheeti heard, send it to the right client.</p>
-          <div class="new-grid">
-            <aside id="input-card" class="input-col card" aria-label="Speak or type a property">
-              <div class="mic-zone">
-                <div id="mic-wrap" class="mic-wrap">
-                  <span class="ring" aria-hidden="true"></span><span class="ring" aria-hidden="true"></span><span class="ring" aria-hidden="true"></span>
-                  <button id="mic" type="button" data-action="mic" aria-pressed="false" aria-label="Start speaking a property" class="mic-btn">
-                    <svg id="mic-icon" viewBox="0 0 24 24" class="w-11 h-11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-                      <rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>
-                    </svg>
-                  </button>
-                </div>
-                <p id="mic-title" class="mic-title">Speak a property</p>
-                <p class="mic-langs">Telugu-English or English · tap, talk, tap again</p>
-                <div id="rec-meta" class="rec-pill" hidden>
-                  <div id="wave" class="wave" aria-hidden="true"></div>
-                  <span id="mic-timer" class="rec-time" aria-live="off">00:00</span>
-                </div>
-                <p id="mic-live" class="mic-live" aria-live="polite"></p>
-                <p id="voice-hint" class="voice-hint">{% if health.demo_mode %}Demo mode · browser voice + saved samples. Add a Sarvam key in .env for Telugu voice.{% else %}Live · Sarvam voice — tap the mic, speak, tap again to send{% endif %}</p>
-              </div>
-
-              <div class="input-block">
-                <p class="eyebrow">or try a sample</p>
-                <div id="samples" class="samples">
-                  <span class="sk h-11 w-48"></span><span class="sk h-11 w-40"></span><span class="sk h-11 w-44"></span>
-                </div>
-              </div>
-
-              <div id="upload-wrap" class="input-block upload"{% if health.demo_mode %} hidden{% endif %}>
-                <label for="notes-input" class="btn-outline w-full cursor-pointer">
-                  <svg viewBox="0 0 24 24" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 13v6h14v-6"/></svg>
-                  Upload voice notes
-                </label>
-                <input id="notes-input" type="file" multiple class="sr-only" accept="audio/*,.m4a,.mp4,.aac,.webm,.ogg,.opus,.mp3,.wav">
-                <p class="hint">One or more recordings · one listing each</p>
-              </div>
-
-              <form id="text-form" class="input-block">
-                <label for="text-input" class="eyebrow">Or type what the broker said</label>
-                <textarea id="text-input" rows="3" class="field mt-2" placeholder="Kondapur lo 2BHK, rent 28 thousand, deposit 2 months, car parking, family only"></textarea>
-                <button id="text-submit" type="submit" class="btn-ink w-full mt-3">Make the listing</button>
-              </form>
-            </aside>
-
-            <div id="story" class="story" aria-label="Your listing">
-              <section id="notes-strip" aria-label="Voice notes" hidden></section>
-              <section id="result-card" aria-live="polite"></section>
-              <section id="matches-card" aria-label="Clients who fit and send" hidden></section>
-            </div>
+        <div class="lp-window">
+          <div class="lp-window-bar" aria-hidden="true">
+            <span class="lp-dots"><i></i><i></i><i></i></span>
+            <span class="lp-window-url"><span>cheeti · workspace</span></span>
+            <span class="lp-window-live"><span class="lp-live"></span>Live · try it now</span>
           </div>
-        </section>
-
-        <!-- 2. Find for a client -->
-        <section id="panel-ask" class="panel" role="tabpanel" aria-labelledby="tab-ask" tabindex="-1" hidden>
-          <p class="panel-intro">Say what a client needs. Cheeti digs the best flats out of your inventory.</p>
-          <div class="split">
-            <section id="ask-card" class="card split-side" aria-labelledby="ask-title">
-              <h3 id="ask-title" class="card-title">Ask your <em>inventory</em></h3>
-              <p class="card-sub">Budget, area, BHK, parking — say it the way the client said it.</p>
-              <form id="ask-form" class="mt-5">
-                <label for="ask-input" class="eyebrow">Client requirement</label>
-                <div class="mt-2 flex gap-2 items-start">
-                  <textarea id="ask-input" rows="4" class="field flex-1 min-w-0" placeholder="Client Priya, 2BHK in Kondapur or Gachibowli, budget 30k, car parking"></textarea>
-                  <button id="ask-mic" type="button" data-action="ask-mic" aria-pressed="false" aria-label="Speak the client requirement" class="mini-mic">
-                    <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
-                    <span class="sr-only">Speak</span>
-                  </button>
-                </div>
-                <button type="submit" class="btn-ink w-full mt-3">Find matching flats</button>
-              </form>
-              <div class="input-block">
-                <p class="eyebrow">or try a sample</p>
-                <div id="ask-samples" class="samples"></div>
-              </div>
-            </section>
-            <div id="ask-results" class="split-main" aria-live="polite"></div>
-          </div>
-        </section>
-
-        <!-- 3. Import a group -->
-        <section id="panel-inbox" class="panel" role="tabpanel" aria-labelledby="tab-inbox" tabindex="-1" hidden>
-          <p class="panel-intro">Drop a WhatsApp broker-group export. Every flat becomes a card; reposts merge.</p>
-          <div id="group-inbox" class="split">
-            <section class="card split-side" aria-labelledby="inbox-title">
-              <h3 id="inbox-title" class="card-title">Group <em class="c-turmeric">inbox</em></h3>
-              <p class="card-sub">Every listing message becomes a card, reposts of the same flat are merged, and client requirements are matched.</p>
-              <ol class="how-list">
-                <li>Open the group in WhatsApp</li>
-                <li>⋮ → More → Export chat (without media is fine)</li>
-                <li>Upload the .txt or .zip here</li>
+          <div class="lp-window-body">
+            <div class="ws-head">
+              <p class="lp-ws-label"><b>Speak, check, send.</b> Your progress lights up as you go.</p>
+              <ol id="steps" class="steps" aria-label="Your progress">
+                <li data-step="1" class="is-now" aria-current="step">
+                  <button type="button" data-action="goto-step" data-step="1"><span class="step-no" aria-hidden="true">1</span><span><b>Speak</b><small data-step-note>Mic, sample or type</small></span></button>
+                </li>
+                <li data-step="2">
+                  <button type="button" data-action="goto-step" data-step="2"><span class="step-no" aria-hidden="true">2</span><span><b>Check</b><small data-step-note>Fix anything yellow</small></span></button>
+                </li>
+                <li data-step="3">
+                  <button type="button" data-action="goto-step" data-step="3"><span class="step-no" aria-hidden="true">3</span><span><b>Send</b><small data-step-note>WhatsApp in one tap</small></span></button>
+                </li>
               </ol>
-              <div class="mt-5 grid gap-2">
-                <label for="inbox-input" class="btn-ink w-full cursor-pointer">
-                  <svg viewBox="0 0 24 24" class="w-4 h-4 flex-none" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 13v6h14v-6"/></svg>
-                  Upload chat export (.txt or .zip)
-                </label>
-                <input id="inbox-input" type="file" class="sr-only" accept=".txt,.zip,text/plain,application/zip">
-                <button type="button" class="btn-outline w-full" data-action="inbox-sample">Try a sample group chat</button>
-              </div>
-              <p class="hint mt-3">Sender names are only counted, never shown. Phone numbers are masked.</p>
-            </section>
-            <div id="inbox-results" class="split-main" aria-live="polite"></div>
-          </div>
-        </section>
+            </div>
 
-        <!-- 4. My inventory -->
-        <section id="panel-inventory" class="panel" role="tabpanel" aria-labelledby="tab-inventory" tabindex="-1" hidden>
-          <p class="panel-intro">Everything you've listed, kept fresh by voice. Hear today's brief.</p>
-          <div class="split">
-            <div class="split-side grid gap-5 content-start">
-              <section class="card card-dark" aria-labelledby="brief-title">
-                <h3 id="brief-title" class="card-title">Today's <em>brief</em></h3>
-                <p class="card-sub">What's active, what's stale, and the best fresh match — read out loud.</p>
-                <button id="brief-btn" type="button" class="btn-solid w-full mt-4" data-action="brief" aria-label="Hear today's brief">
-                  <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10v4h4l5 4V6L8 10z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg>
-                  <span>Hear today's brief</span>
-                </button>
-                <div id="brief-wave" class="brief-wave" aria-hidden="true" hidden>{% for k in range(28) %}<i style="--k:{{ k }}"></i>{% endfor %}</div>
-                <div id="brief-stats" class="mt-3 flex flex-wrap gap-1.5" aria-live="polite"></div>
-                <p id="brief-text" class="brief-text" hidden></p>
-              </section>
+            <div id="tabs" class="tabs" role="tablist" aria-label="Workspace">
+              <button type="button" role="tab" id="tab-new" data-tab="new" aria-controls="panel-new" aria-selected="true" tabindex="0">
+                <span class="tab-ind" aria-hidden="true"></span>
+                <svg viewBox="0 0 24 24" class="tab-ico" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+                <span class="tab-text"><span class="tab-name"><span class="tab-short">New</span><span class="tab-long">New listing</span></span><span class="tab-sub">Speak a flat, check it, send it</span></span>
+              </button>
+              <button type="button" role="tab" id="tab-ask" data-tab="ask" aria-controls="panel-ask" aria-selected="false" tabindex="-1">
+                <svg viewBox="0 0 24 24" class="tab-ico" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>
+                <span class="tab-text"><span class="tab-name"><span class="tab-short">Find</span><span class="tab-long">Find for a client</span></span><span class="tab-sub">Say what they need, get flats</span></span>
+              </button>
+              <button type="button" role="tab" id="tab-inbox" data-tab="inbox" aria-controls="panel-inbox" aria-selected="false" tabindex="-1">
+                <svg viewBox="0 0 24 24" class="tab-ico" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4.5 20l1.2-3.8A8 8 0 1 1 8.6 18.9z"/><path d="M9 10h6M9 13.5h4"/></svg>
+                <span class="tab-text"><span class="tab-name"><span class="tab-short">Import</span><span class="tab-long">Import a group</span></span><span class="tab-sub">WhatsApp group chat → cards</span></span>
+              </button>
+              <button type="button" role="tab" id="tab-inventory" data-tab="inventory" aria-controls="panel-inventory" aria-selected="false" tabindex="-1">
+                <svg viewBox="0 0 24 24" class="tab-ico" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 4h11l3 3v13H5z"/><path d="M9 10h6M9 14h6"/></svg>
+                <span class="tab-text"><span class="tab-name"><span class="tab-short">Inventory</span><span class="tab-long">My inventory</span></span><span class="tab-sub">Listings, clients, today's brief</span></span>
+              </button>
+            </div>
 
-              <section class="card" aria-labelledby="update-title">
-                <h3 id="update-title" class="card-title">Update by <em class="c-brick">voice</em></h3>
-                <p class="card-sub">“Kondapur 2BHK rented out” · “L02 rent reduced to 29 thousand” · “L06 available again”</p>
-                <form id="update-form" class="mt-4">
-                  <label for="update-input" class="sr-only">Inventory update</label>
-                  <div class="flex gap-2 items-start">
-                    <textarea id="update-input" rows="2" class="field flex-1 min-w-0" placeholder="Kondapur 2BHK rented out"></textarea>
-                    <button id="update-mic" type="button" data-action="update-mic" aria-pressed="false" aria-label="Speak an inventory update" class="mini-mic">
-                      <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
-                      <span class="sr-only">Speak</span>
-                    </button>
+            <!-- 1. New listing -->
+            <section id="panel-new" class="panel" role="tabpanel" aria-labelledby="tab-new" tabindex="-1">
+              <p class="panel-intro">Speak a flat, check what Cheeti heard, send it to the right client.</p>
+              <div class="new-grid">
+                <aside id="input-card" class="input-col card" aria-label="Speak or type a property">
+                  <div class="mic-zone">
+                    <div id="mic-wrap" class="mic-wrap">
+                      <span class="ring" aria-hidden="true"></span><span class="ring" aria-hidden="true"></span><span class="ring" aria-hidden="true"></span>
+                      <button id="mic" type="button" data-action="mic" aria-pressed="false" aria-label="Start speaking a property" class="mic-btn">
+                        <svg id="mic-icon" viewBox="0 0 24 24" class="w-11 h-11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                          <rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>
+                        </svg>
+                      </button>
+                    </div>
+                    <p id="mic-title" class="mic-title">Speak a property</p>
+                    <p class="mic-langs">Telugu-English or English · tap, talk, tap again</p>
+                    <div id="rec-meta" class="rec-pill" hidden>
+                      <div id="wave" class="wave" aria-hidden="true"></div>
+                      <span id="mic-timer" class="rec-time" aria-live="off">00:00</span>
+                    </div>
+                    <p id="mic-live" class="mic-live" aria-live="polite"></p>
+                    <p id="voice-hint" class="voice-hint">{% if health.demo_mode %}Demo mode · browser voice + saved samples. Add a Sarvam key in .env for Telugu voice.{% else %}Live · Sarvam voice — tap the mic, speak, tap again to send{% endif %}</p>
                   </div>
-                  <button type="submit" class="btn-ink w-full mt-3">Update my listings</button>
-                </form>
-                <section id="update-card" class="mt-4" aria-label="Inventory update" aria-live="polite" hidden></section>
-              </section>
-            </div>
 
-            <div class="split-main grid gap-5 content-start">
-              <section class="card" aria-labelledby="listings-title">
-                <div class="card-head">
-                  <h3 id="listings-title" class="card-title">My <em>listings</em> <span id="listings-count" class="count"></span></h3>
+                  <div class="input-block">
+                    <p class="eyebrow">or try a sample</p>
+                    <div id="samples" class="samples">
+                      <span class="sk h-11 w-48"></span><span class="sk h-11 w-40"></span><span class="sk h-11 w-44"></span>
+                    </div>
+                  </div>
+
+                  <div id="upload-wrap" class="input-block upload"{% if health.demo_mode %} hidden{% endif %}>
+                    <label for="notes-input" class="btn-outline w-full cursor-pointer">
+                      <svg viewBox="0 0 24 24" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 13v6h14v-6"/></svg>
+                      Upload voice notes
+                    </label>
+                    <input id="notes-input" type="file" multiple class="sr-only" accept="audio/*,.m4a,.mp4,.aac,.webm,.ogg,.opus,.mp3,.wav">
+                    <p class="hint">One or more recordings · one listing each</p>
+                  </div>
+
+                  <form id="text-form" class="input-block">
+                    <label for="text-input" class="eyebrow">Or type what the broker said</label>
+                    <textarea id="text-input" rows="3" class="field mt-2" placeholder="Kondapur lo 2BHK, rent 28 thousand, deposit 2 months, car parking, family only"></textarea>
+                    <button id="text-submit" type="submit" class="btn-ink w-full mt-3">Make the listing</button>
+                  </form>
+                </aside>
+
+                <div id="story" class="story" aria-label="Your listing">
+                  <section id="notes-strip" aria-label="Voice notes" hidden></section>
+                  <section id="result-card" aria-live="polite"></section>
+                  <section id="matches-card" aria-label="Clients who fit and send" hidden></section>
                 </div>
-                <ul id="listings-list" class="inv-grid"></ul>
-              </section>
-              <section class="card" aria-labelledby="clients-title">
-                <div class="card-head">
-                  <h3 id="clients-title" class="card-title">My <em class="c-turmeric">clients</em> <span class="count">(sample)</span> <span id="clients-count" class="count"></span></h3>
+              </div>
+            </section>
+
+            <!-- 2. Find for a client -->
+            <section id="panel-ask" class="panel" role="tabpanel" aria-labelledby="tab-ask" tabindex="-1" hidden>
+              <p class="panel-intro">Say what a client needs. Cheeti digs the best flats out of your inventory.</p>
+              <div class="split">
+                <section id="ask-card" class="card split-side" aria-labelledby="ask-title">
+                  <h3 id="ask-title" class="card-title">Ask your <em>inventory</em></h3>
+                  <p class="card-sub">Budget, area, BHK, parking — say it the way the client said it.</p>
+                  <form id="ask-form" class="mt-5">
+                    <label for="ask-input" class="eyebrow">Client requirement</label>
+                    <div class="mt-2 flex gap-2 items-start">
+                      <textarea id="ask-input" rows="4" class="field flex-1 min-w-0" placeholder="Client Priya, 2BHK in Kondapur or Gachibowli, budget 30k, car parking"></textarea>
+                      <button id="ask-mic" type="button" data-action="ask-mic" aria-pressed="false" aria-label="Speak the client requirement" class="mini-mic">
+                        <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+                        <span class="sr-only">Speak</span>
+                      </button>
+                    </div>
+                    <button type="submit" class="btn-ink w-full mt-3">Find matching flats</button>
+                  </form>
+                  <div class="input-block">
+                    <p class="eyebrow">or try a sample</p>
+                    <div id="ask-samples" class="samples"></div>
+                  </div>
+                </section>
+                <div id="ask-results" class="split-main" aria-live="polite"></div>
+              </div>
+            </section>
+
+            <!-- 3. Import a group -->
+            <section id="panel-inbox" class="panel" role="tabpanel" aria-labelledby="tab-inbox" tabindex="-1" hidden>
+              <p class="panel-intro">Drop a WhatsApp broker-group export. Every flat becomes a card; reposts merge.</p>
+              <div id="group-inbox" class="split">
+                <section class="card split-side" aria-labelledby="inbox-title">
+                  <h3 id="inbox-title" class="card-title">Group <em class="c-turmeric">inbox</em></h3>
+                  <p class="card-sub">Every listing message becomes a card, reposts of the same flat are merged, and client requirements are matched.</p>
+                  <ol class="how-list">
+                    <li>Open the group in WhatsApp</li>
+                    <li>⋮ → More → Export chat (without media is fine)</li>
+                    <li>Upload the .txt or .zip here</li>
+                  </ol>
+                  <div class="mt-5 grid gap-2">
+                    <label for="inbox-input" class="btn-ink w-full cursor-pointer">
+                      <svg viewBox="0 0 24 24" class="w-4 h-4 flex-none" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 13v6h14v-6"/></svg>
+                      Upload chat export (.txt or .zip)
+                    </label>
+                    <input id="inbox-input" type="file" class="sr-only" accept=".txt,.zip,text/plain,application/zip">
+                    <button type="button" class="btn-outline w-full" data-action="inbox-sample">Try a sample group chat</button>
+                  </div>
+                  <p class="hint mt-3">Sender names are only counted, never shown. Phone numbers are masked.</p>
+                </section>
+                <div id="inbox-results" class="split-main" aria-live="polite"></div>
+              </div>
+            </section>
+
+            <!-- 4. My inventory -->
+            <section id="panel-inventory" class="panel" role="tabpanel" aria-labelledby="tab-inventory" tabindex="-1" hidden>
+              <p class="panel-intro">Everything you've listed, kept fresh by voice. Hear today's brief.</p>
+              <div class="split">
+                <div class="split-side grid gap-5 content-start">
+                  <section class="card card-dark" aria-labelledby="brief-title">
+                    <h3 id="brief-title" class="card-title">Today's <em>brief</em></h3>
+                    <p class="card-sub">What's active, what's stale, and the best fresh match — read out loud.</p>
+                    <button id="brief-btn" type="button" class="btn-solid w-full mt-4" data-action="brief" aria-label="Hear today's brief">
+                      <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10v4h4l5 4V6L8 10z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg>
+                      <span>Hear today's brief</span>
+                    </button>
+                    <div id="brief-wave" class="brief-wave" aria-hidden="true" hidden>{% for k in range(28) %}<i style="--k:{{ k }}"></i>{% endfor %}</div>
+                    <div id="brief-stats" class="mt-3 flex flex-wrap gap-1.5" aria-live="polite"></div>
+                    <p id="brief-text" class="brief-text" hidden></p>
+                  </section>
+
+                  <section class="card" aria-labelledby="update-title">
+                    <h3 id="update-title" class="card-title">Update by <em class="c-brick">voice</em></h3>
+                    <p class="card-sub">“Kondapur 2BHK rented out” · “L02 rent reduced to 29 thousand” · “L06 available again”</p>
+                    <form id="update-form" class="mt-4">
+                      <label for="update-input" class="sr-only">Inventory update</label>
+                      <div class="flex gap-2 items-start">
+                        <textarea id="update-input" rows="2" class="field flex-1 min-w-0" placeholder="Kondapur 2BHK rented out"></textarea>
+                        <button id="update-mic" type="button" data-action="update-mic" aria-pressed="false" aria-label="Speak an inventory update" class="mini-mic">
+                          <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+                          <span class="sr-only">Speak</span>
+                        </button>
+                      </div>
+                      <button type="submit" class="btn-ink w-full mt-3">Update my listings</button>
+                    </form>
+                    <section id="update-card" class="mt-4" aria-label="Inventory update" aria-live="polite" hidden></section>
+                  </section>
                 </div>
-                <ul id="clients-list" class="client-list"></ul>
-              </section>
-            </div>
-          </div>
-        </section>
-      </div>
-    </section>
 
-    <!-- How it works: a wheel that turns as you scroll (app.js initWheel). With reduced motion it is a plain grid. -->
-    <section id="how" class="how" aria-labelledby="how-title">
-      <!-- Empty, hidden: fx.js still looks up .how-track to pin this section; with zero width it pins nothing. -->
-      <div class="how-track" hidden aria-hidden="true"></div>
-      <div class="wheel" data-wheel>
-        <div class="wheel-stage" tabindex="0" role="region" aria-roledescription="carousel" aria-labelledby="how-title" aria-describedby="wheel-help">
-          <div class="wrap wheel-head">
-            <p class="eyebrow">How it works</p>
-            <h2 id="how-title" class="sec-title">Six steps, one <em>voice note</em>.</h2>
-            <p id="wheel-help" class="sr-only">Scroll, swipe, or use the left and right arrow keys to turn the wheel of steps.</p>
-          </div>
-
-          <div class="wheel-ring wrap">
-            <svg class="wheel-rim" aria-hidden="true"></svg>
-            <div class="wheel-glow" aria-hidden="true"></div>
-            <div class="wheel-card" role="group" aria-roledescription="slide" aria-label="Step 1 of 6">
-              <article class="poster">
-                <div class="poster-top"><span class="poster-no" aria-hidden="true">1</span>
-                  <span class="poster-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span></div>
-                <h3>Speak</h3>
-                <p>Speak a property in Telugu-English or English.</p>
-              </article>
-            </div>
-            <div class="wheel-card" role="group" aria-roledescription="slide" aria-label="Step 2 of 6">
-              <article class="poster">
-                <div class="poster-top"><span class="poster-no" aria-hidden="true">2</span><span class="poster-ico" aria-hidden="true">🧾</span></div>
-                <h3>Listed</h3>
-                <p>Cheeti fills the listing card; missing details turn yellow.</p>
-              </article>
-            </div>
-            <div class="wheel-card" role="group" aria-roledescription="slide" aria-label="Step 3 of 6">
-              <article class="poster">
-                <div class="poster-top"><span class="poster-no" aria-hidden="true">3</span><span class="poster-ico" aria-hidden="true">🔊</span></div>
-                <h3>Hear it + fix</h3>
-                <p>It reads the card back; say a fix, only that field changes.</p>
-              </article>
-            </div>
-            <div class="wheel-card" role="group" aria-roledescription="slide" aria-label="Step 4 of 6">
-              <article class="poster">
-                <div class="poster-top"><span class="poster-no" aria-hidden="true">4</span><span class="poster-ico" aria-hidden="true">🎯</span></div>
-                <h3>Matched</h3>
-                <p>Top 3 clients with reasons.</p>
-              </article>
-            </div>
-            <div class="wheel-card" role="group" aria-roledescription="slide" aria-label="Step 5 of 6">
-              <article class="poster">
-                <div class="poster-top"><span class="poster-no" aria-hidden="true">5</span><span class="poster-ico" aria-hidden="true">💬</span></div>
-                <h3>Shared</h3>
-                <p>WhatsApp message, broker-group post or share card — never a phone number.</p>
-              </article>
-            </div>
-            <div class="wheel-card" role="group" aria-roledescription="slide" aria-label="Step 6 of 6">
-              <article class="poster">
-                <div class="poster-top"><span class="poster-no" aria-hidden="true">6</span><span class="poster-ico" aria-hidden="true">📥</span></div>
-                <h3>Group inbox</h3>
-                <p>Drop a WhatsApp group export: every listing found, reposts merged.</p>
-              </article>
-            </div>
-          </div>
-
-          <div class="wrap wheel-bar">
-            <div class="crsl-dots" role="group" aria-label="Choose a step">
-              <button type="button" class="crsl-dot" aria-label="Go to step 1 of 6" aria-current="true"></button>
-              <button type="button" class="crsl-dot" aria-label="Go to step 2 of 6"></button>
-              <button type="button" class="crsl-dot" aria-label="Go to step 3 of 6"></button>
-              <button type="button" class="crsl-dot" aria-label="Go to step 4 of 6"></button>
-              <button type="button" class="crsl-dot" aria-label="Go to step 5 of 6"></button>
-              <button type="button" class="crsl-dot" aria-label="Go to step 6 of 6"></button>
-            </div>
-            <p class="wheel-cap" aria-hidden="true"><b id="wheel-now">01</b> / 06 · <span id="wheel-name">Speak</span></p>
-            <div class="crsl-arrows">
-              <button type="button" class="crsl-arrow crsl-prev" aria-label="Previous step">
-                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
-              </button>
-              <button type="button" class="crsl-arrow crsl-next" aria-label="Next step">
-                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
-              </button>
-            </div>
+                <div class="split-main grid gap-5 content-start">
+                  <section class="card" aria-labelledby="listings-title">
+                    <div class="card-head">
+                      <h3 id="listings-title" class="card-title">My <em>listings</em> <span id="listings-count" class="count"></span></h3>
+                    </div>
+                    <ul id="listings-list" class="inv-grid"></ul>
+                  </section>
+                  <section class="card" aria-labelledby="clients-title">
+                    <div class="card-head">
+                      <h3 id="clients-title" class="card-title">My <em class="c-turmeric">clients</em> <span class="count">(sample)</span> <span id="clients-count" class="count"></span></h3>
+                    </div>
+                    <ul id="clients-list" class="client-list"></ul>
+                  </section>
+                </div>
+              </div>
+            </section>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- The honest number: held-out accuracy and how it was measured (RESULTS.md) -->
-    <section id="accuracy" class="honest dark" aria-labelledby="honest-title">
-      <div class="wrap">
-        <p class="eyebrow">The honest number</p>
-        <h2 id="honest-title" class="sec-title">Tested on notes it <em>never saw</em>.</h2>
-        <div class="honest-grid">
-          <div class="honest-left">
-            <p class="honest-big" aria-label="74 percent"><span data-n="74">74</span><span class="pct">%</span></p>
-            <p class="honest-lede">of fields exactly right on <b>10 voice notes Cheeti had never seen</b> — 48 of 65 fields.</p>
-            <ol class="measured">
-              <li>A teammate wrote 10 new broker notes, in Telugu-English and English.</li>
-              <li>They were kept hidden from the coding agent while the parser was built.</li>
-              <li>The parser was frozen before they were added.</li>
-              <li>Nothing was changed after seeing the results.</li>
-            </ol>
-          </div>
-          <figure class="acc-chart" aria-labelledby="acc-title">
-            <figcaption id="acc-title"><b>Every field, on the unseen notes</b><span>right / tested</span></figcaption>
-            <ol class="acc-rows">
-            <li class="acc-row" tabindex="0" data-tip="BHK: right in 10 of 10 held-out notes (100%)">
-              <span class="acc-name">BHK</span>
-              <span class="acc-track" aria-hidden="true"><i class="acc-bar" style="--v:1.000"></i></span>
-              <span class="acc-val">10/10<span class="sr-only"> right, 100%</span></span>
-            </li>
-            <li class="acc-row" tabindex="0" data-tip="Floor: right in 8 of 8 held-out notes (100%)">
-              <span class="acc-name">Floor</span>
-              <span class="acc-track" aria-hidden="true"><i class="acc-bar" style="--v:1.000"></i></span>
-              <span class="acc-val">8/8<span class="sr-only"> right, 100%</span></span>
-            </li>
-            <li class="acc-row" tabindex="0" data-tip="Parking: right in 6 of 6 held-out notes (100%)">
-              <span class="acc-name">Parking</span>
-              <span class="acc-track" aria-hidden="true"><i class="acc-bar" style="--v:1.000"></i></span>
-              <span class="acc-val">6/6<span class="sr-only"> right, 100%</span></span>
-            </li>
-            <li class="acc-row" tabindex="0" data-tip="Facing: right in 2 of 2 held-out notes (100%)">
-              <span class="acc-name">Facing</span>
-              <span class="acc-track" aria-hidden="true"><i class="acc-bar" style="--v:1.000"></i></span>
-              <span class="acc-val">2/2<span class="sr-only"> right, 100%</span></span>
-            </li>
-            <li class="acc-row" tabindex="0" data-tip="Price: right in 1 of 1 held-out note (100%)">
-              <span class="acc-name">Price</span>
-              <span class="acc-track" aria-hidden="true"><i class="acc-bar" style="--v:1.000"></i></span>
-              <span class="acc-val">1/1<span class="sr-only"> right, 100%</span></span>
-            </li>
-            <li class="acc-row" tabindex="0" data-tip="Area (sq ft): right in 1 of 1 held-out note (100%)">
-              <span class="acc-name">Area (sq ft)</span>
-              <span class="acc-track" aria-hidden="true"><i class="acc-bar" style="--v:1.000"></i></span>
-              <span class="acc-val">1/1<span class="sr-only"> right, 100%</span></span>
-            </li>
-            <li class="acc-row" tabindex="0" data-tip="Maintenance: right in 4 of 5 held-out notes (80%)">
-              <span class="acc-name">Maintenance</span>
-              <span class="acc-track" aria-hidden="true"><i class="acc-bar" style="--v:0.800"></i></span>
-              <span class="acc-val">4/5<span class="sr-only"> right, 80%</span></span>
-            </li>
-            <li class="acc-row" tabindex="0" data-tip="Rent: right in 6 of 9 held-out notes (67%)">
-              <span class="acc-name">Rent</span>
-              <span class="acc-track" aria-hidden="true"><i class="acc-bar" style="--v:0.667"></i></span>
-              <span class="acc-val">6/9<span class="sr-only"> right, 67%</span></span>
-            </li>
-            <li class="acc-row" tabindex="0" data-tip="Furnishing: right in 3 of 5 held-out notes (60%)">
-              <span class="acc-name">Furnishing</span>
-              <span class="acc-track" aria-hidden="true"><i class="acc-bar" style="--v:0.600"></i></span>
-              <span class="acc-val">3/5<span class="sr-only"> right, 60%</span></span>
-            </li>
-            <li class="acc-row" tabindex="0" data-tip="Tenant (family / bachelors): right in 4 of 7 held-out notes (57%)">
-              <span class="acc-name">Tenant (family / bachelors)</span>
-              <span class="acc-track" aria-hidden="true"><i class="acc-bar" style="--v:0.571"></i></span>
-              <span class="acc-val">4/7<span class="sr-only"> right, 57%</span></span>
-            </li>
-            <li class="acc-row" tabindex="0" data-tip="Locality: right in 3 of 10 held-out notes (30%)">
-              <span class="acc-name">Locality</span>
-              <span class="acc-track" aria-hidden="true"><i class="acc-bar" style="--v:0.300"></i></span>
-              <span class="acc-val">3/10<span class="sr-only"> right, 30%</span></span>
-            </li>
-            <li class="acc-row" tabindex="0" data-tip="Deposit: right in 0 of 1 held-out note (0%)">
-              <span class="acc-name">Deposit</span>
-              <span class="acc-track" aria-hidden="true"><i class="acc-bar" style="--v:0.000"></i></span>
-              <span class="acc-val">0/1<span class="sr-only"> right, 0%</span></span>
-            </li>
-            </ol>
-            <p class="acc-note">Each count is how many held-out notes contained that field. Price and area appeared in just one note each, so read those as “1 of 1”, not a guarantee.</p>
+    <!-- 7. Code showcase -->
+    <section id="code" class="lp-section" aria-labelledby="code-title">
+      <div class="lp-wrap">
+        <div class="lp-head">
+          <p class="lp-eyebrow">Under the hood</p>
+          <h2 id="code-title" class="lp-title" data-reveal>Built like <em>real software</em>.</h2>
+          <p class="lp-lede">The same Telugu-English voice note, before and after: a rules parser first, a second reader when it is switched on, and a held-out test set nobody tunes on.</p>
+        </div>
+        <div class="lp-code-grid">
+          <figure class="lp-code is-wrap">
+            <figcaption class="lp-code-bar"><span class="lp-dots" aria-hidden="true"><i></i><i></i><i></i></span><b>voice_note.txt</b><span>te-en · sample s1</span></figcaption>
+            <pre><code><span class="cl">Anna, Kondapur lo oka 2BHK undi.</span><span class="cl"><span class="c-m">Twelve hundred</span> square feet, <span class="c-m">moodo</span> floor, lift undi.</span><span class="cl">Rent <span class="c-m">iravai enimidi velu</span>, maintenance <span class="c-m">moodu velu</span>.</span><span class="cl">Advance <span class="c-m">rendu nelalu</span>. Semi furnished, east facing,</span><span class="cl">car parking undi. Family ki matrame.</span><span class="cl"><span class="c-m">December padi</span> nunchi ready. Owner peru Suresh.</span></code></pre>
+          </figure>
+          <figure class="lp-code" data-typing>
+            <figcaption class="lp-code-bar"><span class="lp-dots" aria-hidden="true"><i></i><i></i><i></i></span><b>POST /api/text</b><span>200 OK · listing</span></figcaption>
+            <pre><code><span class="cl"><span class="c-p">{</span></span><span class="cl">  <span class="c-k">"kind"</span><span class="c-p">:</span> <span class="c-s">"listing"</span><span class="c-p">,</span> <span class="c-k">"language"</span><span class="c-p">:</span> <span class="c-s">"te-en"</span><span class="c-p">,</span></span><span class="cl">  <span class="c-k">"listing"</span><span class="c-p">: {</span></span><span class="cl">    <span class="c-k">"deal"</span><span class="c-p">:</span> <span class="c-s">"rent"</span><span class="c-p">,</span> <span class="c-k">"bhk"</span><span class="c-p">:</span> <span class="c-n">2</span><span class="c-p">,</span> <span class="c-k">"locality"</span><span class="c-p">:</span> <span class="c-s">"Kondapur"</span><span class="c-p">,</span></span><span class="cl">    <span class="c-k">"rent"</span><span class="c-p">:</span> <span class="c-n">28000</span><span class="c-p">,</span> <span class="c-k">"deposit"</span><span class="c-p">:</span> <span class="c-n">56000</span><span class="c-p">,</span> <span class="c-k">"maintenance"</span><span class="c-p">:</span> <span class="c-n">3000</span><span class="c-p">,</span></span><span class="cl">    <span class="c-k">"area_sqft"</span><span class="c-p">:</span> <span class="c-n">1200</span><span class="c-p">,</span> <span class="c-k">"floor"</span><span class="c-p">:</span> <span class="c-n">3</span><span class="c-p">,</span> <span class="c-k">"furnishing"</span><span class="c-p">:</span> <span class="c-s">"semi"</span><span class="c-p">,</span></span><span class="cl">    <span class="c-k">"facing"</span><span class="c-p">:</span> <span class="c-s">"east"</span><span class="c-p">,</span> <span class="c-k">"parking"</span><span class="c-p">:</span> <span class="c-s">"car"</span><span class="c-p">,</span> <span class="c-k">"tenant"</span><span class="c-p">:</span> <span class="c-s">"family"</span></span><span class="cl">  <span class="c-p">},</span></span><span class="cl">  <span class="c-k">"heard"</span><span class="c-p">: [</span></span><span class="cl">    <span class="c-p">{</span> <span class="c-k">"text"</span><span class="c-p">:</span> <span class="c-s">"iravai enimidi velu"</span><span class="c-p">,</span> <span class="c-k">"means"</span><span class="c-p">:</span> <span class="c-s">"₹28,000"</span> <span class="c-p">},</span></span><span class="cl">    <span class="c-p">{</span> <span class="c-k">"text"</span><span class="c-p">:</span> <span class="c-s">"rendu nelalu"</span><span class="c-p">,</span> <span class="c-k">"means"</span><span class="c-p">:</span> <span class="c-s">"₹56,000 (2 months)"</span> <span class="c-p">}</span></span><span class="cl">  <span class="c-p">],</span></span><span class="cl">  <span class="c-k">"matches"</span><span class="c-p">: [{</span> <span class="c-k">"name"</span><span class="c-p">:</span> <span class="c-s">"Priya (sample)"</span><span class="c-p">,</span> <span class="c-k">"score"</span><span class="c-p">:</span> <span class="c-n">80</span> <span class="c-p">}]</span></span><span class="cl"><span class="c-p">}</span></span></code></pre>
           </figure>
         </div>
-
-        <ul class="honest-cards">
-          <li class="honest-card">
-            <h3>A test score, not a practice score.</h3>
-            <p>On the notes we built with, Cheeti scores <b>100%</b>. That only proves we studied them. On unseen notes it scores <b>74%</b> — we put the harder number on the page.</p>
-          </li>
-          <li class="honest-card">
-            <h3>Hard input, on purpose.</h3>
-            <p>Code-mixed Telugu-English voice, the way brokers really talk: <i>“iravai enimidi velu”</i> = ₹28,000, <i>“moodo floor”</i> = 3rd floor, <i>“bachelors ki matrame”</i>. Every field has to come out exactly right.</p>
-          </li>
-          <li class="honest-card">
-            <h3>The biggest miss is a word list.</h3>
-            <p>Locality was right in 3 of 10: those neighbourhoods aren't in our area list yet. The sentence was read fine — the place was new. That's fixed by adding names, not by rebuilding the parser.</p>
-          </li>
-          <li class="honest-card">
-            <h3>74% is the floor, not what ships.</h3>
-            <p>Missing fields turn yellow with a question, unknown areas turn red with a picker, two readers that disagree are flagged, and every listing is read back — one spoken fix corrects it.</p>
-          </li>
+        <ul class="lp-chips-row" aria-label="How it is built">
+          <li>Two readers</li><li>Flag, don't guess</li><li>Keyless demo mode</li><li>CI judge-sim</li><li>Held-out eval</li>
         </ul>
-
-        <div class="honest-own">
-          <p class="honest-own-label">What we're fixing next</p>
-          <p><b>10 of 65 fields (15%) were shown green but wrong.</b> That's the number we care about most. Next: “flag, don't guess” — uncertain fields go yellow instead of green.</p>
-          <p><b>10 notes is a small test.</b> Next is a larger held-out set from real broker voice notes, with consent and anonymised.</p>
+        <div class="lp-code-foot">
+          <a class="lp-btn lp-btn-ghost lp-btn-sm" href="https://github.com/saisriram-dev/cheeti" target="_blank" rel="noopener">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.2 19.5c.5.1.7-.2.7-.5v-1.7c-2.8.6-3.4-1.3-3.4-1.3-.4-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 .1 1.6 1 1.6 1 .9 1.6 2.4 1.1 3 .9.1-.7.4-1.1.6-1.4-2.2-.3-4.6-1.1-4.6-5 0-1.1.4-2 1-2.7-.1-.3-.4-1.3.1-2.7 0 0 .8-.3 2.8 1a9.6 9.6 0 0 1 5 0c1.9-1.3 2.8-1 2.8-1 .5 1.4.2 2.4.1 2.7.6.7 1 1.6 1 2.7 0 3.9-2.4 4.7-4.6 5 .4.3.7.9.7 1.9v2.8c0 .3.2.6.7.5A10 10 0 0 0 12 2z"/></svg>
+            View the code on GitHub <span aria-hidden="true">↗</span></a>
+          <p>Python 3.11 · FastAPI · SQLite · vanilla JavaScript. No build step.</p>
         </div>
       </div>
     </section>
 
-    <!-- Why brokers care -->
-    <section id="why" class="why" aria-labelledby="why-title">
-      <div class="wrap">
-        <p class="eyebrow">Why brokers care</p>
-        <h2 id="why-title" class="sr-only">Why brokers care</h2>
-        <ul class="why-lines">
-          <li><span class="why-big">Allergic to <em>typing</em>.</span><span class="why-sub">Talk like you talk on the phone. One voice note fills a dozen fields.</span></li>
-          <li><span class="why-big">Remembers every <em>flat</em>.</span><span class="why-sub">Every listing saved, every client matched, stale ones flagged.</span></li>
-          <li><span class="why-big">Replies before the other broker <em>does</em>.</span><span class="why-sub">The WhatsApp is written before the call ends.</span></li>
-        </ul>
-      </div>
-    </section>
-
-    <!-- Where Cheeti goes next: "Live now" = built and working in /app (finale build, 8–13 Dec); the rest is labelled "Coming next". -->
-    <section id="next" class="next" aria-labelledby="next-title">
-      <div class="wrap">
-        <p class="eyebrow">Live now · coming next</p>
-        <h2 id="next-title" class="sec-title">Where Cheeti <em>goes next</em>.</h2>
-        <p class="road-sub">"Live now" works today in the app (built after Round 2, 8–13 Dec). "Coming next" doesn't work yet; it's what we build next, labelled honestly.</p>
-
-        <!-- Block 0: built since Round 2, each card opens it in the app -->
-        <div class="road-block" role="group" aria-labelledby="road-live-title">
-          <div class="road-head"><h3 id="road-live-title">Live <em>now</em></h3><span class="next-tag">Works today</span></div>
-          <ul class="live-grid" role="list">
-            {% for href, title, say in [
-              ("/app", "A phone app with login", "Phone + 4-digit PIN, or one tap as a demo broker. Every listing and client belongs to one broker."),
-              ("/app#/privacy", "Privacy center", "Phone numbers encrypted and masked; a full number needs your PIN. Access log, export, delete everything."),
-              ("/app#/talk", "Talk mode", "Hands-free: Cheeti asks only for what's missing and answers in the language you spoke."),
-              ("/app#/home", "Hindi-English", "Speak Hindi-English as well as Telugu-English and English; replies come back in your language."),
-              ("/app#/deals", "Deals + money", "Every client ↔ flat is a deal from visit to closed, with the commission counted in rupees."),
-              ("/app#/network", "Blind co-broking network", "Other brokers see a blind card only. Both agree on the split before anything is revealed."),
-              ("/app#/trust", "Cheeti SafeSplit", "Signed co-broking agreements, a 90-day Deal Lock, payment through a licensed payment company, disputes, trust score."),
-              ("/app#/plans", "Plans + billing", "Free, Pro and Team (up to 5 brokers: one dashboard and the team's listings in one view). Sandbox checkout without keys: no real money moves."),
-              ("/app#/stats", "Proof in numbers", "Voice-to-card time, accuracy from our test set, SafeSplit totals and a verified trust ledger.")] %}
-            <li><a class="live-card" href="{{ href }}"><span class="live-tick" aria-hidden="true">✓</span><span><b>{{ title }}</b><span class="live-say">{{ say }}</span></span></a></li>
-            {% endfor %}
-          </ul>
-        </div>
-
-        <!-- Block A: languages -->
-        <div class="road-block" role="group" aria-labelledby="road-lang-title">
-          <div class="road-head"><h3 id="road-lang-title">Every language <em>Sarvam supports</em></h3><span class="next-tag">Coming next</span></div>
-          <p class="road-intro"><b>Today:</b> Telugu-English, Hindi-English + English. <b>Next:</b> every language Sarvam's speech models support.</p>
-          <ul class="lang-chips" role="list" aria-label="Languages: Telugu, Hindi and English are live, the rest are coming next">
-            <li class="lang-chip is-live">Telugu <span aria-label="Cheeti can talk back in this language">🔊</span> <span class="lang-live">Live</span></li>
-            <li class="lang-chip is-live">Hindi <span aria-label="Cheeti can talk back in this language">🔊</span> <span class="lang-live">Live</span></li>
-            <li class="lang-chip is-live">English <span aria-label="Cheeti can talk back in this language">🔊</span> <span class="lang-live">Live</span></li>
-            {% for lang, speaks in [("Assamese", false), ("Bengali", true), ("Bodo", false), ("Dogri", false), ("Gujarati", true),
-                                    ("Kannada", true), ("Kashmiri", false), ("Konkani", false), ("Maithili", false), ("Malayalam", true),
-                                    ("Manipuri", false), ("Marathi", true), ("Nepali", false), ("Odia", true), ("Punjabi", true),
-                                    ("Sanskrit", false), ("Santali", false), ("Sindhi", false), ("Tamil", true), ("Urdu", false)] %}
-            <li class="lang-chip">{{ lang }}{% if speaks %} <span aria-label="Cheeti can talk back in this language">🔊</span>{% endif %}</li>
-            {% endfor %}
-          </ul>
-          <p class="lang-cap">🔊 = Cheeti can talk back in this language too. Each new language = one word file + 20 test clips.</p>
-        </div>
-
-        <!-- Block B: features (same dashed "slip" cards as before; fx.js raises them in one after another) -->
-        <div class="road-block" role="group" aria-labelledby="road-feat-title">
-          <div class="road-head"><h3 id="road-feat-title">More features <em>on the way</em></h3></div>
-          <ul class="next-grid road-grid">
-            <li class="next-card">
-              <span class="next-tag">Coming next</span>
-              <div class="road-row"><span class="next-no" aria-hidden="true">01</span><span class="road-emo" aria-hidden="true">📸</span></div>
-              <h3>Photos in listings</h3>
-              <p>Snap the flat on the site visit and speak over it; the best photo leads the share card.</p>
-            </li>
-            <li class="next-card">
-              <span class="next-tag">Coming next</span>
-              <div class="road-row"><span class="next-no" aria-hidden="true">02</span><span class="road-emo" aria-hidden="true">💬</span></div>
-              <h3>Real WhatsApp sending</h3>
-              <p>Through the WhatsApp Business API, from the broker's own number, only to clients who opted in. Today Cheeti opens WhatsApp for you to send.</p>
-            </li>
-            <li class="next-card">
-              <span class="next-tag">Coming next</span>
-              <div class="road-row"><span class="next-no" aria-hidden="true">03</span><span class="road-emo" aria-hidden="true">📄</span></div>
-              <h3>Rent agreements in one tap</h3>
-              <p>Turn a closed deal into a draft rent agreement, filled from the listing card.</p>
-            </li>
-            <li class="next-card">
-              <span class="next-tag">Coming next</span>
-              <div class="road-row"><span class="next-no" aria-hidden="true">04</span><span class="road-emo" aria-hidden="true">📊</span></div>
-              <h3>Weekly broker insights</h3>
-              <p>Which areas and budgets clients ask for most, and which flats sit too long.</p>
-            </li>
-          </ul>
-
-          <div class="road-idea">
+    <!-- 8. The honest number (RESULTS.md) -->
+    <section id="accuracy" class="lp-section" aria-labelledby="honest-title">
+      <div class="lp-wrap">
+        <div class="lp-acc-panel">
+          <p class="lp-eyebrow">The honest number</p>
+          <h2 id="honest-title" class="lp-title" data-reveal>Tested on notes it <em>never saw</em>.</h2>
+          <div class="lp-acc-grid">
             <div>
-              <p class="road-idea-hand">✨ Your idea here</p>
-              <h3>We build what brokers ask for.</h3>
-              <p>Every feature is shaped by real broker feedback; when 3+ pilot brokers ask for the same thing, it goes on the roadmap.</p>
+              <p class="lp-acc-big" aria-label="92 percent"><span data-lp-count="92">92</span><small>%</small></p>
+              <p class="lp-acc-lede">of fields exactly right on <b>10 held-out broker voice notes</b> — 60 of 65 fields.</p>
+              <ol class="lp-hist">
+                <li>A teammate wrote 10 notes in Telugu-English and English, hidden from the coding agent.</li>
+                <li><b>Round 2, parser frozen first: 74%</b> (48 of 65). That number went on the page too.</li>
+                <li>Since then the eval prints failure details for dev notes only; held-out notes are scored, never shown.</li>
+                <li><b>Held-out v2:</b> 15 more notes, written after Hindi-English arrived, kept secret, added after the parser freeze. All 75 notes: <b>98%</b> (428 of 437 fields).</li>
+              </ol>
             </div>
-            <a class="btn-ink" href="https://wa.me/?text=Feature%20idea%20for%20Cheeti%3A%20" target="_blank" rel="noopener">Suggest a feature</a>
+            <figure class="lp-chart" data-io aria-labelledby="acc-title">
+              <figcaption id="acc-title"><b>Every field, on the held-out notes</b><span>right / tested</span></figcaption>
+              <ol class="lp-bars-acc">
+                {%- for name, ok, total in [("BHK", 10, 10), ("Floor", 8, 8), ("Tenant (family / bachelors)", 7, 7), ("Parking", 6, 6), ("Furnishing", 5, 5),
+                                           ("Facing", 2, 2), ("Area (sq ft)", 1, 1), ("Price", 1, 1), ("Deposit", 1, 1), ("Locality", 9, 10), ("Maintenance", 4, 5), ("Rent", 6, 9)] %}
+                <li class="lp-bar-row" style="--i:{{ loop.index0 }};--v:{{ '%.3f' % (ok / total) }}">
+                  <span class="nm">{{ name }}</span>
+                  <span class="tr" aria-hidden="true"><i class="fl"></i></span>
+                  <span class="vl">{{ ok }}/{{ total }}<span class="sr-only"> right, {{ (100 * ok / total) | round | int }}%</span></span>
+                </li>
+                {%- endfor %}
+              </ol>
+              <p class="lp-chart-note">Each count is how many held-out notes contained that field. Area, price and deposit appeared in one note each: read those as “1 of 1”, not a guarantee.</p>
+            </figure>
+          </div>
+          <ul class="lp-acc-cards" data-stagger>
+            <li class="lp-acc-card"><h3>A test score, not a practice score.</h3><p>On the 50 notes we built with, Cheeti scores <b>100%</b>. That only proves we studied them; the held-out number is the one that counts.</p></li>
+            <li class="lp-acc-card"><h3>Flag, don't guess.</h3><p>Fields shown green but wrong: <b>15%</b> in Round 2, <b>3%</b> (2 of 65) now. Unsure fields turn yellow and get a question instead.</p></li>
+            <li class="lp-acc-card"><h3>Rent is the next fix.</h3><p>Rent was right in <b>6 of 9</b> held-out notes, the weakest field. Code-mixed numbers like <i>“iravai enimidi velu”</i> are the hard part.</p></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 9. Privacy: the six promises -->
+    <section id="privacy" class="lp-section" aria-labelledby="privacy-title">
+      <div class="lp-wrap">
+        <div class="lp-priv-head">
+          <div class="lp-head">
+            <p class="lp-eyebrow">Private by default</p>
+            <h2 id="privacy-title" class="lp-title" data-reveal>Six promises. <em>No fine print.</em></h2>
+            <p class="lp-lede">Brokers guard their inventory like gold, so Cheeti does too.</p>
+          </div>
+          <svg class="lp-shield" data-io viewBox="0 0 120 140" aria-hidden="true"><path pathLength="1" d="M60 6l48 18v42c0 32-20 54-48 68C32 120 12 98 12 66V24z"/><path class="sh-in" pathLength="1" d="M40 70l14 14 28-30"/></svg>
+        </div>
+        <ul class="lp-priv-grid" data-stagger>
+          <li class="lp-pcard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-5h4v5"/></svg><p>Your listings are yours. We never sell or share them.</p></li>
+          <li class="lp-pcard"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/><path d="M12 15v2"/></svg><p>Owner numbers are encrypted and hidden.</p></li>
+          <li class="lp-pcard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h2M8 8v8M12 5v14M16 9v6"/><path d="M19 7l-3 10"/></svg><p>Voice notes become text, then the audio is deleted.</p></li>
+          <li class="lp-pcard"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/><path d="M12 7v5M9.5 9.5L12 12l2.5-2.5"/></svg><p>Nothing leaves your phone without your tap.</p></li>
+          <li class="lp-pcard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3.5-6 9-6c1.6 0 3 .5 4.3 1.2M21 12s-3.5 6-9 6c-1.6 0-3-.5-4.3-1.2"/><path d="M4 20L20 4"/></svg><p>The Cheeti Network is blind and off by default.</p></li>
+          <li class="lp-pcard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13M9 7V4h6v3"/></svg><p>Delete everything, anytime.</p></li>
+        </ul>
+        <p class="lp-priv-foot">See them working in the app's <a href="/app#/privacy">privacy center</a>: access log, export, delete everything.</p>
+      </div>
+    </section>
+
+    <!-- 10. Pricing (app/plans.py) -->
+    <section id="pricing" class="lp-section" aria-labelledby="pricing-title">
+      <div class="lp-wrap">
+        <div class="lp-head is-center">
+          <p class="lp-eyebrow">Pricing</p>
+          <h2 id="pricing-title" class="lp-title" data-reveal>Start free. <em>Pay when it pays.</em></h2>
+          <p class="lp-lede">A small Cheeti fee applies only to network deals that close, never to your own.</p>
+          <div class="lp-period" role="group" aria-label="Billing period">
+            <button type="button" aria-pressed="true" data-period-btn="month">Monthly</button>
+            <button type="button" aria-pressed="false" data-period-btn="year">Yearly <small>· about 2 months free</small></button>
           </div>
         </div>
+        <ul class="lp-plans" data-stagger>
+          <li class="lp-plan">
+            <h3>Free</h3>
+            <p class="lp-plan-for">To try Cheeti on real work</p>
+            <p class="lp-price"><b>₹0</b><small>/month</small></p>
+            <ul class="lp-points">
+              <li>30 voice notes a month</li><li>25 active listings</li>
+              <li>1 network intro request a month (receiving is unlimited)</li><li>Cheeti fee 10% of your share on closed network deals</li>
+            </ul>
+            <a class="lp-btn lp-btn-ghost" href="/app">Start free</a>
+          </li>
+          <li class="lp-plan is-pro">
+            <span class="lp-badge-pick">Recommended</span>
+            <h3>Pro</h3>
+            <p class="lp-plan-for">For a full-time broker</p>
+            <p class="lp-price"><span data-period="month"><b>₹499</b><small>/month</small></span><span data-period="year" hidden><b>₹4,999</b><small>/year</small></span></p>
+            <ul class="lp-points">
+              <li>Unlimited voice notes (fair use 1,000 a month)</li><li>Unlimited listings</li><li>Unlimited network intros</li>
+              <li>Cheeti fee 7% of your share</li><li>Data export</li><li>WhatsApp bot (coming next)</li>
+            </ul>
+            <a class="lp-btn lp-btn-primary" href="/app#/plans" data-magnetic>Choose Pro <span class="lp-arrow" aria-hidden="true">→</span></a>
+          </li>
+          <li class="lp-plan">
+            <h3>Team</h3>
+            <p class="lp-plan-for">For an office of up to 5 brokers</p>
+            <p class="lp-price"><span data-period="month"><b>₹1,999</b><small>/month</small></span><span data-period="year" hidden><b>₹19,999</b><small>/year</small></span></p>
+            <ul class="lp-points">
+              <li>Up to 5 brokers</li><li>Everything in Pro</li><li>Cheeti fee 5% of your share</li><li>Team inventory view</li><li>Team dashboard</li>
+            </ul>
+            <a class="lp-btn lp-btn-ghost" href="/app#/plans">Choose Team</a>
+          </li>
+        </ul>
+        <p class="lp-price-note">Prices + 18% GST. <b>Pro ₹499/month</b> or ₹4,999/year · <b>Team ₹1,999/month</b> or ₹19,999/year. Founding brokers: Pro at ₹299/month, locked for life (code FOUNDING299).</p>
+        <div class="lp-safesplit">
+          <span class="lp-ss-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></span>
+          <p class="cl-safesplit"><b>Cheeti SafeSplit</b> · co-broke with another broker on a split you both sign. A licensed payment company holds the money and pays you both. Cheeti never touches it.</p>
+          <a class="lp-btn lp-btn-ghost lp-btn-sm" href="/app#/trust">How SafeSplit works</a>
+        </div>
+      </div>
+    </section>
 
-        <p class="road-foot">Cheeti is growing with its brokers — more languages and features are being brainstormed and added every week.</p>
+    <!-- 11. Closing call -->
+    <section id="start" class="lp-final" aria-labelledby="final-title" data-live>
+      <div class="lp-orb" aria-hidden="true"></div>
+      <div class="lp-micbars" data-bars aria-hidden="true">{% for k in range(56) %}<i style="--h:{{ 18 + (k * 41) % 64 }}%"></i>{% endfor %}</div>
+      <div class="lp-wrap">
+        <h2 id="final-title" data-reveal>Your next deal starts with a <em>voice note.</em></h2>
+        <p>Free to start. Telugu-English, Hindi-English and English.</p>
+        <div class="lp-cta">
+          <a href="/app" class="lp-btn lp-btn-primary" data-magnetic>Open the app <span class="lp-arrow" aria-hidden="true">→</span></a>
+          <a href="/app#/home?tour=1" class="lp-btn lp-btn-ghost">
+            <span class="lp-play" aria-hidden="true"><svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span>
+            Watch 60-sec demo</a>
+        </div>
       </div>
     </section>
   </main>
 
-  <!-- Footer -->
-  <footer class="footer dark">
+  <!-- 12. Footer -->
+  <footer class="footer">
     <div class="wrap">
-      <p id="foot-word" class="foot-te" lang="te" aria-label="Cheeti"><span class="foot-outline" aria-hidden="true">చీటీ</span><span class="foot-fill" aria-hidden="true">చీటీ</span></p>
-      <div class="foot-row">
-        <button type="button" class="btn-solid" data-action="goto-tab" data-tab="new">Open the app</button>
-        <div class="foot-notes">
-          <p>Built by voice with Wispr Flow</p>
-          <p>Phone numbers masked. Audio never stored.</p>
+      <div class="lp-foot-top">
+        <div class="lp-foot-brand">
+          <a href="#top" class="wordmark" aria-label="Cheeti, back to top">
+            <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
+              <path d="M7 3h18v24l-3-2-3 2-3-2-3 2-3-2-3 2z" fill="#FFFDF8" stroke="#16130F" stroke-width="2" stroke-linejoin="round"/>
+              <path d="M11 10h10M11 14h10M11 18h6" stroke="#16130F" stroke-width="2" stroke-linecap="round"/>
+              <circle cx="22" cy="21" r="4" fill="#FF4A1C"/>
+            </svg>
+            <span class="wordmark-name">Cheeti</span>
+          </a>
+          <p>Voice-first CRM for India's property brokers. Speak a property; Cheeti does the rest.</p>
         </div>
+        <nav class="lp-foot-col" aria-labelledby="foot-product"><h3 id="foot-product">Product</h3>
+          <ul><li><a href="#how">How it works</a></li><li><a href="#product">Features</a></li><li><a href="#app">Live demo</a></li><li><a href="#pricing">Pricing</a></li><li><a href="/app">Open the app</a></li></ul></nav>
+        <nav class="lp-foot-col" aria-labelledby="foot-privacy"><h3 id="foot-privacy">Privacy</h3>
+          <ul><li><a href="#privacy">Six promises</a></li><li><a href="/app#/privacy">Privacy center</a></li><li><a href="/app#/trust">SafeSplit</a></li></ul></nav>
+        <nav class="lp-foot-col" aria-labelledby="foot-code"><h3 id="foot-code">GitHub</h3>
+          <ul><li><a href="https://github.com/saisriram-dev/cheeti" target="_blank" rel="noopener">Source code <span aria-hidden="true">↗</span></a></li><li><a href="#accuracy">How we measure</a></li><li><a href="#code">Under the hood</a></li></ul></nav>
       </div>
-      <div class="foot-base">
-        <span>Cheeti</span>
+      <p id="foot-word" class="foot-te" lang="te" aria-label="Cheeti"><span class="foot-outline" aria-hidden="true">చీటీ</span><span class="foot-fill" aria-hidden="true">చీటీ</span></p>
+      <div class="lp-foot-base">
+        <span>© 2026 Cheeti</span>
+        <span>Built by voice with Wispr Flow</span>
+        <span>Phone numbers masked. Audio never stored.</span>
         <span>Sample people are fake · labelled (sample)</span>
+        <button type="button" class="lp-icon-btn lp-theme lp-theme-sm" data-theme-toggle aria-label="Theme: same as your device. Switch to light">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <g class="ti ti-sun"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></g>
+            <g class="ti ti-moon"><path d="M20 14.6A8.2 8.2 0 0 1 9.4 4a8.2 8.2 0 1 0 10.6 10.6z"/></g>
+            <g class="ti ti-auto"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" stroke="none"/></g>
+          </svg>
+        </button>
       </div>
     </div>
   </footer>
@@ -815,13 +873,13 @@
 
   <div id="toasts" class="toasts" aria-live="polite"></div>
 
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js" defer></script>
+  <script src="/static/home/home.js" defer></script>
   <!-- Motion only (optional): exact pinned versions. If any fail to load, fx.js switches the page to "no-fx". -->
-  <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/ScrollTrigger.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/SplitText.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/Flip.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/lenis@1.3.4/dist/lenis.min.js"></script>
-  <script src="/static/fx.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/ScrollTrigger.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/SplitText.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/Flip.min.js" defer></script>
+  <script src="/static/fx.js" defer></script>
 </body>
 </html>

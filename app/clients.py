@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from app import auth, crypto, pipeline, store
+from app import auth, crypto, dupes, pipeline, store
 from app.match import match_requirement
 from app.parse import localities
 from app.share import client_message, scrub, wa_link
@@ -171,7 +171,11 @@ def create(body: dict, broker_id: str) -> dict:
         client = clean_client(body)
     phone = phone_parts(body.get("phone"))
     saved = store.save_client(client, broker_id, phone=phone)
-    return public(saved, broker_id)
+    out = public(saved, broker_id)
+    double = dupes.possible_client(saved, broker_id)
+    if double:
+        out["possible_duplicate"] = double  # F14: "Looks like C03 - Merge / Keep both"
+    return out
 
 
 def update(client_id: str, body: dict, broker_id: str) -> dict | None:

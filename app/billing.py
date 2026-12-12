@@ -12,18 +12,15 @@ import json
 import sqlite3
 
 from app import entitlements, payments, plans, store
+from app.util.errors import CheetiError
+from app.util import ids
 
 SELLER = "Cheeti (pilot)"
 GSTIN = "applied for"
 
 
-class BillingError(Exception):
+class BillingError(CheetiError):
     """Bad billing request; the message is safe to show, `status` is the HTTP status."""
-
-    def __init__(self, message: str, status: int = 400) -> None:
-        super().__init__(message)
-        self.message = message
-        self.status = status
 
 
 def _rows(conn: sqlite3.Connection, sql: str, args: tuple = ()) -> list[dict]:
@@ -33,16 +30,11 @@ def _rows(conn: sqlite3.Connection, sql: str, args: tuple = ()) -> list[dict]:
 
 
 def _next_checkout_id(conn: sqlite3.Connection) -> str:
-    numbers = [int(row[0][2:]) for row in conn.execute("SELECT id FROM checkouts")
-               if row[0][2:].isdigit()]
-    return f"CK{max([0, *numbers]) + 1:03d}"
+    return ids.next_id(conn, "checkouts", "CK")
 
 
 def _next_invoice_id(conn: sqlite3.Connection, year: int) -> str:
-    prefix = f"INV-{year}-"
-    numbers = [int(row[0][len(prefix):]) for row in conn.execute(
-        "SELECT id FROM invoices WHERE id LIKE ?", (prefix + "%",)) if row[0][len(prefix):].isdigit()]
-    return f"{prefix}{max([0, *numbers]) + 1:04d}"
+    return ids.next_id(conn, "invoices", f"INV-{year}-", width=4)
 
 
 def _checkout_view(row: dict) -> dict:

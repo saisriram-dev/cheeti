@@ -1,13 +1,13 @@
 // #/trust: Trust & payments. My trust score (ring + band), settled count, what's open,
 // disputes, history, and the evidence pack viewer ("Chain verified ✓").
 
+import { plainName as plain } from "../lib/format.js";
 import { api, loadNetwork } from "../api.js";
 import { day, evidenceSheet, paise, sayText, statusTag } from "../components/safesplit.js";
 import { emptyState, errorState, esc, icon, skeletonCards } from "../ui.js";
 
 const R = 52;
 const CIRC = 2 * Math.PI * R;
-const plain = (name) => String(name || "").replace(/\s*\((sample|demo)\)/i, "").trim();
 
 function ring(score, band) {
   const tone = { Trusted: "ring-good", New: "ring-mid", Low: "ring-low" }[band] || "ring-mid";
@@ -67,7 +67,7 @@ export default {
           ${list("Open", open, "Nothing open. When a co-deal closes, its settlement shows here.")}
           ${list("Disputes", m.disputes_open, "No open disputes.")}
           ${list("History", m.history, "Settled co-deals show up here.")}
-          ${!m.settlements.length && !m.to_sign.length ? emptyState({ eyebrow: "No co-deals yet", say: "Agree a split on the Cheeti Network, sign it, and SafeSplit keeps both of you safe.", href: "#/network", label: "Open the Network" }) : ""}
+          ${!m.settlements.length && !m.to_sign.length ? emptyState({ eyebrow: "No co-deals yet", art: "network", say: "Agree a split on the Cheeti Network, sign it, and SafeSplit keeps both of you safe.", href: "#/network", label: "Open the Network" }) : ""}
           <p class="text-xs text-slate-600">Money held now: ${esc(paise(m.settlements.filter((s) => s.status === "held").reduce((t, s) => t + (s.my.net_paise || 0), 0)))} · ${esc((m.payments && m.payments.badge) || "SANDBOX · no real money moves")}.</p>
         </div>`;
     };

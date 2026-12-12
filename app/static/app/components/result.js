@@ -6,6 +6,15 @@ import {
   CHOICES, FIELD_ICON, MONEY_FIELDS, NUMBER_FIELDS, choiceLabel, colourFor, display, esc,
   firstName, freshnessChips, icon, initials, inr, ms, money,
 } from "../ui.js";
+import { scoreRing } from "./kit.js";
+
+/** F13: field chips in groups. Anything to check comes first, in its own group. */
+const CHIP_GROUPS = [
+  ["Basics", ["deal", "property_type", "bhk", "locality", "localities", "area_sqft", "floor"]],
+  ["Money", ["rent", "price", "deposit", "maintenance", "budget"]],
+  ["Details", ["furnishing", "facing", "parking", "tenant", "available_from", "move_in"]],
+  ["Owner & notes", ["owner_name", "name", "notes"]],
+];
 
 function secLabel(n, text, side = "") {
   return `<h3 class="sec-label"><span class="n" aria-hidden="true">0${n}</span>${esc(text)}${side ? `<span class="side">${side}</span>` : ""}</h3>`;
@@ -137,6 +146,73 @@ function timingHTML(t) {
   return `<div class="timings" aria-label="Timings">${chips.map(([k, v]) => `<span>${k} <b>${ms(v)}</b></span>`).join("")}</div>`;
 }
 
+/** The chips, grouped: "To check" first, then Basics / Money / Details / Owner & notes. */
+function groupedChips(r, fields, view) {
+  const editing = (f) => view.editing === f.name;
+  const check = fields.filter((f) => (f.status === "yellow" || f.status === "red") && !editing(f));
+  const rest = fields.filter((f) => !check.includes(f));
+  const known = new Set(CHIP_GROUPS.flatMap(([, names]) => names));
+  const groups = CHIP_GROUPS.map(([title, names]) => [title, rest.filter((f) => names.includes(f.name))]);
+  const extra = rest.filter((f) => !known.has(f.name));
+  if (extra.length) groups[2][1].push(...extra);
+  const block = (title, list, badge = "") => (list.length ? `
+    <div class="chip-group" role="group" aria-label="${esc(title)}">
+      <p class="chip-group-title">${esc(title)}${badge}</p>
+      <div class="chips">${list.map((f) => chipHTML(r, f, view)).join("")}</div>
+    </div>` : "");
+  return block("To check", check, check.length ? ` <span class="tag tag-amber">${check.length}</span>` : "")
+    + groups.map(([title, list]) => block(title, list)).join("");
+}
+
+/** A made-up skyline for the listing header (no real photo is ever stored): windows lit by the id. */
+function skyline(seed) {
+  let h = 7;
+  for (const c of String(seed || "L")) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const lit = (i) => ((h >> (i % 24)) & 1) === 1;
+  const win = (x0, y0, cols, rows, gap) => Array.from({ length: cols * rows }, (_, i) =>
+    `<rect class="w${lit(i + x0) ? "" : " off"}" x="${x0 + (i % cols) * gap}" y="${y0 + Math.floor(i / cols) * gap}" width="7" height="9" rx="1.5"/>`).join("");
+  return `<svg class="ld-sky" viewBox="0 0 400 240" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
+    <circle class="sun" cx="330" cy="58" r="26"/>
+    <rect class="b1" x="168" y="96" width="70" height="160" rx="4"/>
+    <rect class="b2" x="236" y="64" width="92" height="190" rx="4"/>${win(250, 80, 5, 9, 15)}
+    <rect class="b1" x="322" y="120" width="80" height="130" rx="4"/>${win(334, 134, 4, 6, 15)}
+    <rect class="b2" x="120" y="150" width="54" height="100" rx="4"/>${win(130, 162, 3, 4, 14)}
+  </svg>`;
+}
+
+/** Quick facts on the cover: area, floor, furnishing, parking (only what was said). */
+function coverFacts(L) {
+  const facts = [
+    ["area", L.area_sqft ? `${inr(L.area_sqft)} sq ft` : null],
+    ["floor", display("floor", L.floor)],
+    ["sofa", L.furnishing ? choiceLabel("furnishing", L.furnishing) : null],
+    ["car", L.parking && L.parking !== "none" ? choiceLabel("parking", L.parking) : null],
+    ["users", L.tenant ? choiceLabel("tenant", L.tenant) : null],
+  ].filter(([, v]) => v);
+  return facts.map(([ico, v]) => `<span>${icon(ico)}${esc(v)}</span>`).join("");
+}
+
+/** The photo-card header of a listing. */
+function coverHTML(r, h, fields) {
+  const L = r.listing || {};
+  const greens = fields.filter((f) => f.status === "green").length;
+  const pct = fields.length ? Math.round((greens / fields.length) * 100) : 0;
+  const cls = `${L.deal === "sale" ? " sale" : ""}${L.status === "closed" ? " closed" : ""}`;
+  return `
+    <div class="ld-cover${cls}">
+      ${skyline(r.id)}
+      <div class="ld-top"><span class="pill">${esc(h.pill)}</span><span class="id-tag">${esc(r.id || "")}</span>${freshnessChips(L)}</div>
+      <div>
+        <h1 class="big-title min-w-0" tabindex="-1" data-page-title>${esc(h.title)}</h1>
+        <p class="ld-price mt-3">${esc(h.big)}${h.small ? `<small>${esc(h.small)}</small>` : ""}</p>
+      </div>
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div class="ld-facts">${coverFacts(L)}</div>
+        <p class="ld-progress" aria-label="${greens} of ${fields.length} details known"><span aria-hidden="true">${greens}/${fields.length} details</span><span class="ld-bar" aria-hidden="true"><i style="width:${pct}%"></i></span></p>
+      </div>
+    </div>`;
+}
+
 /** Title, deal pill and the big amount for a RESULT. */
 export function headline(r) {
   if (r.kind === "requirement") {
@@ -174,25 +250,15 @@ export function chitHTML(r, view) {
       ${r.readback.en && r.readback.en !== r.readback.te ? `<p class="readback-en">${esc(r.readback.en)}</p>` : ""}` : "";
   return `
     <article class="story-card" aria-label="${esc(h.title)}">
-      <div class="story-top">
-        <div class="flex flex-wrap items-center gap-2 min-w-0">
-          <span class="pill">${esc(h.pill)}</span>
-          <span class="id-tag">${esc(r.id || "")}</span>
-          ${freshnessChips(L)}
-        </div>
-      </div>
+      ${coverHTML(r, h, fields)}
       ${heard}
       <section class="story-sec" aria-label="The listing">
         ${secLabel(heard ? 2 : 1, "The listing", `<span class="stamp">✓ ${greens} field${greens === 1 ? "" : "s"}${view.via ? ` from 1 ${esc(view.via)}` : ""}</span>`)}
-        <div class="mt-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
-          <h1 class="big-title min-w-0" tabindex="-1" data-page-title>${esc(h.title)}</h1>
-          <p class="big-amount flex-none">${esc(h.big)}${h.small ? `<span class="font-sans text-sm font-medium text-slate-500 tracking-normal">${esc(h.small)}</span>` : ""}</p>
-        </div>
         ${readback}
         <p class="todo-line ${todo ? "" : "ok"}"><span class="dot" aria-hidden="true"></span>${todo
           ? `${todo} thing${todo === 1 ? "" : "s"} to check — fix ${todo === 1 ? "it" : "them"} below, by voice or typing`
           : "All the must-have details are here. Ready to send."}</p>
-        <div class="chips">${fields.map((f) => chipHTML(r, f, view)).join("")}</div>
+        <div class="mt-4">${groupedChips(r, fields, view)}</div>
         <div class="actions">
           <button type="button" class="btn-outline" data-action="hear" aria-label="Hear the read-back">${icon("speaker", "w-4 h-4")} <span>Hear it</span></button>
           <button type="button" id="say-fix" class="btn-outline" data-action="say-fix" aria-pressed="false" aria-label="Say a fix">${icon("mic", "w-4 h-4")} <span>Say a fix</span></button>
@@ -208,12 +274,7 @@ export function chitHTML(r, view) {
 }
 
 function scoreBar(score) {
-  const share = Math.max(0, Math.min(100, Number(score) || 0)) / 100;
-  return `
-    <div class="flex-none w-20 text-right" role="img" aria-label="Match score ${esc(score)} out of 100">
-      <p class="font-num text-[2rem] leading-none" aria-hidden="true">${esc(score)}</p>
-      <div class="score mt-1" aria-hidden="true"><i class="score-fill" data-to="${share.toFixed(2)}"></i></div>
-    </div>`;
+  return scoreRing(score);
 }
 
 function reasonHTML(reason) {
@@ -240,11 +301,12 @@ export function matchRow(r, m, i, { clientName = "", clientId = "" } = {}) {
   const open = !isListing && m.listing_id ? `<a href="#/listings/${esc(m.listing_id)}" class="id-tag underline underline-offset-2">${esc(m.listing_id)} · open</a>` : "";
   return `
     <li class="match ${best ? "best" : ""}">
+      <span class="match-rank" aria-hidden="true">${i + 1}</span>
       ${best ? '<span class="ribbon">Best fit</span>' : ""}
       <div class="flex items-center gap-3">
-        <span class="avatar w-11 h-11 rounded-full flex items-center justify-center text-xs font-bold flex-none" style="background:${colourFor(name)}" aria-hidden="true">${avatar}</span>
+        <span class="av" style="background:${colourFor(name)}" aria-hidden="true">${avatar}</span>
         <div class="min-w-0 flex-1">
-          <p class="font-semibold leading-tight truncate">${esc(label)}${sample}</p>
+          <p class="font-semibold leading-tight truncate" title="${esc(label)}">${esc(label)}${sample}</p>
           ${open}
         </div>
         ${scoreBar(m.score)}
@@ -274,7 +336,7 @@ export function tailHTML(r) {
     <div class="story-tail">
       <section class="story-sec" aria-label="Clients who fit">
         ${secLabel(3, "Clients who fit", count ? `Top ${count} of your saved clients` : "")}
-        ${rows ? `<ul class="matches">${rows}</ul>` : `<div class="py-5 text-center"><p class="text-sm text-slate-600">No saved client fits yet (score 50+). Post it to your broker group below.</p>
+        ${rows ? `<ul class="matches stagger mt-4">${rows}</ul>` : `<div class="py-5 text-center"><p class="text-sm text-slate-600">No saved client fits yet (score 50+). Post it to your broker group below.</p>
           <a href="#/clients" class="btn-outline mt-3">Add a client</a></div>`}
       </section>
       <section class="story-sec" aria-label="Send">
@@ -342,7 +404,7 @@ export function askHTML(r, { save = true } = {}) {
         <div class="actions !mt-3">
           <button type="button" class="btn-outline" data-action="ask-hear" aria-label="Hear the summary of matches">${icon("speaker", "w-4 h-4")} <span>Hear it</span></button>
         </div>
-        ${rows ? `<ul class="matches mt-5">${rows}</ul>` : `<div class="mt-3 rounded-2xl border border-dashed border-slate-300 p-4 text-center">
+        ${rows ? `<ul class="matches stagger mt-5">${rows}</ul>` : `<div class="mt-3 rounded-2xl border border-dashed border-slate-300 p-4 text-center">
           <p class="text-sm font-medium">No listing scores 50+ for this client yet.</p>
           <p class="text-xs text-slate-600 mt-0.5">Post the requirement to your broker group instead.</p></div>`}
       </section>
@@ -361,7 +423,7 @@ export function resultSkeleton() {
   const chips = Array.from({ length: 6 }, () => '<span class="sk h-14"></span>').join("");
   return `
     <div class="story-card" style="border-radius:var(--radius)" aria-busy="true" aria-label="Loading the listing">
-      <span class="sk h-4 w-28"></span>
+      <span class="sk h-[220px] w-full"></span>
       <div class="story-sec"><span class="sk h-10 w-2/3"></span><span class="sk h-6 w-1/3 mt-3"></span>
         <div class="chips">${chips}</div></div>
     </div>`;

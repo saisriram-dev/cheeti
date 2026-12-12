@@ -3,6 +3,7 @@
 import { api, app, loadMe, setSayLang } from "../api.js";
 import { $, confirmSheet, esc, icon, storageGet, storageSet, toast } from "../ui.js";
 import { LANGS, LANG_KEY } from "./welcome.js";
+import { THEMES, setTheme, themePref } from "../lib/theme.js";
 
 export default {
   title: "Settings",
@@ -38,6 +39,13 @@ export default {
             ${LANGS.map(([code, name]) => `<option value="${code}" ${code === (storageGet(LANG_KEY) || "te-en") ? "selected" : ""}>${esc(name)}</option>`).join("")}
           </select>
         </section>` : ""}
+        <section class="card card-pad mt-4" aria-labelledby="theme-title">
+          <h2 id="theme-title" class="card-title">Appearance</h2>
+          <p class="page-sub mt-1">Dark is easier on the eyes at night. System follows your phone.</p>
+          <div class="seg theme-seg mt-4" role="radiogroup" aria-labelledby="theme-title" data-theme-pick>
+            ${THEMES.map(([key, label, ico]) => `<button type="button" role="radio" aria-checked="${key === themePref()}" data-theme-opt="${key}">${icon(ico, "w-4 h-4")} ${esc(label)}</button>`).join("")}
+          </div>
+        </section>
         <section class="card card-pad mt-4" aria-labelledby="payout-title">
           <h2 id="payout-title" class="card-title">Payout account <em>(Razorpay test)</em></h2>
           <p class="page-sub mt-1">Your Razorpay Route linked account id. With Route on, SafeSplit sends your share there automatically.</p>
@@ -56,6 +64,23 @@ export default {
           <button type="button" class="btn-outline w-full mt-4" data-action="logout-all">${icon("logout", "w-4 h-4")} Log out all devices</button>
         </section>`}
       </div>`;
+
+    const pickTheme = (key, focus = false) => {
+      setTheme(key);
+      root.querySelectorAll("[data-theme-opt]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.themeOpt === key)));
+      if (focus) $(`[data-theme-opt="${key}"]`, root).focus();
+    };
+    $("[data-theme-pick]", root).addEventListener("click", (event) => {
+      const b = event.target.closest("[data-theme-opt]");
+      if (b) pickTheme(b.dataset.themeOpt);
+    });
+    $("[data-theme-pick]", root).addEventListener("keydown", (event) => {   // radio group: arrows move the pick
+      if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
+      event.preventDefault();
+      const keys = THEMES.map((t) => t[0]);
+      const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : -1;
+      pickTheme(keys[(keys.indexOf(themePref()) + step + keys.length) % keys.length], true);
+    });
 
     root.addEventListener("click", async (event) => {
       const el = event.target.closest('[data-action="logout-all"]');

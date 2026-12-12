@@ -1,5 +1,7 @@
 // fetch wrapper + the app's shared state (health, the broker, small caches).
 
+import { actionKey, hold } from "./lib/busy.js";
+
 const REQUEST_TIMEOUT_MS = 20000;
 
 /** Shared state. Pages read it; main.js keeps `me` fresh. */
@@ -20,12 +22,18 @@ export function friendly(message) {
 }
 
 /** fetch JSON with a timeout; never throws. Returns {ok, status, data, error}.
- *  `form` sends FormData (uploads) instead of a JSON body. */
+ *  `form` sends FormData (uploads) instead of a JSON body.
+ *  Writes carry an Idempotency-Key (one per tap: a double tap or a retry gets the first answer)
+ *  and keep the tapped button busy until the answer is in (F14). */
 export async function api(path, { method = "GET", body, form, timeout = REQUEST_TIMEOUT_MS } = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeout);
+  const write = method !== "GET" && method !== "HEAD";
+  const action = write ? actionKey(path) : null;
+  const release = action ? hold(action.btn) : () => {};
   try {
     const opts = { method, headers: {}, signal: controller.signal, credentials: "same-origin" };
+    if (action) opts.headers["Idempotency-Key"] = action.key;
     if (form) {
       opts.body = form;
     } else if (body !== undefined) {
@@ -52,6 +60,7 @@ export async function api(path, { method = "GET", body, form, timeout = REQUEST_
     return { ok: false, status: 0, error: "Can't reach Cheeti right now. Check your connection and retry." };
   } finally {
     clearTimeout(timer);
+    release();
   }
 }
 

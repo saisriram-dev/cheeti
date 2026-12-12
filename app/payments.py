@@ -20,6 +20,7 @@ from datetime import datetime, timedelta, timezone
 import httpx
 
 from app import config
+from app.util.errors import CheetiError
 
 log = logging.getLogger("cheeti")
 SANDBOX = "sandbox"
@@ -38,13 +39,8 @@ _TRANSPORT: httpx.BaseTransport | None = None   # tests put an httpx.MockTranspo
 _ROUTE: dict = {}         # the one Route check per process: {"active": bool, "why": str}
 
 
-class PaymentError(Exception):
+class PaymentError(CheetiError):
     """A payment step failed; the message is safe to show, `status` is the HTTP status."""
-
-    def __init__(self, message: str, status: int = 400) -> None:
-        super().__init__(message)
-        self.message = message
-        self.status = status
 
 
 def provider() -> str:

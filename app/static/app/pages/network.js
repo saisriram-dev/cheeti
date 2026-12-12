@@ -3,7 +3,9 @@
 
 import { api, app, loadNetwork } from "../api.js";
 import { rupees } from "../components/deals.js";
+import { plainName as plain } from "../lib/format.js";
 import { sayText, trustChip } from "../components/safesplit.js";
+import { fillRings, scoreRing, statusPill } from "../components/kit.js";
 import { $, choiceLabel, confirmSheet, emptyState, errorState, esc, icon, inr, money, sheet, shortDate,
   skeletonCards, storageGet, storageSet, toast } from "../ui.js";
 
@@ -17,7 +19,6 @@ const SALE_RATE = 0.01;
 let lastTab = null;   // keep the tab while moving around the app (not across brokers)
 document.addEventListener("cheeti:me", () => { lastTab = null; });
 
-const plain = (name) => String(name || "").replace(/\s*\((sample|demo)\)/i, "").trim();
 
 /** "₹28k–30k" / "₹65–70 L". */
 const bandOf = (x) => x.rent_band || x.price_band || "";
@@ -25,6 +26,17 @@ const bandOf = (x) => x.rent_band || x.price_band || "";
 function bhkText(bhk) {
   const list = Array.isArray(bhk) ? bhk : [bhk];
   return list.filter((b) => b !== null && b !== undefined).map((b) => `${b}BHK`).join(" / ");
+}
+
+/** The blind cover: a blurred stand-in "photo", a lock, the score. Nothing real is behind the blur. */
+function blindCover({ top = "", score = null, lock = "Hidden until you both agree", open = false }) {
+  return `
+    <div class="blind${open ? " is-open" : ""}">
+      ${top ? `<p class="blind-for">${top}</p>` : ""}
+      <span class="blind-lock">${icon(open ? "check" : "lock", "w-3.5 h-3.5")}${esc(lock)}</span>
+      <span class="blind-lines" aria-hidden="true"><i></i><i></i><i></i></span>
+      ${score !== null ? scoreRing(score) : ""}
+    </div>`;
 }
 
 function chips(items) {
@@ -114,13 +126,8 @@ function oppCard(o) {
   const who = plain(o.my_client.first_name);
   return `
     <li class="net-card${o.status === "countered" ? " net-card-you" : ""}">
-      <div class="flex items-start justify-between gap-3">
-        <div class="min-w-0">
-          <p class="eyebrow">For <a href="#/clients/${esc(o.my_client.id)}" class="underline-offset-2 hover:underline">${esc(o.my_client.first_name)}</a></p>
-          <p class="net-line mt-1">${esc(bhkText(o.bhk))} · ${esc(o.locality || "Area?")} · <span class="font-num">${esc(bandOf(o))}</span></p>
-        </div>
-        <span class="net-score" aria-label="${esc(o.score)}% match">${esc(o.score)}%</span>
-      </div>
+      ${blindCover({ top: `For <a href="#/clients/${esc(o.my_client.id)}">${esc(o.my_client.first_name)}</a>`, score: o.score })}
+      <p class="net-line">${esc(bhkText(o.bhk))} · ${esc(o.locality || "Area?")} · <span class="font-num">${esc(bandOf(o))}</span></p>
       <div class="mt-2 flex flex-wrap gap-1.5">${trustChip(o)}${chips([o.deal === "sale" ? "For sale" : "For rent", choiceLabel("furnishing", o.furnishing),
         choiceLabel("parking", o.parking), choiceLabel("tenant", o.tenant), o.available_from ? `From ${shortDate(o.available_from)}` : ""])}</div>
       <ul class="net-reasons mt-2">${(o.reasons || []).map((r) => `<li>${esc(r)}</li>`).join("")}</ul>
@@ -185,13 +192,8 @@ function requestCard(r) {
       </div>`;
   return `
     <li class="net-card${myMove ? " net-card-you" : ""}">
-      <div class="flex items-start justify-between gap-3">
-        <div class="min-w-0">
-          <p class="eyebrow">A broker has a client for</p>
-          <p class="net-line mt-1"><a href="#/listings/${esc(L.id)}" class="underline-offset-2 hover:underline"><span class="id-tag">${esc(L.id)}</span> ${esc(L.locality || "")} ${esc(L.bhk ? `${L.bhk}BHK` : "")}${L.rent ? ` ₹${esc(inr(L.rent))}` : (L.price ? ` ₹${esc(money(L.price))}` : "")}</a></p>
-        </div>
-        <span class="net-score" aria-label="${esc(c.score)}% match">${esc(c.score)}%</span>
-      </div>
+      ${blindCover({ top: "A broker has a client for", score: c.score, lock: "Client + broker hidden" })}
+      <p class="net-line"><a href="#/listings/${esc(L.id)}" class="underline-offset-2 hover:underline"><span class="id-tag">${esc(L.id)}</span> ${esc(L.locality || "")} ${esc(L.bhk ? `${L.bhk}BHK` : "")}${L.rent ? ` ₹${esc(inr(L.rent))}` : (L.price ? ` ₹${esc(money(L.price))}` : "")}</a></p>
       <p class="text-sm mt-2"><b>Their client wants:</b> ${esc(want.join(" · "))}</p>
       <div class="mt-2 flex flex-wrap gap-1.5">${trustChip(r)}</div>
       <p class="net-hidden mt-2">${icon("lock", "w-3.5 h-3.5 flex-none")}<span>No name, number or broker until you both agree. They don't see your owner or exact address either.</span></p>
@@ -220,8 +222,8 @@ function safeSplitLine(a) {
   if (!s) return "";
   const text = s.settlement_status ? SS_LABEL[s.settlement_status] || s.settlement_status
     : (s.agreement_status === "signed" ? "Agreement signed by both · Deal Lock on" : (s.i_signed ? "You signed · waiting for your partner" : "Sign the co-broking agreement with your PIN"));
-  const tone = s.agreement_status !== "signed" && !s.i_signed ? "tag-amber" : (s.settlement_status === "released" || s.settlement_status === "settled_direct" ? "tag-green" : "tag-paper");
-  return `<p class="mt-3"><span class="tag ${tone}">${icon("shield", "w-3.5 h-3.5")} ${esc(text)}</span></p>`;
+  const status = s.settlement_status || (s.agreement_status === "signed" ? "signed" : "draft");
+  return `<p class="mt-3 flex flex-wrap items-center gap-1.5">${statusPill(status, text)}</p>`;
 }
 
 function safeSplitButton(a) {
@@ -241,8 +243,7 @@ function activeCard(a) {
     c.move_in ? `move-in ${shortDate(c.move_in)}` : ""].filter(Boolean).join(" · ");
   return `
     <li class="net-card">
-      <p class="flex flex-wrap items-center gap-1.5"><span class="tag tag-green">Co-deal</span><span class="id-tag">${esc(a.intro_id)}</span>
-        <span class="text-xs text-slate-600">${a.side === "client" ? "your client · their flat" : "their client · your flat"}</span></p>
+      ${blindCover({ top: `Co-deal ${esc(a.intro_id)} · ${a.side === "client" ? "your client · their flat" : "their client · your flat"}`, lock: "Revealed · split agreed by both", open: true })}
       ${partnerBlock(a.partner)}
       <p class="text-sm mt-3"><b>Flat:</b> ${esc(flat)}</p>
       <p class="text-sm mt-1"><b>Client:</b> ${esc(person)} — ${esc(want)}</p>
@@ -261,11 +262,11 @@ function activeCard(a) {
 
 const EMPTY = {
   for: () => emptyState({ eyebrow: "No blind matches yet", say: "When another broker shares a flat that fits one of your clients, it shows up here.",
-    sub: "Add your clients so Cheeti can find matches for them.", href: "#/clients", label: "See my clients" }),
+    sub: "Add your clients so Cheeti can find matches for them.", href: "#/clients", label: "See my clients", art: "network" }),
   requests: () => emptyState({ eyebrow: "No requests yet", say: "Share a listing blind and brokers with a matching client can ask for an intro.",
-    sub: "Open a listing and flip “Share blind to Cheeti Network”.", href: "#/listings", label: "Pick a listing to share" }),
+    sub: "Open a listing and flip “Share blind to Cheeti Network”.", href: "#/listings", label: "Pick a listing to share", art: "network" }),
   active: () => emptyState({ eyebrow: "No co-deals yet", say: "An accepted intro becomes a co-deal: both brokers see each other and earn together.",
-    action: "tab-for", label: "See matches for my clients" }),
+    action: "tab-for", label: "See matches for my clients", art: "network" }),
 };
 
 export default {
@@ -293,13 +294,16 @@ export default {
       if (!list) return `<div class="grid gap-3">${skeletonCards(2, "h-48")}</div>`;
       if (!list.length) return EMPTY[tab]();
       const card = { for: oppCard, requests: requestCard, active: activeCard }[tab];
-      return `<ul class="net-list">${list.map(card).join("")}</ul>`;
+      return `<ul class="net-list${animate ? " stagger" : ""}">${list.map(card).join("")}</ul>`;
     };
 
+    let animate = true;   // cards fade up when a tab opens, not on every background refresh
     const paint = () => {
       $("[data-tabs]", root).innerHTML = tabsHTML();
       $("#net-panel", root).setAttribute("aria-labelledby", `net-tab-${tab}`);
       $("#net-panel", root).innerHTML = panelHTML();
+      fillRings($("#net-panel", root));
+      if (data[tab]) animate = false;
     };
 
     root.innerHTML = `
@@ -346,6 +350,7 @@ export default {
     };
 
     const setTab = (name, focus = false) => {
+      animate = name !== tab;
       tab = name;
       lastTab = name;
       paint();
