@@ -2,6 +2,7 @@
 
 import { api, app, loadBilling, loadNetwork, loadSamples, shortName } from "../api.js";
 import { countUp, whenText } from "../components/deals.js";
+import { homeLines, sayText } from "../components/safesplit.js";
 import { bigMicHTML, bindBigMic } from "../components/mic.js";
 import { $, esc, icon, sheet, closeSheet, toast } from "../ui.js";
 import { VOICE_ERRORS, say, sendNote } from "../voice.js";
@@ -104,6 +105,7 @@ export default {
               <p class="brief-text mt-3 text-sm" data-brief-text hidden></p>
             </section>
             <a href="#/network" class="card card-pad net-home" data-net-home hidden></a>
+            <div class="grid gap-2" data-ss-home aria-live="polite" hidden></div>
             <nav class="quick" aria-label="Quick actions">
               <a href="#/ask"><span class="q-ico">${icon("ask", "w-5 h-5")}</span>Ask inventory<span class="q-sub">Find a flat for a client</span></a>
               <a href="#/inbox"><span class="q-ico">${icon("inbox", "w-5 h-5")}</span>Group inbox<span class="q-sub">Clean a WhatsApp group</span></a>
@@ -252,9 +254,24 @@ export default {
         <span class="min-w-0 flex-1"><b class="block">${esc(head)}</b>
         <span class="block text-xs text-slate-600">${esc(sub)}</span></span>${icon("chev", "w-5 h-5 flex-none")}` : "";
     };
-    const onNet = () => { if (alive()) drawNet(); else document.removeEventListener("cheeti:network", onNet); };
+    /** SafeSplit cards: "Money in SafeSplit: ₹13,020 releases in 2 days", "Settlement due". */
+    const drawSafeSplit = async () => {
+      const res = await api("/api/trust/me");
+      const box = $("[data-ss-home]", root);
+      if (!alive() || !box || !res.ok) return;
+      const lines = homeLines(res.data).slice(0, 3);
+      const paused = res.data.paused;
+      box.hidden = !lines.length && !paused;
+      box.innerHTML = (paused ? `<p class="ss-paused" role="alert">${icon("lock", "w-5 h-5 flex-none")} ${sayText(paused.say)}</p>` : "")
+        + lines.map((l) => `<a href="${esc(l.href)}" class="card card-pad ss-home ss-${esc(l.tone)}">
+          <span class="q-ico">${icon(l.tone === "held" ? "shield" : "rupee", "w-5 h-5")}</span>
+          <span class="min-w-0 flex-1"><b class="block font-num">${esc(l.head)}</b><span class="block text-xs text-slate-600">${esc(l.sub)}</span></span>
+          ${icon("chev", "w-5 h-5 flex-none")}</a>`).join("");
+    };
+    const onNet = () => { if (alive()) { drawNet(); drawSafeSplit(); } else document.removeEventListener("cheeti:network", onNet); };
     document.addEventListener("cheeti:network", onNet);
     drawNet();
+    drawSafeSplit();
     loadNetwork();
     loadBrief();
     loadMoney();

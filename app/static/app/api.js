@@ -40,6 +40,9 @@ export async function api(path, { method = "GET", body, form, timeout = REQUEST_
       const said = data.say && (data.say.en || "");
       return { ok: false, status: 402, error: friendly(said || "Plan limit reached"), data };
     }
+    if (res.status === 423 && data && data.error === "network paused") {   // SafeSplit: an overdue settlement
+      return { ok: false, status: 423, error: friendly(data.say && data.say.en), data };
+    }
     if (!res.ok) return { ok: false, status: res.status, error: friendly(data && data.error), data };
     return { ok: true, status: res.status, data };
   } catch (err) {
@@ -84,9 +87,23 @@ export async function loadBilling() {
 }
 
 /** The broker's language as a say-key: te / hi / en. */
+const SAY_KEY = "cheeti.say";   // English / Telugu / Hindi picked on a SafeSplit screen
+const PICKED_KEY = "cheeti.lang";  // the language picked on the welcome screen
+
+function stored(key) {
+  try { return localStorage.getItem(key); } catch (_) { return null; }
+}
+
+/** en | te | hi: the switch on SafeSplit screens, else (demo brokers) the welcome pick, else the profile. */
 export function sayLang(me = app.me) {
-  const lang = (me && me.language) || "te-en";
+  const picked = stored(SAY_KEY);
+  if (picked === "en" || picked === "te" || picked === "hi") return picked;
+  const lang = (me && me.is_demo !== false && stored(PICKED_KEY)) || (me && me.language) || stored(PICKED_KEY) || "te-en";
   return lang.startsWith("hi") ? "hi" : (lang === "en" ? "en" : "te");
+}
+
+export function setSayLang(lang) {
+  try { if (lang) localStorage.setItem(SAY_KEY, lang); else localStorage.removeItem(SAY_KEY); } catch (_) { /* private mode */ }
 }
 
 export async function loadSamples() {

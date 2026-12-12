@@ -105,6 +105,8 @@ class AmendIn(BaseModel):
 class FixIn(BaseModel):
     field: str
     value: Any = None
+    closed_to: str | None = None   # F09C: who took it, when status -> closed on a locked co-deal
+    intro_id: str | None = None
 
 
 def error(message: str, status: int = 400) -> JSONResponse:
@@ -234,9 +236,24 @@ def amend(listing_id: str, body: AmendIn, request: Request) -> JSONResponse:
 
 @app.post("/api/listings/{listing_id}/fix")
 def fix(listing_id: str, body: FixIn, request: Request) -> JSONResponse:
-    """Set one field to a typed or picked value."""
+    """Set one field to a typed or picked value (status closed/active runs the Deal Lock)."""
+    from app import trust
+
+    owner = broker_id(request)
+    listing_id = listing_id.strip().upper()
+    status = str(body.value or "").strip().lower() if body.field == "status" else None
     try:
-        result = pipeline.fix_listing(listing_id, body.field, body.value, broker_id(request))
+        if status == "closed" and store.get_listing(listing_id, owner):
+            ask = trust.ask_who(owner, listing_id, "en", body.closed_to, body.intro_id)
+            if ask:
+                return JSONResponse(ask, status_code=409)
+        result = pipeline.fix_listing(listing_id, body.field, body.value, owner)
+        if result and status == "closed":
+            trust.on_listing_closed(owner, listing_id, body.closed_to, body.intro_id)
+        elif result and status == "active":
+            trust.on_reopened(owner, listing_id)
+    except trust.TrustError as exc:
+        return JSONResponse({"error": exc.message, **exc.extra}, status_code=exc.status)
     except ValueError as exc:
         return error(str(exc))
     return JSONResponse(result) if result else error("Listing not found", 404)

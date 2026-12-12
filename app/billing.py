@@ -47,9 +47,12 @@ def _next_invoice_id(conn: sqlite3.Connection, year: int) -> str:
 
 def _checkout_view(row: dict) -> dict:
     sandbox = row["provider"] == payments.SANDBOX
+    razorpay = row["provider"] == payments.RAZORPAY and row["status"] == "created" and row.get("provider_ref")
     return {**row, "label": plans.plan(row["plan"])["label"],
             "pay_url": f"#/pay/{row['id']}", "sandbox": sandbox,
             "sandbox_note": payments.SANDBOX_NOTE if sandbox else None,
+            "badge": payments.badge(row["provider"]),
+            "razorpay": payments.checkout_options(row["provider_ref"], row["total_paise"], "plan") if razorpay else None,
             "amount": plans.inr(row["amount_paise"]), "gst": plans.inr(row["gst_paise"]),
             "total": plans.inr(row["total_paise"])}
 
@@ -128,20 +131,55 @@ def confirm(broker_id: str, checkout_id: str, payment_id: str = "", signature: s
                               (checkout["id"],)).fetchone()[0]
         if status == "paid":  # a double tap: the other request won
             raise BillingError("This checkout is already paid", 409)
-        until = entitlements.activate(conn, broker_id, checkout["plan"], checkout["period"],
-                                      checkout["coupon"], moment)
-        conn.execute("UPDATE checkouts SET status = 'paid', paid_at = ? WHERE id = ?",
-                     (entitlements.stamp(moment), checkout["id"]))
-        invoice_id = _next_invoice_id(conn, moment.year)
-        conn.execute(
-            "INSERT INTO invoices (id, broker_id, checkout_id, lines, subtotal_paise, gst_paise, "
-            "total_paise, issued_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (invoice_id, broker_id, checkout["id"], json.dumps(_lines(checkout)),
-             checkout["amount_paise"], checkout["gst_paise"], checkout["total_paise"],
-             entitlements.stamp(moment)))
+        if checkout["provider"] == payments.SANDBOX:
+            payments.record(conn, f"sandbox_{checkout['provider_ref']}", provider_name=payments.SANDBOX,
+                            source="confirm", event="sandbox.paid", order_id=checkout["provider_ref"],
+                            amount_paise=checkout["total_paise"], status="paid", purpose="plan",
+                            ref=checkout["id"])
+        invoice_id, until = _activate(conn, broker_id, checkout, moment)
     return {"checkout": get_checkout(broker_id, checkout["id"]), "invoice_id": invoice_id,
             "invoice_url": f"/api/billing/invoices/{invoice_id}", "plan_until": until,
             "plan": entitlements.plan_of(broker_id)}
+
+
+def paid_by_order(order_id: str, payment_id: str, amount_paise: int | None = None) -> dict | None:
+    """A VERIFIED Razorpay payment (checkout signature or webhook) for a plan order: activate
+    the plan + one invoice. Idempotent: a second call for the same order changes nothing.
+    None when the order isn't a plan checkout."""
+    moment = entitlements.now()
+    with store.connect() as conn:
+        rows = _rows(conn, "SELECT * FROM checkouts WHERE provider = ? AND provider_ref = ?",
+                     (payments.RAZORPAY, order_id))
+        if not rows:
+            return None
+        checkout = rows[0]
+        if checkout["status"] == "paid":
+            invoice = conn.execute("SELECT id FROM invoices WHERE checkout_id = ?", (checkout["id"],)).fetchone()
+            return {"kind": "plan", "checkout_id": checkout["id"], "already": True,
+                    "invoice_id": invoice[0] if invoice else None, "broker_id": checkout["broker_id"]}
+        if amount_paise is not None and amount_paise != checkout["total_paise"]:
+            return {"kind": "plan", "checkout_id": checkout["id"], "already": False,
+                    "ignored": "amount differs from the checkout", "broker_id": checkout["broker_id"]}
+        invoice_id, until = _activate(conn, checkout["broker_id"], checkout, moment)
+    return {"kind": "plan", "checkout_id": checkout["id"], "already": False, "invoice_id": invoice_id,
+            "invoice_url": f"/api/billing/invoices/{invoice_id}", "plan_until": until,
+            "broker_id": checkout["broker_id"]}
+
+
+def _activate(conn, broker_id: str, checkout: dict, moment) -> tuple[str, str]:
+    """Plan on, checkout paid, ONE invoice (inside the caller's write transaction)."""
+    until = entitlements.activate(conn, broker_id, checkout["plan"], checkout["period"],
+                                  checkout["coupon"], moment)
+    conn.execute("UPDATE checkouts SET status = 'paid', paid_at = ? WHERE id = ?",
+                 (entitlements.stamp(moment), checkout["id"]))
+    invoice_id = _next_invoice_id(conn, moment.year)
+    conn.execute(
+        "INSERT INTO invoices (id, broker_id, checkout_id, lines, subtotal_paise, gst_paise, "
+        "total_paise, issued_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (invoice_id, broker_id, checkout["id"], json.dumps(_lines(checkout)),
+         checkout["amount_paise"], checkout["gst_paise"], checkout["total_paise"],
+         entitlements.stamp(moment)))
+    return invoice_id, until
 
 
 def invoices(broker_id: str) -> list[dict]:
@@ -222,5 +260,6 @@ def me(broker: dict) -> dict:
     return {"plan": entitlements.plan_of(broker["id"], via_default),
             "usage": entitlements.usage(broker["id"], via_default),
             "invoices": invoices(broker["id"]), "provider": payments.provider(),
+            "badge": payments.badge(),
             "sandbox": payments.provider() == payments.SANDBOX,
             "sandbox_note": payments.SANDBOX_NOTE, "gst_pct": plans.GST_PCT}

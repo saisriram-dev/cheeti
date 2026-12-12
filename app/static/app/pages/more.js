@@ -21,6 +21,15 @@ function networkSub() {
   return "Co-broke without showing your inventory";
 }
 
+/** SafeSplit: what needs me, else what it is. */
+function trustSub() {
+  const n = app.network || {};
+  if (n.settlements_due) return `${n.settlements_due} settlement${n.settlements_due === 1 ? "" : "s"} to pay`;
+  if (n.disputes_open) return `${n.disputes_open} open dispute${n.disputes_open === 1 ? "" : "s"}`;
+  if (n.held_paise) return "Money held in SafeSplit";
+  return "Trust score, settlements, evidence";
+}
+
 /** "Pro trial · 9 days left", "Free · upgrade any time", "Pro · ₹299 founding". */
 function planSub() {
   const p = app.billing && app.billing.plan;
@@ -50,6 +59,7 @@ export default {
           ${item({ href: "#/plans", ico: "rupee", title: "Plan & billing", sub: planSub() })}
           ${item({ href: "#/team", ico: "users", title: "Team", sub: "Team plan: up to 5 brokers, one dashboard" })}
           ${item({ href: "#/network", ico: "network", title: "Network", sub: networkSub() })}
+          ${item({ href: "#/trust", ico: "shield", title: "Trust & payments", sub: trustSub() })}
           ${item({ href: "#/stats", ico: "stats", title: "Stats", sub: "Listings, matches, deals · soon" })}
           ${item({ href: "#/settings", ico: "gear", title: "Settings", sub: "Name, city, language" })}
           ${item({ action: "lock", ico: "lock", title: "Lock", sub: "PIN to open again · locks itself after 5 minutes idle" })}

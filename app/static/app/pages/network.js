@@ -3,6 +3,7 @@
 
 import { api, app, loadNetwork } from "../api.js";
 import { rupees } from "../components/deals.js";
+import { sayText, trustChip } from "../components/safesplit.js";
 import { $, choiceLabel, confirmSheet, emptyState, errorState, esc, icon, inr, money, sheet, shortDate,
   skeletonCards, storageGet, storageSet, toast } from "../ui.js";
 
@@ -120,7 +121,7 @@ function oppCard(o) {
         </div>
         <span class="net-score" aria-label="${esc(o.score)}% match">${esc(o.score)}%</span>
       </div>
-      <div class="mt-2 flex flex-wrap gap-1.5">${chips([o.deal === "sale" ? "For sale" : "For rent", choiceLabel("furnishing", o.furnishing),
+      <div class="mt-2 flex flex-wrap gap-1.5">${trustChip(o)}${chips([o.deal === "sale" ? "For sale" : "For rent", choiceLabel("furnishing", o.furnishing),
         choiceLabel("parking", o.parking), choiceLabel("tenant", o.tenant), o.available_from ? `From ${shortDate(o.available_from)}` : ""])}</div>
       <ul class="net-reasons mt-2">${(o.reasons || []).map((r) => `<li>${esc(r)}</li>`).join("")}</ul>
       <p class="net-hidden mt-2">${icon("lock", "w-3.5 h-3.5 flex-none")}<span>Exact amount, address, owner and broker stay hidden until you both agree.</span></p>
@@ -192,6 +193,7 @@ function requestCard(r) {
         <span class="net-score" aria-label="${esc(c.score)}% match">${esc(c.score)}%</span>
       </div>
       <p class="text-sm mt-2"><b>Their client wants:</b> ${esc(want.join(" · "))}</p>
+      <div class="mt-2 flex flex-wrap gap-1.5">${trustChip(r)}</div>
       <p class="net-hidden mt-2">${icon("lock", "w-3.5 h-3.5 flex-none")}<span>No name, number or broker until you both agree. They don't see your owner or exact address either.</span></p>
       ${decide}
     </li>`;
@@ -207,6 +209,25 @@ function partnerBlock(p) {
       <div class="min-w-0"><p class="font-semibold">${esc(p.name)}</p><p class="text-xs text-slate-600">${esc(p.city || "")}${p.phone_masked ? ` · <span class="font-num">${esc(p.phone_masked)}</span>` : ""}</p></div>
       ${chat}
     </div>`;
+}
+
+const SS_LABEL = { due: "Settlement due", overdue: "Settlement overdue", awaiting_payment: "Waiting for payment", held: "Money in SafeSplit",
+  released: "Released", settled_direct: "Settled directly", disputed: "Disputed · money frozen" };
+
+/** SafeSplit state on a co-deal card. */
+function safeSplitLine(a) {
+  const s = a.safesplit;
+  if (!s) return "";
+  const text = s.settlement_status ? SS_LABEL[s.settlement_status] || s.settlement_status
+    : (s.agreement_status === "signed" ? "Agreement signed by both · Deal Lock on" : (s.i_signed ? "You signed · waiting for your partner" : "Sign the co-broking agreement with your PIN"));
+  const tone = s.agreement_status !== "signed" && !s.i_signed ? "tag-amber" : (s.settlement_status === "released" || s.settlement_status === "settled_direct" ? "tag-green" : "tag-paper");
+  return `<p class="mt-3"><span class="tag ${tone}">${icon("shield", "w-3.5 h-3.5")} ${esc(text)}</span></p>`;
+}
+
+function safeSplitButton(a) {
+  const s = a.safesplit;
+  if (s && s.agreement_status === "draft" && !s.i_signed) return "Sign agreement";
+  return "Open co-deal";
 }
 
 function activeCard(a) {
@@ -228,7 +249,11 @@ function activeCard(a) {
       <p class="text-sm mt-2"><b>Split agreed by both:</b> you ${esc(a.split.mine)}% · them ${esc(a.split.theirs)}%${a.commission_expected ? ` · you ≈ <b class="font-num">${esc(rupees(a.commission_expected))}</b>` : ""}</p>
       ${a.fee ? `<p class="text-sm font-semibold mt-2 font-num">${esc(a.fee.line)}</p>` : ""}
       <p class="net-fee mt-2">${esc(a.fee_note)}</p>
-      ${a.deal ? `<a href="#/deals" class="btn-outline btn-sm mt-3">${icon("deals", "w-4 h-4")} Deal ${esc(a.deal.id)} in Deals</a>` : ""}
+      ${safeSplitLine(a)}
+      <div class="mt-3 flex flex-wrap gap-2">
+        <a href="#/network/deal/${esc(a.intro_id)}" class="btn-ink btn-sm">${icon("shield", "w-4 h-4")} ${esc(safeSplitButton(a))}</a>
+        ${a.deal ? `<a href="#/deals" class="btn-outline btn-sm">${icon("deals", "w-4 h-4")} Deal ${esc(a.deal.id)} in Deals</a>` : ""}
+      </div>
     </li>`;
 }
 
@@ -286,6 +311,7 @@ export default {
           </div>
           <p class="page-sub">Co-broke with other brokers without showing your inventory. Blind until both say yes.</p>
         </div>
+        <div data-paused></div>
         <div class="seg seg-3" role="tablist" aria-label="Network" data-tabs></div>
         <div id="net-panel" role="tabpanel" tabindex="0" aria-live="polite"></div>
       </div>`;
@@ -309,6 +335,12 @@ export default {
       data.requests = reqs.data;
       data.active = act.data;
       paint();
+      api("/api/trust/me").then((t) => {   // SafeSplit: an overdue settlement pauses MY requests
+        const box = $("[data-paused]", root);
+        if (!alive() || !box || !t.ok) return;
+        const p = t.data.paused;
+        box.innerHTML = p ? `<p class="ss-paused" role="alert">${icon("lock", "w-5 h-5 flex-none")} ${sayText(p.say)} <a href="#/network/deal/${esc(p.intro_id)}" class="underline">Settle now</a></p>` : "";
+      });
       await loadNetwork();
       seen = JSON.stringify(app.network);
     };

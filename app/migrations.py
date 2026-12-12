@@ -251,6 +251,110 @@ def m009_plans(conn: sqlite3.Connection) -> None:
         entitlements.apply_demo_plan(conn, broker_id)
 
 
+def m010_safesplit(conn: sqlite3.Connection) -> None:
+    """Cheeti SafeSplit (F09C): signed agreements, settlements, disputes, the hash-chained
+    trust ledger, notifications, and the open "who took it?" voice question."""
+    _run(conn, """
+    CREATE TABLE IF NOT EXISTS agreements (
+        id TEXT PRIMARY KEY,
+        intro_id TEXT NOT NULL UNIQUE,
+        terms TEXT NOT NULL,
+        terms_hash TEXT NOT NULL,
+        client_signed_at TEXT,
+        listing_signed_at TEXT,
+        status TEXT NOT NULL DEFAULT 'draft',
+        lock_until TEXT,
+        closure TEXT,
+        created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS settlements (
+        id TEXT PRIMARY KEY,
+        intro_id TEXT NOT NULL,
+        trigger TEXT NOT NULL,
+        amount_total_paise INTEGER NOT NULL,
+        collected_by_broker_id TEXT NOT NULL,
+        method TEXT NOT NULL DEFAULT 'none',
+        status TEXT NOT NULL DEFAULT 'due',
+        due_at TEXT NOT NULL,
+        paid_at TEXT,
+        release_after TEXT,
+        released_at TEXT,
+        provider TEXT,
+        provider_ref TEXT,
+        breakdown TEXT NOT NULL DEFAULT '{}',
+        confirmations TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_settlements_one_open ON settlements (intro_id)
+        WHERE status != 'cancelled';
+    CREATE INDEX IF NOT EXISTS idx_settlements_collector ON settlements (collected_by_broker_id, status);
+    CREATE TABLE IF NOT EXISTS disputes (
+        id TEXT PRIMARY KEY,
+        settlement_id TEXT NOT NULL,
+        opened_by TEXT NOT NULL,
+        reason TEXT NOT NULL,
+        note TEXT,
+        status TEXT NOT NULL DEFAULT 'open',
+        resolution TEXT NOT NULL DEFAULT '{}',
+        opened_at TEXT NOT NULL,
+        resolved_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_disputes_settlement ON disputes (settlement_id, status);
+    CREATE TABLE IF NOT EXISTS trust_ledger (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        intro_id TEXT NOT NULL,
+        at TEXT NOT NULL,
+        actor TEXT NOT NULL,
+        event TEXT NOT NULL,
+        data TEXT NOT NULL DEFAULT '{}',
+        prev_hash TEXT NOT NULL,
+        hash TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_ledger_intro ON trust_ledger (intro_id, id);
+    CREATE TABLE IF NOT EXISTS notifications (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        broker_id TEXT NOT NULL,
+        at TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        text TEXT NOT NULL,
+        link TEXT,
+        read INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS idx_notifications_broker ON notifications (broker_id, read, id);
+    CREATE TABLE IF NOT EXISTS trust_pending (
+        broker_id TEXT PRIMARY KEY,
+        listing_id TEXT NOT NULL,
+        language TEXT NOT NULL DEFAULT 'en',
+        asked_at TEXT NOT NULL
+    )""")
+    from app import trust  # late import: trust imports store, store imports us
+
+    trust.backfill_agreements(conn)  # co-deals accepted before F09C get a draft to sign
+
+
+def m011_razorpay(conn: sqlite3.Connection) -> None:
+    """Real payments (F09D): one row per payment event (webhook id or checkout confirm) so a
+    repeat never counts twice; only ids, amount, status and method type, never card/UPI/payload.
+    Brokers can save a Razorpay Route linked account id (acc_...) for automatic payouts."""
+    _run(conn, """
+    CREATE TABLE IF NOT EXISTS payment_events (
+        event_id TEXT PRIMARY KEY,
+        provider TEXT NOT NULL,
+        source TEXT NOT NULL,
+        event TEXT NOT NULL,
+        order_id TEXT,
+        payment_id TEXT,
+        amount_paise INTEGER,
+        status TEXT,
+        method TEXT,
+        purpose TEXT,
+        ref TEXT,
+        at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_payment_events_order ON payment_events(order_id)""")
+    ensure_column(conn, "brokers", "payout_account", "TEXT")
+
+
 MIGRATIONS: list[tuple[int, str, Callable[[sqlite3.Connection], None]]] = [
     (1, "core listings + clients", m001_core),
     (2, "accounts + sessions", m002_accounts),
@@ -261,6 +365,8 @@ MIGRATIONS: list[tuple[int, str, Callable[[sqlite3.Connection], None]]] = [
     (7, "cheeti network", m007_network),
     (8, "network split offers", m008_split_offers),
     (9, "plans + billing", m009_plans),
+    (10, "safesplit + trust", m010_safesplit),
+    (11, "razorpay payment events + payout accounts", m011_razorpay),
 ]
 LATEST = MIGRATIONS[-1][0]
 

@@ -216,7 +216,10 @@ def delete_everything(broker_id: str, confirm: str, pin: str) -> bool:
         auth.reset_demo(broker_id)
         log_event(broker_id, "data_deleted")
         return False
+    from app import trust  # late import: trust imports network, network imports us
+
     with connect() as conn:
-        store.delete_broker_rows(conn, broker_id, keep=())
+        trust.keep_records(conn, broker_id)  # the partner's proof stays, my name becomes "Deleted broker"
+        store.delete_broker_rows(conn, broker_id, keep=(), keep_records=True)
         conn.execute("DELETE FROM brokers WHERE id = ?", (broker_id,))
     return True

@@ -9,7 +9,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from app import auth, brief, commands, deals, pipeline
+from app import auth, brief, commands, deals, pipeline, trust
 
 router = APIRouter()
 log = logging.getLogger("cheeti")
@@ -17,6 +17,10 @@ log = logging.getLogger("cheeti")
 
 class CommandIn(BaseModel):
     text: str = ""
+    closed_to: str | None = None   # F09C Deal Lock answer: partner_client | own_client | other
+    intro_id: str | None = None    # which partner's client, when there are several
+    amount_rupees: str | int | None = None  # the commission really collected (optional)
+    inline_question: bool = False  # the app asks "who took it?" itself: answer 200, not 409
 
 
 def error(message: str, status: int = 400) -> JSONResponse:
@@ -28,13 +32,21 @@ def error(message: str, status: int = 400) -> JSONResponse:
 def command(body: CommandIn, request: Request) -> JSONResponse:
     """'Kondapur 2BHK rented out', 'L06 available again', 'L02 rent 29 thousand'.
 
-    Deal updates ('Priya visit tomorrow 11 am', 'Rahul not interested') are checked first.
+    Deal updates ('Priya visit tomorrow 11 am', 'Rahul not interested') are checked first,
+    then SafeSplit answers ('Priya ki', 'I paid my partner 13500').
     """
     text = body.text.strip()
     if not text:
         return error("Please say or type the update first")
     broker_id = auth.current_broker(request)["id"]
-    return JSONResponse(deals.voice(text, broker_id) or commands.run_command(text, broker_id))
+    try:
+        out = (deals.voice(text, broker_id) or trust.voice(text, broker_id)
+               or commands.run_command(text, broker_id, body.closed_to, body.intro_id, body.amount_rupees))
+    except trust.TrustError as exc:
+        return JSONResponse({"error": exc.message, **exc.extra}, status_code=exc.status)
+    # A signed co-deal is locked: "who rented it?" must be answered first (409 + the question).
+    asked = out.get("action") == "ask_closed_to" and not body.inline_question
+    return JSONResponse(out, status_code=409 if asked else 200)
 
 
 @router.get("/api/brief")

@@ -75,14 +75,16 @@ def get_deal(deal_id: str, request: Request) -> JSONResponse:
 
 @router.patch("/api/deals/{deal_id}", openapi_extra=BODY_DOCS)
 async def update_deal(deal_id: str, request: Request) -> JSONResponse:
-    """{stage?, commission_expected?, commission_earned?, next_action_at?, next_action_note?}."""
+    """{stage?, commission_expected?, commission_earned?, next_action_at?, next_action_note?}.
+
+    A network deal moving to closed also takes {collected_by: "me"|"partner", commission_total?}."""
     body = await _body(request)
     if body is None:
         return error("Please send the changes as JSON")
     try:
         return JSONResponse(deals.update(deal_id, body, _broker_id(request)))
-    except deals.DealError as exc:
-        return error(exc.message, exc.status)
+    except deals.DealError as exc:  # 409 + {need: "sign", link} when the agreement isn't signed
+        return JSONResponse({"error": exc.message, **exc.extra}, status_code=exc.status)
 
 
 @router.get("/api/money")

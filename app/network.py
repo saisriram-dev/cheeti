@@ -210,11 +210,14 @@ def _token(viewer: str, client_id: str, listing_id: str) -> str:
 
 def _shared_of_others(conn: sqlite3.Connection, viewer: str) -> list[tuple[dict, str]]:
     """(listing, broker_id) of every active listing other brokers shared."""
+    from app import trust  # late import: trust imports us
+
+    paused = trust.paused_ids(conn)  # an overdue settlement takes his shares off the network
     rows = conn.execute(
         "SELECT l.data, l.broker_id FROM network_shares s JOIN listings l "
         "ON l.id = s.listing_id AND l.broker_id = s.broker_id "
         "WHERE s.broker_id != ? AND l.status = 'active'", (viewer,))
-    found = [(json.loads(row[0]), row[1]) for row in rows]
+    found = [(json.loads(row[0]), row[1]) for row in rows if row[1] not in paused]
     return [(listing, broker) for listing, broker in found if listing.get("status") == "active"]
 
 
@@ -273,19 +276,26 @@ def _card(cand: dict, intro: sqlite3.Row | None) -> dict:
 
 
 def opportunities(viewer: str) -> list[dict]:
-    """Blind cards: other brokers' shared listings for MY clients (my move first), max 10."""
+    """Blind cards: other brokers' shared listings for MY clients (my move first), max 10.
+
+    Each card carries the OTHER broker's trust band + settled count (never a name or id)."""
+    from app import trust
+
+    trust.tick()
     with connect(write=False) as conn:
         cands = _candidates(conn, viewer)
         intros = _my_intros(conn, viewer)
-        cards = [_card(c, _intro_for(intros, c)) for c in cands]
+        chips = trust.chips_in(conn, {c["listing_broker"] for c in cands})
+        cards = [{**_card(c, _intro_for(intros, c)), **chips[c["listing_broker"]]} for c in cands]
     cards = [c for c in cards if c["status"] != "accepted"]
     cards.sort(key=lambda c: ORDER.get(c["status"], 5))  # stable: score order kept inside
     return cards[:MAX_CARDS]
 
 
 def _next_intro_id(conn: sqlite3.Connection) -> str:
-    numbers = [int(row[0][1:]) for row in conn.execute("SELECT id FROM intros")
-               if row[0][1:].isdigit()]
+    """N001 ...; never reuses an id the append-only trust ledger already knows (demo resets)."""
+    numbers = [int(row[0][1:]) for row in conn.execute(
+        "SELECT id FROM intros UNION SELECT intro_id FROM trust_ledger") if row[0][1:].isdigit()]
     return f"N{max([0, *numbers]) + 1:03d}"
 
 
@@ -353,10 +363,13 @@ def _client(conn: sqlite3.Connection, client_id: str, broker_id: str) -> dict | 
 
 def incoming(viewer: str) -> list[dict]:
     """GET /api/network/requests: open intros on MY listings (client blind), my move first."""
+    from app import trust
+
     out = []
     with connect(write=False) as conn:
         rows = conn.execute("SELECT * FROM intros WHERE listing_broker_id = ? AND status IN "
                             "('requested', 'countered') ORDER BY id DESC", (viewer,)).fetchall()
+        chips = trust.chips_in(conn, {row["client_broker_id"] for row in rows})
         for row in rows:
             listing = _listing(conn, row["listing_id"], viewer)
             client = _client(conn, row["client_id"], row["client_broker_id"])
@@ -369,7 +382,7 @@ def incoming(viewer: str) -> list[dict]:
                         "offer": {"mine": 100 - theirs, "theirs": theirs,
                                   "waiting_on": "you" if row["status"] == "requested" else "them",
                                   "rounds": len(_offers(row))},
-                        "created_at": row["created_at"]})
+                        "created_at": row["created_at"], **chips[row["client_broker_id"]]})
     out.sort(key=lambda item: item["status"] != "requested")
     return out
 
@@ -406,6 +419,9 @@ def _finalize(conn: sqlite3.Connection, row: sqlite3.Row, side: str, moment) -> 
     offers = _offers(row) + [_offer(side, "agree", split, moment)]
     conn.execute("UPDATE intros SET status = 'accepted', decided_at = ?, offers = ? WHERE id = ?",
                  (deals.stamp(moment), json.dumps(offers), row["id"]))
+    from app import trust  # F09C: the co-broking agreement, in this same transaction
+
+    trust.create_agreement(conn, row, listing, client, moment)
 
 
 def _counter(conn: sqlite3.Connection, row: sqlite3.Row, side: str, split: int, moment) -> None:
@@ -558,7 +574,14 @@ def _active_item(conn: sqlite3.Connection, row: sqlite3.Row, viewer: str,
         "deal": {"id": deal["id"], "stage": deal["stage"]} if deal else None,
         "fee_note": fee_note(plan), "fee": fee(expected, plan),
         "accepted_at": row["decided_at"], "agreement": agreement(row),
+        "safesplit": _safesplit(conn, row["id"], viewer),
     }
+
+
+def _safesplit(conn: sqlite3.Connection, intro_id: str, viewer: str) -> dict | None:
+    from app import trust
+
+    return trust.codeal_brief(conn, intro_id, viewer)
 
 
 def active(viewer: str) -> list[dict]:
@@ -592,7 +615,9 @@ def whatsapp_link(viewer: str, intro_id: str) -> str:
 
 
 def summary(viewer: str) -> dict:
-    """GET /api/network/summary: counts for the badges."""
+    """GET /api/network/summary: counts for the badges (+ SafeSplit: due, held, disputes, bell)."""
+    from app import trust
+
     cards = opportunities(viewer)
     with connect(write=False) as conn:
         waiting = conn.execute("SELECT COUNT(*) FROM intros WHERE listing_broker_id = ? AND "
@@ -603,7 +628,8 @@ def summary(viewer: str) -> dict:
         counters = conn.execute("SELECT COUNT(*) FROM intros WHERE client_broker_id = ? AND "
                                 "status = 'countered'", (viewer,)).fetchone()[0]
     return {"opportunities": sum(1 for c in cards if c["status"] is None),
-            "incoming_requests": waiting, "counter_offers": counters, "active": live}
+            "incoming_requests": waiting, "counter_offers": counters, "active": live,
+            **trust.summary_counts(viewer)}
 
 
 # ---------------------------------------------------------------- sharing switch
@@ -668,13 +694,16 @@ def decorate_deal(deal: dict, out: dict) -> None:
             listing = _listing(conn, row["listing_id"], row["listing_broker_id"])
             client = _client(conn, row["client_id"], row["client_broker_id"])
         plan = entitlements.plan_in(conn, deal["broker_id"])
+        from app import trust  # late import: trust imports us
+        brief = trust.codeal_brief(conn, deal["intro_id"], deal["broker_id"])
     share = deal.get("commission_earned") or deal.get("commission_expected")
     out["network"] = {"intro_id": deal["intro_id"],
                       "partner_name": partner["name"] if partner else "Partner broker",
                       "partner_city": partner["city"] if partner else "",
                       "split_pct": deal["split_pct"], "fee_note": fee_note(plan),
                       "fee": fee(share, plan),
-                      "agreed_by_both": bool(row is not None and agreement(row))}
+                      "agreed_by_both": bool(row is not None and agreement(row)),
+                      "codeal_url": f"#/network/deal/{deal['intro_id']}", "safesplit": brief}
     if listing and out["listing"].get("title") == "Listing removed":
         out["listing"] = {"id": listing["id"], "title": commands.title(listing),
                           "deal": listing.get("deal"), "status": listing.get("status")}

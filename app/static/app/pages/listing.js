@@ -6,6 +6,7 @@ import { chitHTML, resultSkeleton, tailHTML } from "../components/result.js";
 import { revealNumber } from "../components/pin.js";
 import { bindDeals, dealsSection, followDeals } from "../components/deals.js";
 import { netShareHTML, previewSheet } from "../components/netshare.js";
+import { whoSheet } from "../components/safesplit.js";
 import { shareCard } from "../share.js";
 import { $, closeSheet, copyText, display, errorState, esc, fillBars, icon, sheet, toast } from "../ui.js";
 import { capture, say } from "../voice.js";
@@ -191,15 +192,23 @@ export default {
     };
 
     const setStatus = (cmd) => guarded(async () => {
-      const res = await api("/api/command", { method: "POST", body: { text: `${r.id} ${cmd}` } });
+      let res = await api("/api/command", { method: "POST", body: { text: `${r.id} ${cmd}`, inline_question: true } });
       if (!alive()) return;
+      if (res.ok && res.data.action === "ask_closed_to") {   // SafeSplit Deal Lock: who took it?
+        const who = await whoSheet(res.data);
+        if (!who || !alive()) return;
+        res = await api("/api/command", { method: "POST", body: { text: `${r.id} ${cmd}`, ...who } });
+        if (!alive()) return;
+      }
       if (!res.ok) { toast(res.error); return; }
       const done = { closed: r.listing.deal === "sale" ? "Marked sold" : "Marked rented", reopened: "Available again" }[res.data.action];
       const again = await api(`/api/listings/${encodeURIComponent(r.id)}`);
       if (!alive()) return;
       accept(again);
       loadNet();   // a closed listing leaves the network
-      toast(done || (res.data.say && res.data.say.en) || "Updated");
+      const owed = res.data.safesplit && res.data.safesplit.settlement;
+      if (owed && owed.intro_id) toast(`${done} · settlement ${owed.settlement_id}: ${owed.partner_name || "partner"}'s share is due in 7 days`, { href: `#/network/deal/${owed.intro_id}`, label: "Open" });
+      else toast(done || (res.data.say && res.data.say.en) || "Updated");
     });
 
     const sayFix = (btn) => capture({

@@ -3,6 +3,7 @@
 import { api, app, loadMe, loadNetwork } from "./api.js";
 import { startLock } from "./components/lock.js";
 import { upgradeSheet } from "./components/upgrade.js";
+import { notificationsSheet } from "./components/safesplit.js";
 import { drawShell, paintBadges } from "./components/shell.js";
 import { DEFAULT, match, start } from "./router.js";
 import { storageGet, toast } from "./ui.js";
@@ -48,6 +49,7 @@ function onClick(event) {
   if (el) toast(el.dataset.toast);
   const deal = event.target.closest("[data-deal-listing][data-deal-client]");
   if (deal) dealFromMatch(deal);
+  if (event.target.closest("[data-bell]")) notificationsSheet();   // SafeSplit news
 }
 
 async function boot() {

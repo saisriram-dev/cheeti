@@ -1,7 +1,7 @@
 // Deal cards + their actions (F08): Move stage, Set visit time, Mark closed (amount), Lost.
 // Used by #/deals, Home's money card, and the listing and client pages.
 
-import { api } from "../api.js";
+import { api, sayLang } from "../api.js";
 import { $, closeSheet, confirmSheet, esc, icon, inr, reducedMotion, sheet, toast } from "../ui.js";
 
 export const STAGES = ["new", "sent", "visit", "negotiating", "closed", "lost"];
@@ -69,6 +69,7 @@ function networkHTML(d) {
   const n = d.network;
   if (!n) return "";
   return `<p class="deal-net">${icon("network", "w-4 h-4 flex-none")}<span>Co-deal with <b>${esc(n.partner_name)}</b> · your share ${esc(n.split_pct)}%${n.agreed_by_both ? " · split agreed by both" : ""}</span></p>
+    ${n.codeal_url ? `<a href="${esc(n.codeal_url)}" class="btn-ghost btn-sm mt-1">${icon("shield", "w-4 h-4")} SafeSplit · agreement &amp; money</a>` : ""}
     ${n.fee ? `<p class="text-xs font-semibold mt-1 font-num">${esc(n.fee.line)}</p>` : ""}
     <p class="net-fee mt-1">${esc(n.fee_note)}</p>`;
 }
@@ -128,6 +129,7 @@ function tomorrowAt(hour) {
 export function bindDeals(root, { find, changed }) {
   const patch = async (id, body, done) => {
     const res = await api(`/api/deals/${encodeURIComponent(id)}`, { method: "PATCH", body });
+    if (res.status === 409 && res.data && res.data.need === "sign") { signFirst(res.data); return false; }
     if (!res.ok) { toast(res.error); return false; }
     closeSheet();
     if (done) toast(done);
@@ -185,7 +187,56 @@ export function bindDeals(root, { find, changed }) {
       patch(d.id, body, done);
     });
   };
-  const closedSheet = (d) => amountSheet(d, { title: `Mark ${d.id} closed`, field: "commission_earned", button: "Mark closed", stage: "closed", done: "Deal closed. Well done!" });
+  /** SafeSplit: a network deal can't close before both signed the agreement. */
+  const signFirst = (data) => {
+    sheet({
+      title: "Sign the agreement first",
+      body: `<p class="text-[15px] text-slate-700">${esc((data.say && (data.say[sayLang()] || data.say.en)) || data.error)}</p>
+        <a href="${esc(data.link)}" class="btn-ink w-full mt-4" data-sheet-close autofocus>${icon("lock", "w-4 h-4")} Open the agreement</a>`,
+    });
+  };
+
+  /** A network deal: who collected the whole commission (both shares)? */
+  const networkClosedSheet = (d) => {
+    const s = sheet({
+      title: `Mark ${d.id} closed`,
+      body: `<form data-net-close class="grid gap-3">
+          <label class="text-sm text-slate-700" for="net-total">Total commission in ₹ (both shares)</label>
+          <input id="net-total" type="text" inputmode="numeric" class="field font-num text-xl" value="${esc(d.estimate && d.split_pct ? Math.round(d.estimate * 100 / d.split_pct) : "")}" placeholder="29000" autofocus>
+          <fieldset class="grid gap-2"><legend class="text-sm text-slate-700">Who collected it?</legend>
+            <label class="ss-radio"><input type="radio" name="collected" value="me" checked> I collected it</label>
+            <label class="ss-radio"><input type="radio" name="collected" value="partner"> ${esc(d.network.partner_name)} collected it</label>
+          </fieldset>
+          <p class="text-xs text-slate-600">Whoever collected pays the partner's share within 7 days, through SafeSplit or directly.</p>
+          <button type="submit" class="btn-ink w-full">Mark closed</button>
+        </form>`,
+    });
+    $("[data-net-close]", s.el).addEventListener("submit", (event) => {
+      event.preventDefault();
+      const total = $("#net-total", s.el).value.trim();
+      const body = { stage: "closed", collected_by: $("input[name=collected]:checked", s.el).value };
+      if (total) body.commission_total = total;
+      patch(d.id, body, "Deal closed · settlement started");
+    });
+  };
+  /** Network deal: unsigned -> "sign first" straight away; already settling -> just close it. */
+  const networkClose = (d) => {
+    const ss = d.network.safesplit;
+    if (ss && ss.agreement_status !== "signed") {
+      signFirst({ link: ss.link, say: { en: ss.i_signed
+        ? `You signed. ${d.network.partner_name} must sign too before this deal can close.`
+        : "Both brokers sign the co-broking agreement with their PIN before the deal can close." } });
+      return;
+    }
+    if (ss && ss.settlement_status) {
+      confirmSheet({ title: `Mark ${d.id} closed`, text: `This co-deal already has a settlement (${ss.settlement_status.replace(/_/g, " ")}). Closing the deal changes nothing there.`, yes: "Mark closed" })
+        .then((ok) => { if (ok) patch(d.id, { stage: "closed" }, "Deal closed"); });
+      return;
+    }
+    networkClosedSheet(d);
+  };
+  const closedSheet = (d) => (d.network ? networkClose(d)
+    : amountSheet(d, { title: `Mark ${d.id} closed`, field: "commission_earned", button: "Mark closed", stage: "closed", done: "Deal closed. Well done!" }));
 
   root.addEventListener("click", async (event) => {
     const el = event.target.closest("[data-deal-action]");

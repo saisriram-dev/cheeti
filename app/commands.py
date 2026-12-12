@@ -200,8 +200,55 @@ def _has_change(text: str, by_id: bool) -> bool:
     return bool(found)
 
 
-def run_command(text: str, broker_id: str = store.DEFAULT_BROKER) -> dict:
-    """Apply one spoken/typed inventory update (to this broker's listings) and say what happened."""
+def close_listing(listing_id: str, broker_id: str, closed_to: str | None = None,
+                  intro_id: str | None = None, amount=None, language: str = "en", text: str = "") -> dict:
+    """Close a listing; with a signed co-deal (F09C Deal Lock) ask who took it first.
+
+    Returns the 'ask_closed_to' question (the route answers 409), or the closed reply with
+    what SafeSplit did (a settlement due, co-deals closed elsewhere)."""
+    from app import trust  # late import: trust imports network, network imports us
+
+    if closed_to is None and text:  # answered in the same breath: "Kondapur 2BHK rented Priya ki"
+        said = trust.answer_in(text, broker_id)
+        if said:
+            closed_to, intro_id = said
+    ask = trust.ask_who(broker_id, listing_id, language, closed_to, intro_id)
+    if ask:
+        return ask
+    reply = _close(listing_id, broker_id)
+    done = trust.on_listing_closed(broker_id, listing_id, closed_to, intro_id, amount)
+    if done:
+        reply["safesplit"] = done
+        settled = done.get("settlement") or {}
+        if settled.get("partner_share_paise"):
+            from app.plans import inr as paise_inr
+
+            share = paise_inr(settled["partner_share_paise"])
+            reply["say"] = {
+                "en": f"{reply['say']['en']} Settlement {settled['settlement_id']}: your partner's share {share} is due in 7 days.",
+                "te": f"{reply['say']['te']} Settlement {settled['settlement_id']}: partner share {share} 7 rojullo ivvali.",
+                "hi": f"Theek hai, {listing_id} close kar diya. Settlement {settled['settlement_id']}: partner ka share {share} 7 din mein dena hai."}
+        elif done.get("elsewhere"):
+            reply["say"] = {**reply["say"],
+                            "en": f"{reply['say']['en']} Your network partner was told; they can challenge within 7 days.",
+                            "hi": f"Theek hai, {listing_id} close kar diya. Network partner ko bata diya; woh 7 din mein challenge kar sakte hain."}
+    return reply
+
+
+def _reopen_safesplit(reply: dict, listing_id: str, broker_id: str) -> dict:
+    from app import trust
+
+    notes = trust.on_reopened(broker_id, listing_id)
+    if notes:
+        reply["safesplit"] = {"reopened": notes}
+    return reply
+
+
+def run_command(text: str, broker_id: str = store.DEFAULT_BROKER, closed_to: str | None = None,
+                intro_id: str | None = None, amount=None) -> dict:
+    """Apply one spoken/typed inventory update (to this broker's listings) and say what happened.
+
+    closed_to / intro_id / amount answer the Deal Lock question when closing (F09C)."""
     listing_id, rest = _listing_id(text, broker_id)
     mode = intent(rest)
     if mode == "amended" and not _has_change(rest, bool(listing_id)):
@@ -212,7 +259,9 @@ def run_command(text: str, broker_id: str = store.DEFAULT_BROKER) -> dict:
     if len(ids) > 1:
         return _ask([store.get_listing(i, broker_id)[0] for i in ids])
     if mode == "closed":
-        return _close(ids[0], broker_id)
+        from app.deals import language_of  # late import: deals imports us
+
+        return close_listing(ids[0], broker_id, closed_to, intro_id, amount, language_of(text), text)
     if mode == "reopened":
-        return _reopen(ids[0], broker_id)
+        return _reopen_safesplit(_reopen(ids[0], broker_id), ids[0], broker_id)
     return _amend(ids[0], rest, broker_id)

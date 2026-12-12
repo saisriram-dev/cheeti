@@ -473,3 +473,53 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 .team-list { padding: 4px 0; }
 .team-member { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--line); }
 .team-member:first-child { border-top: 0; }
+
+/* ---------------------------------------------------------------- Cheeti SafeSplit (F09C) */
+.top-bell { position: relative; display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 9999px; color: var(--bone); background: transparent; border: 0; cursor: pointer; }
+.top-bell:hover { background: color-mix(in srgb, var(--bone) 10%, transparent); }
+.top-bell:focus-visible { outline: 3px solid var(--saffron); outline-offset: 2px; }
+.top-bell .nav-badge { top: 2px; left: auto; right: 0; }
+.ss-chip { display: inline-flex; align-items: center; gap: 4px; }
+.ss-net .money-big { font-size: 48px; margin-top: 2px; }
+.ss-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; counter-reset: none; }
+.ss-steps li { position: relative; display: grid; justify-items: center; gap: 6px; text-align: center; font-size: 11.5px; font-weight: 600; color: var(--ink-3); }
+.ss-steps li::before { content: ""; position: absolute; top: 13px; left: -50%; width: 100%; height: 2px; background: var(--line-2); z-index: 0; }
+.ss-steps li:first-child::before { display: none; }
+.ss-steps li.is-done::before, .ss-steps li.is-next::before { background: var(--ink); }
+.ss-dot { position: relative; z-index: 1; width: 28px; height: 28px; border-radius: 9999px; display: grid; place-items: center; font-weight: 800; font-size: 12px;
+  background: var(--paper); border: 2px solid var(--line-2); color: var(--ink-3); }
+.ss-steps li.is-done { color: var(--ink); }
+.ss-steps li.is-done .ss-dot { background: var(--leaf); border-color: var(--leaf); color: var(--paper); }
+.ss-steps li.is-next { color: var(--ink); }
+.ss-steps li.is-next .ss-dot { border-color: var(--tomato); color: var(--tomato); background: var(--paper); }
+.ss-step-label { line-height: 1.2; }
+.ss-wait { text-align: center; padding: 12px; border-radius: 14px; background: var(--bone); font-weight: 600; color: var(--ink-2); }
+.ss-lines { margin: 0; padding-left: 20px; display: grid; gap: 6px; font-size: 14.5px; line-height: 1.45; }
+.ss-hash { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; background: var(--bone); padding: 1px 6px; border-radius: 6px; word-break: break-all; }
+.ss-log { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; font-size: 13px; }
+.ss-log li { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.ss-chain { display: flex; align-items: center; gap: 6px; padding: 10px 12px; border-radius: 12px; font-weight: 800; }
+.ss-chain.is-ok { background: color-mix(in srgb, var(--leaf) 10%, var(--paper)); color: color-mix(in srgb, var(--leaf) 60%, var(--ink)); }
+.ss-chain.is-bad { background: var(--brick-tint); color: var(--brick-ink); }
+.ss-paused { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-radius: 14px; font-weight: 700; background: var(--brick-tint); color: var(--brick-ink); border: 1px solid var(--brick); }
+.ss-home { display: flex; align-items: center; gap: 12px; min-height: 64px; }
+.ss-home .q-ico { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; background: var(--paper); flex: none; }
+.ss-home:hover { border-color: var(--ink); }
+.ss-held { background: color-mix(in srgb, var(--saffron) 16%, var(--paper)); }
+.ss-due { background: var(--turmeric-tint); }
+.ss-late { background: var(--brick-tint); }
+.ss-notes { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.ss-notes a { display: block; padding: 10px 8px; border-radius: 12px; min-height: 44px; font-size: 14.5px; }
+.ss-notes a:hover { background: var(--bone); }
+.ss-notes li.is-new a { background: color-mix(in srgb, var(--saffron) 12%, var(--paper)); font-weight: 600; }
+.ss-radio { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 12px; font-size: 15px; }
+.ss-radio input { width: 18px; height: 18px; accent-color: var(--ink); }
+.ss-ring { width: 112px; height: 112px; flex: none; }
+.ss-ring-bg { fill: none; stroke: var(--line-2); stroke-width: 10; }
+.ss-ring-fg { fill: none; stroke-width: 10; stroke-linecap: round; transition: stroke-dashoffset .6s var(--ease); }
+.ring-good .ss-ring-fg { stroke: var(--leaf); }
+.ring-mid .ss-ring-fg { stroke: var(--saffron); }
+.ring-low .ss-ring-fg { stroke: var(--brick); }
+.ss-ring-num { font-family: var(--f-display); font-weight: 800; font-size: 30px; fill: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .ss-ring-fg { transition: none; } }
+.ss-result { padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, var(--saffron) 14%, var(--paper)); border: 1px solid var(--saffron); font-size: 14.5px; }

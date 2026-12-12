@@ -28,12 +28,15 @@ REPLY_AFTER = timedelta(hours=24)
 NOTE_MAX = 120
 MAX_AMOUNT = 100_000_000
 class DealError(ValueError):
-    """Bad deal input; `status` is the HTTP status, the message is safe to show."""
+    """Bad deal input; `status` is the HTTP status, the message is safe to show.
 
-    def __init__(self, message: str, status: int = 400) -> None:
+    `extra` goes into the JSON error body (F09C: what to do first, e.g. sign the agreement)."""
+
+    def __init__(self, message: str, status: int = 400, extra: dict | None = None) -> None:
         super().__init__(message)
         self.message = message
         self.status = status
+        self.extra = extra or {}
 
 
 def now() -> datetime:
@@ -314,9 +317,15 @@ def update(deal_id: str, body: dict, broker_id: str) -> dict:
         if "next_action_note" in body:
             changes["next_action_note"] = clean_note(body["next_action_note"])
         stage = body.get("stage")
+        closing = False
         if stage is not None:
             if stage not in STAGES:
                 raise DealError("Stage must be one of: " + ", ".join(STAGES))
+            if stage == "closed" and deal["stage"] != "closed" and deal.get("intro_id"):
+                from app import trust  # late import: trust imports deals
+
+                trust.require_signed(conn, deal)  # 409 "Sign the agreement first"
+                closing = True
             if stage != deal["stage"]:
                 changes["stage"] = stage
                 deal["history"].append({"at": stamp(now()), "from": deal["stage"], "to": stage})
@@ -331,6 +340,13 @@ def update(deal_id: str, body: dict, broker_id: str) -> dict:
         for column, value in changes.items():  # column names come from the fixed keys above
             conn.execute(f"UPDATE deals SET {column} = ? WHERE id = ? AND broker_id = ?",
                          (value, deal["id"], broker_id))
+    if closing:  # Deal Lock (F09C): a signed co-deal closed -> one settlement, partner told
+        from app import trust
+
+        try:
+            trust.on_deal_closed(deal["id"], broker_id, body)
+        except trust.TrustError as exc:
+            raise DealError(exc.message, exc.status) from None
     return get_deal(deal["id"], broker_id)
 
 
@@ -624,7 +640,13 @@ def _closed(deal: dict, text: str, broker_id: str, language: str) -> dict:
     body: dict = {"stage": "closed"}
     if said is not None:
         body["commission_earned"] = said
-    saved = update(deal["id"], body, broker_id)
+    try:
+        saved = update(deal["id"], body, broker_id)
+    except DealError as exc:
+        if exc.status != 409 or not exc.extra.get("say"):
+            raise
+        return {**_reply("sign_first", language, exc.extra["say"], deal),
+                "link": exc.extra.get("link")}
     name, earned = _name(saved), saved["commission_earned"]
     cash = f"₹{inr(earned)}" if earned else "₹0"
     say = {"en": f"Congratulations! {name}'s deal for {saved['listing_id']} is closed. "

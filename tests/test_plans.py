@@ -297,13 +297,19 @@ def test_join_needs_the_invited_phone() -> None:
     assert TestClient(app).post(f"/api/team/join/{inv['invite_id']}").status_code == 401
 
 
-def test_razorpay_keys_still_use_the_sandbox_until_f09d(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Keys in .env must not dead-end Upgrade while the real checkout is a stub."""
+def test_razorpay_keys_switch_to_real_razorpay_checkout(monkeypatch: pytest.MonkeyPatch) -> None:
+    """F09D replaced the F09B stub (which kept keys on the sandbox): keys -> a real Razorpay
+    order (HTTP mocked here), no keys -> sandbox exactly as before."""
+    import httpx
     from app import payments
+    monkeypatch.setattr(payments, "_TRANSPORT", httpx.MockTransport(
+        lambda req: httpx.Response(200, json={"id": "order_TEST123", "status": "created"})))
     monkeypatch.setenv("RAZORPAY_KEY_ID", "rzp_test_dummy")
     monkeypatch.setenv("RAZORPAY_KEY_SECRET", "dummy_secret")
-    assert payments.provider() == payments.SANDBOX
+    assert payments.provider() == payments.RAZORPAY
     web = broker("B02")
     res = checkout(web)
     assert res.status_code == 201, res.text
-    assert res.json()["provider"] == "sandbox" and res.json()["pay_url"].startswith("#/pay/")
+    assert res.json()["provider"] == "razorpay" and res.json()["razorpay"]["order_id"] == "order_TEST123"
+    monkeypatch.delenv("RAZORPAY_KEY_ID")
+    assert payments.provider() == payments.SANDBOX

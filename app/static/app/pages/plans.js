@@ -95,7 +95,7 @@ async function checkoutSheet(planId, period, code, go) {
   sheet({
     title: `Cheeti ${c.label} · ${period === "year" ? "yearly" : "monthly"}`,
     body: `
-      ${c.sandbox ? `<p class="sandbox-banner">${esc(c.sandbox_note)}</p>` : ""}
+      <p class="sandbox-banner">${esc(c.badge || c.sandbox_note)}</p>
       <dl class="bill mt-3">
         <div><dt>Plan${c.coupon ? ` (${esc(c.coupon)})` : ""}</dt><dd class="font-num">${esc(paise(c.amount_paise))}</dd></div>
         <div><dt>GST 18%</dt><dd class="font-num">${esc(paise(c.gst_paise))}</dd></div>
@@ -141,7 +141,7 @@ export default {
             </div>
             <p id="coupon-note" class="text-sm text-slate-600 mt-2" aria-live="polite">${c ? `${esc(c.label)} — applies to monthly Pro.` : "First 100 brokers: Pro at ₹299/month, locked for life."}</p>
           </form>
-          <p class="text-sm text-slate-600">Prices in rupees, plus 18% GST. ${b.sandbox ? `<b>${esc(b.sandbox_note)}.</b>` : ""} Cheeti never holds your money.</p>
+          <p class="text-sm text-slate-600">Prices in rupees, plus 18% GST. <b>${esc(b.badge || b.sandbox_note)}.</b> Cheeti never holds your money.</p>
           ${b.plan.plan === "team" ? `<a href="#/team" class="btn-outline">${icon("users", "w-4 h-4")} Open your team</a>` : ""}
           <h2 class="section-title">Invoices</h2>
           ${invoicesHTML(b.invoices)}

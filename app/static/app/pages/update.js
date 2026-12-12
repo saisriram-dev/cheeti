@@ -8,17 +8,20 @@ import { $, display, errorState, esc, freshnessChips, icon, inr, money, toast } 
 import { say } from "../voice.js";
 
 const HEAD = {
-  closed: (L) => `✓ Marked ${L && L.deal === "sale" ? "sold" : "rented"}`,
+  closed: (L, out) => `✓ Marked ${L && L.deal === "sale" ? "sold" : "rented"}${out && out.safesplit && out.safesplit.settlement ? " · settlement due" : ""}`,
   reopened: () => "✓ Available again",
   amended: (L, out) => ((out.changes || []).length ? "✓ Updated" : "Nothing changed"),
   ask: (L, out) => (out.kind === "deal" ? "Which one?" : "Which listing?"),
   deal_visit: () => "✓ Visit booked",
   deal_closed: () => "✓ Deal closed",
   deal_lost: () => "Marked lost",
+  ask_closed_to: () => "Who took it?",
+  sign_first: () => "Sign the agreement first",
+  direct_recorded: () => "✓ Payment recorded",
   not_found: () => "Couldn't find it",
 };
 const EXAMPLES = ["Kondapur 2BHK rented out", "L06 available again", "L02 rent 29 thousand",
-  "Priya visit tomorrow 11 am", "Priya ki deal ho gayi", "Rahul vaddu annadu"];
+  "Priya visit tomorrow 11 am", "Priya ki deal ho gayi", "Rahul vaddu annadu", "I paid my partner 14500"];
 const SAY_KEY = { "te-en": "te", "hi-en": "hi", en: "en" };
 
 function title(L) {
@@ -42,6 +45,32 @@ function spokenHTML(out) {
       ${own && own !== spoken.en ? `<p class="mt-1 text-sm italic text-slate-600">“${esc(own)}”</p>` : ""}`;
 }
 
+/** What SafeSplit did on a close: a settlement with the partner, or partners told it went elsewhere. */
+function safeSplitHTML(out) {
+  const ss = out.safesplit;
+  if (!ss) return "";
+  const s = ss.settlement;
+  if (s && s.created !== false && s.partner_share_paise) {
+    const share = `₹${inr(Math.round(s.partner_share_paise / 100))}`;
+    return `<div class="ss-result mt-3" role="status">
+        <p class="eyebrow">Cheeti SafeSplit · ${esc(s.settlement_id)}</p>
+        <p class="font-semibold mt-1">Rented to ${esc(String(s.client_first_name || "the partner's client"))} (${esc(s.partner_name || "partner")}'s client). Their share <span class="font-num">${esc(share)}</span> is due within 7 days.</p>
+        <p class="text-xs text-slate-600 mt-1">${esc(s.partner_name || "Your partner")} was told. Pay into SafeSplit or record a direct payment.</p>
+        <a href="#/network/deal/${esc(s.intro_id)}" class="btn-ink btn-sm mt-3">Open the co-deal</a>
+      </div>`;
+  }
+  if (s && s.created === false) {
+    return `<p class="ss-result mt-3" role="status">This co-deal already has settlement ${esc(s.settlement_id)}. Nothing new was created. <a href="#/network/deal/${esc(s.intro_id)}" class="underline">Open it</a></p>`;
+  }
+  if ((ss.elsewhere || []).length) {
+    return `<p class="ss-result mt-3" role="status">Your network partner${ss.elsewhere.length > 1 ? "s were" : " was"} told it went to another client. They can challenge within 7 days; otherwise nothing is owed.</p>`;
+  }
+  if ((ss.reopened || []).length) {
+    return `<p class="ss-result mt-3" role="status">SafeSplit: the open settlement was cancelled and both brokers were told.</p>`;
+  }
+  return "";
+}
+
 function resultHTML(out) {
   const L = out.listing;
   const head = (HEAD[out.action] || HEAD.not_found)(L, out);
@@ -54,8 +83,11 @@ function resultHTML(out) {
       ${L ? `<p class="mt-2 text-sm flex flex-wrap items-center gap-1.5"><a href="#/listings/${esc(L.id)}" class="font-semibold underline underline-offset-2">${esc(L.id)}</a> ${esc(title(L))} ${freshnessChips(L)}</p>` : ""}
       ${changes.length ? `<ul class="mt-3 space-y-1">${changes.map(changeRow).join("")}</ul>` : ""}
       ${out.deal ? `<div class="mt-3">${dealList([out.deal])}</div>` : ""}
+      ${safeSplitHTML(out)}
       ${spokenHTML(out)}
-      ${options.length ? `<div class="mt-3 flex flex-wrap gap-2">${options.map((o) => `<button type="button" class="btn-outline" data-action="pick" data-id="${esc(o.id)}"><b>${esc(o.id)}</b> <span class="font-normal">${esc(o.title)}</span></button>`).join("")}</div>` : ""}
+      ${out.action === "ask_closed_to" ? `<div class="mt-3 grid gap-2">${options.map((o, i) => `<button type="button" class="${o.closed_to === "partner_client" ? "btn-ink" : "btn-outline"}" data-action="who" data-i="${i}">${esc(o.label)}</button>`).join("")}</div>`
+        : (options.length ? `<div class="mt-3 flex flex-wrap gap-2">${options.map((o) => `<button type="button" class="btn-outline" data-action="pick" data-id="${esc(o.id)}"><b>${esc(o.id)}</b> <span class="font-normal">${esc(o.title)}</span></button>`).join("")}</div>` : "")}
+      ${out.link || (out.settlement && out.settlement.intro_id) ? `<a href="${esc(out.link || `#/network/deal/${out.settlement.intro_id}`)}" class="btn-ink mt-3">Open the co-deal</a>` : ""}
       <div class="mt-4 flex flex-wrap gap-2">
         <button type="button" class="btn-outline" data-action="hear" aria-label="Hear what changed">${icon("speaker", "w-4 h-4")} <span>Hear it</span></button>
         ${L ? `<a href="#/listings/${esc(L.id)}" class="btn-ink">Open ${esc(L.id)}</a>` : ""}
@@ -98,9 +130,9 @@ export default {
       retry = () => run(text, alt);
       last = text;
       out.innerHTML = '<div class="card card-pad" aria-busy="true" aria-label="Updating your listings"><span class="sk h-8 w-2/3"></span><span class="sk h-4 w-full mt-3"></span><span class="sk h-4 w-4/5 mt-2"></span></div>';
-      let res = await api("/api/command", { method: "POST", body: { text } });
+      let res = await api("/api/command", { method: "POST", body: { text, inline_question: true } });
       if (res.ok && res.data.action === "not_found" && alt && alt !== text) {
-        const second = await api("/api/command", { method: "POST", body: { text: alt } });
+        const second = await api("/api/command", { method: "POST", body: { text: alt, inline_question: true } });
         if (second.ok && second.data.action !== "not_found") { res = second; last = alt; }
       }
       busy = false;
@@ -110,6 +142,19 @@ export default {
       out.innerHTML = resultHTML(result);
       const changed = ["closed", "reopened"].includes(result.action) || (result.action === "amended" && (result.changes || []).length);
       if (changed) toast(HEAD[result.action](result.listing, result).replace("✓ ", ""));
+    };
+
+    /** Answer "who took it?" with a button (or say "Priya ki"). */
+    const answer = async (o) => {
+      if (busy || !o) return;
+      busy = true;
+      const res = await api("/api/command", { method: "POST", body: { text: last, closed_to: o.closed_to, intro_id: o.intro_id } });
+      busy = false;
+      if (!alive()) return;
+      if (!res.ok) { toast(res.error); return; }
+      result = res.data;
+      out.innerHTML = resultHTML(result);
+      toast(HEAD[result.action] ? HEAD[result.action](result.listing, result).replace("✓ ", "") : "Updated");
     };
 
     bindDeals(out, {
@@ -136,6 +181,7 @@ export default {
       const action = el.dataset.action;
       if (action === "retry" && retry) retry();
       else if (action === "pick") run(`${el.dataset.id} ${last}`);
+      else if (action === "who" && result) answer(result.options[Number(el.dataset.i)]);
       else if (action === "hear" && result) {
         const label = $("span", el);
         const s = result.say || {};

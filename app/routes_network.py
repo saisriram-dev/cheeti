@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 
-from app import auth, entitlements, network
+from app import auth, entitlements, network, trust
 
 router = APIRouter()
 BODY_DOCS = {"requestBody": {"content": {"application/json": {"schema": {"type": "object"}}}}}
@@ -66,9 +66,15 @@ async def request_intro(request: Request) -> JSONResponse:
     """{opp_id, split_client_pct?} -> an intro request with my proposed split (default 50).
 
     Free plan: 1 outgoing request a month (402 after that); receiving is always unlimited.
+    An overdue SafeSplit settlement: 423 "network paused" until it is paid.
     """
     body = await _body(request)
     broker = auth.current_broker(request)
+    paused = trust.pause_state(broker["id"])  # F09C: an overdue settlement pauses the network
+    if paused:
+        return JSONResponse({"error": "network paused", "say": paused["say"],
+                             "settlement_id": paused["settlement_id"],
+                             "intro_id": paused["intro_id"]}, status_code=423)
     try:
         entitlements.guard(broker, "network_request")
         out = network.request_intro(broker["id"], str(body.get("opp_id") or ""),

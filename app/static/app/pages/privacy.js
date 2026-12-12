@@ -77,7 +77,7 @@ export default {
         <h2 class="section-title mt-6">Your data</h2>
         <nav class="menu" aria-label="Your data">
           <button type="button" class="menu-item" data-action="export"><span class="m-ico">${icon("note", "w-5 h-5")}</span><span class="min-w-0"><span class="block">Export my data</span><span class="m-sub">A JSON file with everything, numbers in full. Only you download it.</span></span><span class="chev">${icon("chev", "w-5 h-5")}</span></button>
-          <button type="button" class="menu-item danger" data-action="delete"><span class="m-ico">${icon("reset", "w-5 h-5")}</span><span class="min-w-0"><span class="block">Delete everything</span><span class="m-sub">${app.me && app.me.is_demo ? "Demo account: your data goes back to the samples" : "Your listings, clients and this account. Can't be undone."}</span></span><span class="chev">${icon("chev", "w-5 h-5")}</span></button>
+          <button type="button" class="menu-item danger" data-action="delete"><span class="m-ico">${icon("reset", "w-5 h-5")}</span><span class="min-w-0"><span class="block">Delete everything</span><span class="m-sub">${app.me && app.me.is_demo ? "Demo account: your data goes back to the samples" : "Your listings, clients and this account. Can't be undone. Signed co-deal records stay for your partner, without your name."}</span></span><span class="chev">${icon("chev", "w-5 h-5")}</span></button>
         </nav>`;
     };
 
@@ -105,7 +105,7 @@ export default {
       const got = await askPin({
         title: "Delete everything?",
         text: demo ? "This is a demo account: every listing and client goes back to the samples."
-          : "All your listings, clients and your account are deleted for good. Export first if you want a copy.",
+          : "All your listings, clients and your account are deleted for good. Export first if you want a copy. One exception: signed co-broking agreements, SafeSplit settlements and their records stay for the other broker as proof, with your name replaced by \"Deleted broker\".",
         before: `<label class="label mt-3" for="del-word">Type DELETE to confirm</label>
           <input id="del-word" class="field font-num" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="DELETE" autofocus>`,
         url: "/api/me/delete",

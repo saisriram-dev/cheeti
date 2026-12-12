@@ -94,7 +94,8 @@ def test_priya_sees_b02_kondapur_blind(ravi: TestClient) -> None:
     for c in cards:
         assert set(c) == {"opp_id", "bhk", "deal", "property_type", "locality", "rent_band",
                           "price_band", "furnishing", "parking", "tenant", "available_from",
-                          "score", "reasons", "status", "offer", "my_client"}
+                          "score", "reasons", "status", "offer", "my_client",
+                          "trust_band", "settled_count"}  # F09C: the other broker's trust chip
 
 
 def test_sale_card_has_price_band(ravi: TestClient) -> None:
@@ -327,7 +328,9 @@ def test_whatsapp_link_only_with_a_number(ravi: TestClient, sri: TestClient) -> 
 def test_summary_counts_and_guest_is_b01(ravi: TestClient) -> None:
     guest = TestClient(app)
     summary = guest.get("/api/network/summary").json()
-    assert set(summary) == {"opportunities", "incoming_requests", "counter_offers", "active"}
+    assert set(summary) == {"opportunities", "incoming_requests", "counter_offers", "active",
+                            # F09C (H): SafeSplit counts on the same poll
+                            "settlements_due", "held_paise", "disputes_open", "unread_notifications"}
     assert summary["opportunities"] >= 1
     assert summary == ravi.get("/api/network/summary").json()
 

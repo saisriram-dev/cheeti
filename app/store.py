@@ -316,26 +316,41 @@ def delete_client(client_id: str, broker_id: str = DEFAULT_BROKER) -> bool:
 
 
 def delete_broker_rows(conn: sqlite3.Connection, broker_id: str,
-                       keep: tuple[str, ...] = ("brokers", "sessions")) -> None:
+                       keep: tuple[str, ...] = ("brokers", "sessions"),
+                       keep_records: bool = False) -> None:
     """Delete the broker's rows in every table with a broker_id column (except `keep`).
 
     Tables keyed only by listing_id (like inbox_seen) lose the rows of its listings.
+    keep_records (privacy delete, F09C): co-deals with a SafeSplit agreement stay, because
+    the OTHER broker needs that proof; a demo reset drops them (the ledger stays, append-only).
     """
     tables = sorted(_tables(conn) - {"schema_version", "rate_hits"})
     columns = {t: {row[1] for row in conn.execute(f"PRAGMA table_info({t})")} for t in tables}
     ids = [row[0] for row in conn.execute("SELECT id FROM listings WHERE broker_id = ?",
                                           (broker_id,))]
+    if "intros" in tables:  # network intros name the broker on either side (done first:
+        intro_ids = [row[0] for row in conn.execute(  # intros also have a listing_id column)
+            "SELECT id FROM intros WHERE client_broker_id = ? OR listing_broker_id = ?",
+            (broker_id, broker_id))]
+        kept: set[str] = set()
+        if "agreements" in tables:
+            from app import trust  # late import: trust imports store via network
+
+            if keep_records:
+                kept = {row[0] for row in conn.execute("SELECT intro_id FROM agreements")}
+            else:
+                trust.forget_intros(conn, intro_ids)
+        for intro_id in intro_ids:
+            if intro_id not in kept:
+                conn.execute("DELETE FROM intros WHERE id = ?", (intro_id,))
     for table in tables:
-        if table in keep:
+        if table in keep or (table == "intros" and keep_records):
             continue
         if "broker_id" in columns[table]:
             conn.execute(f"DELETE FROM {table} WHERE broker_id = ?", (broker_id,))
         elif "listing_id" in columns[table] and ids:
             marks = ",".join("?" * len(ids))
             conn.execute(f"DELETE FROM {table} WHERE listing_id IN ({marks})", ids)
-    if "intros" in tables:  # network intros name the broker on either side
-        conn.execute("DELETE FROM intros WHERE client_broker_id = ? OR listing_broker_id = ?",
-                     (broker_id, broker_id))
 
 
 def reset_broker(broker_id: str) -> None:

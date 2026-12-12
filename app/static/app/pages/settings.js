@@ -1,7 +1,7 @@
 // #/settings: name, city, language -> PATCH /api/me (logged-in brokers only).
 
-import { api, app, loadMe } from "../api.js";
-import { $, confirmSheet, esc, icon, storageSet, toast } from "../ui.js";
+import { api, app, loadMe, setSayLang } from "../api.js";
+import { $, confirmSheet, esc, icon, storageGet, storageSet, toast } from "../ui.js";
 import { LANGS, LANG_KEY } from "./welcome.js";
 
 export default {
@@ -31,6 +31,24 @@ export default {
             <button type="submit" class="btn-ink w-full mt-5">Save</button>
           </fieldset>
         </form>
+        ${guest ? `<section class="card card-pad mt-4" aria-labelledby="lang-title">
+          <h2 id="lang-title" class="card-title">Language <em>on this phone</em></h2>
+          <label class="label mt-2" for="st-guest-lang">Cheeti replies in</label>
+          <select id="st-guest-lang" class="field">
+            ${LANGS.map(([code, name]) => `<option value="${code}" ${code === (storageGet(LANG_KEY) || "te-en") ? "selected" : ""}>${esc(name)}</option>`).join("")}
+          </select>
+        </section>` : ""}
+        <section class="card card-pad mt-4" aria-labelledby="payout-title">
+          <h2 id="payout-title" class="card-title">Payout account <em>(Razorpay test)</em></h2>
+          <p class="page-sub mt-1">Your Razorpay Route linked account id. With Route on, SafeSplit sends your share there automatically.</p>
+          <form data-payout class="mt-3">
+            <label class="label" for="st-acc">Linked account id</label>
+            <input id="st-acc" class="field font-num" placeholder="acc_XXXXXXXXXXXXXX" maxlength="18" autocomplete="off" spellcheck="false">
+            <p class="form-err" data-payout-err role="alert" hidden></p>
+            <button type="submit" class="btn-outline w-full mt-3">Save payout account</button>
+          </form>
+          <p class="text-xs text-slate-600 mt-3" data-route role="status">Checking payouts…</p>
+        </section>
         <p class="mt-4 text-sm text-slate-600">${icon("lock", "w-3.5 h-3.5 inline -mt-0.5")} Phone: <span class="font-num">${esc(me.phone_masked || "not set")}</span> · shown masked, never shared.</p>
         ${guest ? "" : `<section class="card card-pad mt-4" aria-labelledby="devices-title">
           <h2 id="devices-title" class="card-title">Your <em>devices</em></h2>
@@ -52,6 +70,36 @@ export default {
       go("#/login");
     });
 
+    const guestLang = $("#st-guest-lang", root);
+    if (guestLang) {
+      guestLang.addEventListener("change", () => {
+        storageSet(LANG_KEY, guestLang.value);
+        setSayLang(null);
+        toast("Language saved on this phone");
+      });
+    }
+
+    const routeLine = $("[data-route]", root);
+    const showRoute = async () => {
+      const res = await api("/api/payments/route-status");
+      if (!res.ok) { routeLine.textContent = res.error; return; }
+      const r = res.data;
+      $("#st-acc", root).value = r.payout_account || "";
+      routeLine.textContent = r.mode.sandbox ? "Payments: SANDBOX (no Razorpay keys). Payouts are recorded by Cheeti."
+        : (r.active ? "Razorpay Route is on: shares go to linked accounts automatically (test mode)."
+          : `${r.note || "Payouts are recorded by Cheeti."}${r.why ? ` (${r.why})` : ""}`);
+    };
+    $("[data-payout]", root).addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const err = $("[data-payout-err]", root);
+      const res = await api("/api/payments/payout-account", { method: "POST", body: { account_id: $("#st-acc", root).value.trim() } });
+      if (!res.ok) { err.textContent = res.error; err.hidden = false; return; }
+      err.hidden = true;
+      toast(res.data.payout_account ? "Payout account saved" : "Payout account removed");
+      showRoute();
+    });
+    showRoute();
+
     $("[data-settings]", root).addEventListener("submit", async (event) => {
       event.preventDefault();
       if (guest) return;
@@ -62,6 +110,7 @@ export default {
       const res = await api("/api/me", { method: "PATCH", body });
       if (!res.ok) { err.textContent = res.error; err.hidden = false; return; }
       storageSet(LANG_KEY, body.language);
+      setSayLang(null);  // the profile language wins again
       await loadMe();
       toast("Saved");
     });

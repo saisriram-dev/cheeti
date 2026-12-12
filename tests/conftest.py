@@ -8,3 +8,8 @@ import os
 import tempfile
 
 os.environ.setdefault("CHEETI_DB", os.path.join(tempfile.mkdtemp(prefix="cheeti-tests-"), "cheeti.db"))
+
+# Tests run offline: real Razorpay keys from .env (passed into the container) must never make
+# a test call Razorpay. Tests that need keys set fake ones and mock HTTP (tests/test_payments.py).
+for _name in ("RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "RAZORPAY_WEBHOOK_SECRET"):
+    os.environ.pop(_name, None)

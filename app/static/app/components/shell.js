@@ -18,6 +18,7 @@ const SIDE_EXTRA = [
 const SIDE_MORE = [
   ["privacy", "Privacy", "shield"],
   ["network", "Network", "network"],
+  ["trust", "Trust & payments", "shield"],
   ["settings", "Settings", "gear"],
 ];
 const WORDMARK = `
@@ -49,6 +50,7 @@ function topBar(route, page) {
       ${who}
       <div class="top-end">
         ${modeBadge()}
+        <button type="button" class="top-bell" data-bell aria-label="Notifications">${icon("bell", "w-5 h-5")}<span class="nav-badge" data-bell-count hidden></span></button>
         <a href="#/privacy" class="top-lock" aria-label="Private by default: your listings are yours. Open Privacy.">${icon("lock", "w-4 h-4")}<span class="lbl">Private</span></a>
       </div>
     </div>`;
@@ -66,6 +68,12 @@ function tabLink([name, label, ico], active, cls) {
 /** Show how many network requests / counter offers wait for my answer (no redraw of the frame). */
 export function paintBadges() {
   const n = app.network || {};
+  const unread = Number(n.unread_notifications || 0);
+  for (const el of document.querySelectorAll("[data-bell-count]")) {
+    el.hidden = !unread;
+    el.textContent = unread > 9 ? "9+" : String(unread);
+    el.closest("[data-bell]").setAttribute("aria-label", unread ? `Notifications, ${unread} new` : "Notifications");
+  }
   const waiting = Number(n.incoming_requests || 0) + Number(n.counter_offers || 0);
   for (const el of document.querySelectorAll("[data-badge]")) {
     el.hidden = !waiting;
