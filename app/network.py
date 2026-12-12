@@ -247,7 +247,8 @@ def _intro_for(intros: dict, cand: dict) -> sqlite3.Row | None:
 
 
 # countered = the other broker answered with a new split: my move, so it comes first
-ORDER = {"countered": 0, None: 1, "requested": 2, "declined": 3, "withdrawn": 4}
+ORDER = {"countered": 0, None: 1, "requested": 2, "declined": 3, "withdrawn": 4, "cancelled": 4}
+CLOSED = ("accepted", "declined", "withdrawn", "cancelled")
 
 
 def _offers(row: sqlite3.Row) -> list[dict]:
@@ -300,7 +301,7 @@ def _split(value) -> int:
         return DEFAULT_SPLIT
     try:
         split = int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise NetworkError("Split must be a percentage like 50") from None
     if not 1 <= split <= 99:
         raise NetworkError("Split must be between 1 and 99")
@@ -389,7 +390,7 @@ def _open_intro(conn: sqlite3.Connection, viewer: str, intro_id: str, side: str,
     column = "listing_broker_id" if side == "listing" else "client_broker_id"
     if row is None or row[column] != viewer:
         raise NetworkError("Request not found", 404)
-    if row["status"] in ("accepted", "declined", "withdrawn"):
+    if row["status"] in CLOSED:
         raise NetworkError(f"This request was already {row['status']}", 409)
     if row["status"] != status:
         raise NetworkError("Waiting for the other broker to answer your split", 409)
@@ -551,8 +552,11 @@ def _active_item(conn: sqlite3.Connection, row: sqlite3.Row, viewer: str,
     partner_id = row["listing_broker_id"] if client_side else row["client_broker_id"]
     listing = _listing(conn, row["listing_id"], row["listing_broker_id"])
     client = _client(conn, row["client_id"], row["client_broker_id"])
-    if listing is None or client is None:
-        return None
+    if listing is None or client is None:  # deleted since: the signed snapshot keeps it going
+        snap = _from_terms(conn, row)
+        if snap is None:
+            return None
+        listing, client = listing or snap[0], client or snap[1]
     deal = conn.execute("SELECT id, stage FROM deals WHERE broker_id = ? AND intro_id = ?",
                         (viewer, row["id"])).fetchone()
     mine = row["split_client_pct"] if client_side else 100 - row["split_client_pct"]
@@ -571,6 +575,17 @@ def _active_item(conn: sqlite3.Connection, row: sqlite3.Row, viewer: str,
         "accepted_at": row["decided_at"], "agreement": agreement(row),
         "safesplit": _safesplit(conn, row["id"], viewer),
     }
+
+
+def _from_terms(conn: sqlite3.Connection, row: sqlite3.Row) -> tuple[dict, dict] | None:
+    """(listing, client) from the co-deal's agreement snapshot, when the rows were deleted."""
+    found = conn.execute("SELECT terms FROM agreements WHERE intro_id = ?", (row["id"],)).fetchone()
+    if found is None:
+        return None
+    terms = json.loads(found[0] or "{}")
+    listing = {**terms.get("listing", {}), "id": row["listing_id"], "status": None}
+    client = {"id": row["client_id"], "name": terms.get("client_first_name") or "Client"}
+    return listing, client
 
 
 def _safesplit(conn: sqlite3.Connection, intro_id: str, viewer: str) -> dict | None:
@@ -671,7 +686,27 @@ def set_shared(viewer: str, listing_id: str, shared: bool) -> dict:
         else:
             conn.execute("DELETE FROM network_shares WHERE listing_id = ? AND broker_id = ?",
                          (listing_id, viewer))
+            _cancel_open(conn, viewer, listing_id)
     return share_state(viewer, listing_id)
+
+
+UNSHARED_NOTE = {
+    "en": "A flat you asked about is no longer on the Cheeti Network. Your request was closed.",
+    "te": "Meeru adigina flat ippudu Cheeti Network lo ledu. Mee request close ayindi.",
+    "hi": "Jis flat ke liye aapne poocha tha, woh ab Cheeti Network par nahi hai. Request band ho gayi.",
+}
+
+
+def _cancel_open(conn: sqlite3.Connection, viewer: str, listing_id: str) -> None:
+    """Stop sharing (F15): open requests on it are cancelled (still blind); accepted co-deals go on."""
+    from app import trust  # late import: trust imports us
+
+    moment = deals.now()
+    rows = conn.execute("SELECT * FROM intros WHERE listing_broker_id = ? AND listing_id = ? AND "
+                        "status IN ('requested', 'countered')", (viewer, listing_id)).fetchall()
+    for row in rows:
+        _stop(conn, row, "listing", "cancelled", moment)
+        trust.notify(conn, row["client_broker_id"], "request_closed", UNSHARED_NOTE, "#/network", moment)
 
 
 # ---------------------------------------------------------------- deal cards

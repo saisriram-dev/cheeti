@@ -13,6 +13,7 @@ from app import auth, brief, commands, deals, pipeline, trust
 
 router = APIRouter()
 log = logging.getLogger("cheeti")
+MAX_TEXT = 5_000  # characters (F15: a huge text is refused, not parsed)
 
 
 class CommandIn(BaseModel):
@@ -38,11 +39,13 @@ def command(body: CommandIn, request: Request) -> JSONResponse:
     text = body.text.strip()
     if not text:
         return error("Please say or type the update first")
+    if len(text) > MAX_TEXT:
+        return error("That is too long. Please say one update at a time.")
     broker_id = auth.current_broker(request)["id"]
     try:
         out = (deals.voice(text, broker_id) or trust.voice(text, broker_id)
                or commands.run_command(text, broker_id, body.closed_to, body.intro_id, body.amount_rupees))
-    except trust.TrustError as exc:
+    except (trust.TrustError, deals.DealError) as exc:  # "commission 50 crore" -> 400, not 500
         return JSONResponse({"error": exc.message, **exc.extra}, status_code=exc.status)
     # A signed co-deal is locked: "who rented it?" must be answered first (409 + the question).
     asked = out.get("action") == "ask_closed_to" and not body.inline_question

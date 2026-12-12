@@ -59,7 +59,7 @@ async def checkout(request: Request) -> JSONResponse:
     body = await _body(request)
     return _run(billing.create_checkout, auth.current_broker(request)["id"],
                 str(body.get("plan") or ""), str(body.get("period") or "month"),
-                body.get("coupon") or None, status=201)
+                str(body.get("coupon") or "") or None, status=201)
 
 
 @router.get("/api/billing/checkout/{checkout_id}")

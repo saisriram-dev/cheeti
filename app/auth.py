@@ -259,7 +259,10 @@ def end_all_sessions(broker_id: str) -> int:
 
 
 def _next_broker_id(conn: sqlite3.Connection) -> str:
-    return ids.next_id(conn, "brokers", "B", width=0, floor=FIRST_NEW_NUMBER)
+    """B101, B102 ...; never the id of a deleted broker whose co-deals a partner still keeps (F15)."""
+    return ids.next_id(conn, "brokers", "B", width=0, floor=FIRST_NEW_NUMBER,
+                       extra_sql="SELECT client_broker_id FROM intros "
+                                 "UNION SELECT listing_broker_id FROM intros")
 
 
 def _clean_name(name: str) -> str:

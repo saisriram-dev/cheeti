@@ -84,6 +84,21 @@ async def idempotent_posts(request: Request, call_next) -> Response:
     return out
 
 
+MAX_JSON_BYTES = 64 * 1024  # F15: a voice note's text is a few KB; 1 MB of JSON is an attack
+MAX_TEXT = 5_000            # characters of one typed/spoken text (~5 minutes of speech)
+TOO_BIG = "That is too long. Please send a shorter message."
+
+
+@app.middleware("http")
+async def limit_json(request: Request, call_next) -> Response:
+    """Refuse a JSON body over 64 KB with a friendly 413 (uploads are multipart: not limited here)."""
+    kind = request.headers.get("content-type", "")
+    size = request.headers.get("content-length", "")
+    if kind.startswith("application/json") and size.isdigit() and int(size) > MAX_JSON_BYTES:
+        return JSONResponse({"error": TOO_BIG}, status_code=413)
+    return await call_next(request)
+
+
 SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "strict-origin-when-cross-origin",
@@ -245,9 +260,11 @@ def run_text(body: TextIn, request: Request) -> JSONResponse:
     """Typed (or browser-spoken: source "speech", counted as a voice note) listing or requirement."""
     if not body.text.strip():
         return error("Please say or type something first")
+    if len(body.text) > MAX_TEXT:
+        return error(TOO_BIG)
     broker = auth.current_broker(request)
     voice = entitlements.is_voice(body.source)
-    kinds = (["voice_note"] if voice else []) + (["active_listing"] if body.kind == "listing" else [])
+    kinds =(["voice_note"] if voice else []) + (["active_listing"] if body.kind == "listing" else [])
     blocked = over_limit(broker, *kinds)
     if blocked:
         return blocked
@@ -262,6 +279,8 @@ def amend(listing_id: str, body: AmendIn, request: Request) -> JSONResponse:
     """Update only the fields said in the text, then re-match."""
     if not body.text.strip():
         return error("Please say or type the fix first")
+    if len(body.text) > MAX_TEXT:
+        return error(TOO_BIG)
     broker = auth.current_broker(request)
     voice = entitlements.is_voice(body.source)
     blocked = over_limit(broker, "voice_note") if voice else None
@@ -498,7 +517,8 @@ async def http_error(request: Request, exc: StarletteHTTPException) -> JSONRespo
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
     """Bad input -> friendly 422 without internals."""
-    log.info("Validation error on %s: %s", request.url.path, exc.errors())
+    where = [(".".join(str(p) for p in e.get("loc", ())), e.get("type")) for e in exc.errors()]
+    log.info("Validation error on %s: %s", request.url.path, where)  # never the input (phones, PINs)
     return JSONResponse({"error": "Please check the input and try again"}, status_code=422)
 
 

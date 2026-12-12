@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import re
 from datetime import date
 from pathlib import Path
@@ -24,6 +25,7 @@ TELUGU_HINTS = {
     "ledu", "enta", "rendu", "moodu", "nelalu", "cheyyandi", "avvali",
 }
 INT_FIELDS = {"bhk", "area_sqft", "floor", "rent", "price", "deposit", "maintenance"}
+SCIENTIFIC_RE = re.compile(r"\d\s*e\s*[+-]?\d", re.IGNORECASE)
 TEXT_FIELDS = {"owner_name", "notes"}
 CHOICES = {
     "deal": {"rent", "sale"},
@@ -337,11 +339,15 @@ def amend_listing(listing_id: str, text: str,
 
 def _to_int(value) -> int:
     """56000, '56,000', '56k' or 'fifty six thousand' -> 56000."""
-    if isinstance(value, bool):
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        raise ValueError("Please give a number")
+    if isinstance(value, float) and not math.isfinite(value):  # NaN / 1e309 (F15)
         raise ValueError("Please give a number")
     if isinstance(value, (int, float)):
         number = value
     else:
+        if SCIENTIFIC_RE.search(value):  # '1e309' is not a spoken amount
+            raise ValueError("Please give a number")
         nums = [t.value for t in tokenize(normalise(str(value))) if t.is_num]
         if not nums:
             raise ValueError("Please give a number")

@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from app import auth, config, entitlements, talk, tts
 
 router = APIRouter()
+MAX_TEXT = 5_000  # characters in one turn
 
 
 class StartIn(BaseModel):
@@ -61,6 +62,8 @@ def talk_turn(body: TurnIn, request: Request) -> JSONResponse:
     """One thing the broker said (typed/browser text, or both Sarvam texts) -> the next step."""
     text_en = body.text_en or body.text
     text_original = body.text_original or body.text or text_en
+    if max(len(text_en), len(text_original)) > MAX_TEXT:  # F15: refused, never parsed
+        return error("That is too long. Please say it in shorter parts.")
     broker = auth.current_broker(request)
     spoken = bool(body.language_code) or entitlements.is_voice(body.source)  # Sarvam or browser
     try:

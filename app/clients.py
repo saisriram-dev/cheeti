@@ -41,7 +41,7 @@ def _bhk(value) -> list[int]:
     items = value if isinstance(value, list) else ([] if value in (None, "") else [value])
     try:
         numbers = sorted({int(item) for item in items})
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):  # [1e309] is not a BHK (F15)
         raise ClientError("BHK must be numbers like [2, 3]") from None
     if any(n < 1 or n > MAX_BHK for n in numbers):
         raise ClientError(f"BHK must be between 1 and {MAX_BHK}")

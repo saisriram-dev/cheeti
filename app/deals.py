@@ -224,7 +224,7 @@ def clean_time(value) -> str | None:
 def clean_split(value) -> int:
     try:
         split = int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise DealError("Split must be a percentage like 50") from None
     if not 1 <= split <= 100:
         raise DealError("Split must be between 1 and 100")
@@ -240,12 +240,12 @@ def clean_note(value) -> str | None:
 
 
 def _check_pair(listing_id: str, client_id: str | None, broker_id: str) -> tuple[dict, str | None]:
-    listing_id = (listing_id or "").strip().upper()
+    listing_id = str(listing_id or "").strip().upper()
     got = store.get_listing(listing_id, broker_id)
     if not got:
         raise DealError("Listing not found", 404)
     if client_id:
-        client_id = client_id.strip().upper()
+        client_id = str(client_id).strip().upper()
         if not store.get_client(client_id, broker_id):
             raise DealError("Client not found", 404)
     return got[0], client_id or None
@@ -410,7 +410,8 @@ TE_WORDS = {"repu", "reppu", "ivvala", "ivala", "ellundi", "ayipoyindi", "aipoyi
             "sayantram", "madhyanam", "chudataniki", "chudadaniki", "anna"}
 HI_WORDS = {"kal", "aaj", "parso", "baje", "ka", "ko", "ho", "gayi", "gaya", "gai", "nahi",
             "nahin", "chahiye", "chaahiye", "sham", "shaam", "subah", "dopahar", "hai", "mil",
-            "mila", "dekhne", "bhaiya", "raat"}
+            "mila", "dekhne", "bhaiya", "raat",
+            "kiraye", "kiraya", "diya", "bik", "khali", "wapas", "vapas", "phir", "wala"}  # F15
 DAY_WORDS = {"today": 0, "tonight": 0, "aaj": 0, "ivvala": 0, "ivala": 0, "tomorrow": 1,
              "kal": 1, "repu": 1, "reppu": 1, "parso": 2, "ellundi": 2}
 WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]

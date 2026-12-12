@@ -15,11 +15,13 @@ from app.share import inr, money
 
 REOPEN_RE = re.compile(
     r"\b(?:available\s+again|again\s+available|back\s+on\s+(?:the\s+)?market|re-?open(?:ed)?|"
-    r"malli\s+(?:undi|undhi|available|vachindi)|vacant\s+again|free\s+again)\b")
+    r"malli\s+(?:undi|undhi|available|vachindi)|vacant\s+again|free\s+again|"
+    r"(?:phir\s+se|phirse|wapas|vapas|dobara)\s+(?:available|khali|aa\s+gaya|aagaya))\b")
 CLOSE_RE = re.compile(
     r"\b(?:rented(?:\s+out)?|given|sold(?:\s+out)?|booked|closed|not\s+available|"
     r"a[iy]i?poyindi|aipoyindhi|ayipoyindhi|i[c]?chesa(?:m|mu|nu)|ammesa(?:m|mu|nu|aamu)|"
-    r"ammudupoyindi|taken|occupied)\b")
+    r"ammudupoyindi|taken|occupied|"
+    r"de\s+di(?:ya|a|ye)|bik\s+gay[ai]|chala\s+gaya|chali\s+gayi|lag\s+gaya)\b")  # hi-en (F15)
 ID_RE = re.compile(r"\bl\s*-?\s*0*(\d{1,4})\b", re.IGNORECASE)
 FILTER_FIELDS = ("bhk", "locality", "deal")
 MONEY_TOLERANCE = 0.02
@@ -146,7 +148,8 @@ def _close(listing_id: str, broker_id: str) -> dict:
     listing = _set_status(listing_id, "closed", broker_id)
     en_word, te_word = _closed_word(listing)
     say = {"en": f"Done. {listing_id} {title(listing)} marked {en_word}. It won't match any more.",
-           "te": f"Sare Anna, {listing_id} {title(listing)} {te_word} ani mark chesanu."}
+           "te": f"Sare Anna, {listing_id} {title(listing)} {te_word} ani mark chesanu.",
+           "hi": f"Theek hai, {listing_id} {title(listing)} close kar diya. Ab match nahi hoga."}
     change = {"field": "status", "label": "Status", "old": "active", "new": "closed"}
     return _reply("closed", listing, say=say, changes=[change])
 
@@ -154,7 +157,8 @@ def _close(listing_id: str, broker_id: str) -> dict:
 def _reopen(listing_id: str, broker_id: str) -> dict:
     listing = _set_status(listing_id, "active", broker_id)
     say = {"en": f"{listing_id} {title(listing)} is available again.",
-           "te": f"{listing_id} {title(listing)} malli available ga undi."}
+           "te": f"{listing_id} {title(listing)} malli available ga undi.",
+           "hi": f"{listing_id} {title(listing)} phir se available hai."}
     change = {"field": "status", "label": "Status", "old": "closed", "new": "active"}
     return _reply("reopened", listing, say=say, changes=[change])
 

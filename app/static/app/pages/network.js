@@ -119,6 +119,7 @@ function oppAction(o) {
       <button type="button" class="btn-outline btn-sm w-full mt-2" data-action="withdraw" data-intro="${esc(off.intro_id)}">Walk away</button>`;
   }
   if (o.status === "withdrawn") return `<p class="text-sm text-slate-600">You walked away. Nothing was shared.</p>`;
+  if (o.status === "cancelled") return `<p class="text-sm text-slate-600">This flat left the network before they answered. Nothing was shared.</p>`;
   return `<p class="text-sm text-slate-600">The other broker said no this time. Nothing was shared.</p>`;
 }
 

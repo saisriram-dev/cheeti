@@ -12,9 +12,11 @@ import http.cookiejar
 import json
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+from urllib.parse import urljoin, urlparse
 from typing import Any, Callable
 
 BASE = next((a for a in sys.argv[1:] if a.startswith("http")), "http://localhost:8000").rstrip("/")
@@ -330,6 +332,7 @@ def sandbox_checkout() -> None:
         print("      (Razorpay keys set: sandbox checkout skipped, no real order made)")
         return
     ck = SRI.ok("POST", "/api/billing/checkout", {"plan": "pro", "period": "month"}, want=(201,))
+    FLOW["checkout_id"] = ck.get("id")
     expect(ck["provider"] == "sandbox" and ck["sandbox_note"] == "SANDBOX · no real money moves", str(ck)[:120])
     expect(ck["total_paise"] == ck["amount_paise"] + ck["gst_paise"] and isinstance(ck["total_paise"], int), "math")
 
@@ -387,6 +390,86 @@ def judge_mode() -> None:
     expect(judge.ok("GET", "/api/me")["id"] == "B01", "judge session not kept")
 
 
+# ------------------------------------------------------------------ F15 live sweep
+
+SLOW_MS = 800
+SKIP_ROUTES = {"/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc"}
+MISSING = "ZZ999"  # a param we could not learn: the route must still answer 4xx, never 5xx
+IMPORT_RE = re.compile(r"""(?:from\s*|import\s*\(\s*|^\s*import\s*)["']([^"']+\.(?:js|css))["']""", re.M)
+CSS_URL_RE = re.compile(r"""url\(\s*["']?([^"')]+)""")
+
+
+def learn_ids() -> dict[str, str]:
+    """Real ids from this run, so the sweep hits real rows and not only 404 paths."""
+    got = {"sample_id": "s1", "listing_id": "L01", "client_id": "C01", "path": "home",
+           "checkout_id": FLOW.get("checkout_id") or MISSING}
+    deals = RAVI.ok("GET", "/api/deals")
+    if deals:
+        got["deal_id"] = deals[0]["id"]
+    if FLOW.get("intro"):
+        co = RAVI.ok("GET", f"/api/trust/codeals/{FLOW['intro']}")
+        settlement = co.get("settlement") or {}
+        got.update(intro_id=FLOW["intro"], agreement_id=co["agreement"]["id"],
+                   settlement_id=settlement.get("id") or MISSING,
+                   token=(settlement.get("share_path") or "/pay/" + MISSING).rsplit("/", 1)[-1])
+    invoices = SRI.ok("GET", "/api/billing/me").get("invoices") or []
+    if invoices:
+        got["invoice_id"] = invoices[0]["id"]
+    return got
+
+
+def timed(broker: Broker, path: str) -> tuple[int, float]:
+    start = time.perf_counter()
+    status, _ = broker.call("GET", path)
+    return status, (time.perf_counter() - start) * 1000
+
+
+def sweep_route(path: str) -> Callable[[], None]:
+    """Every broker gets an answer under 800 ms and never a 5xx (a slow one is retried once warm)."""
+    def run() -> None:
+        for broker in (RAVI, SRI):
+            status, ms = timed(broker, path)
+            if ms > SLOW_MS:
+                status, ms = timed(broker, path)
+            expect(status < 500, f"{broker.id}: HTTP {status}")
+            expect(ms <= SLOW_MS, f"{broker.id}: {ms:.0f} ms")
+    return run
+
+
+def get_routes() -> list[str]:
+    """Every GET route the app serves, its {params} filled with learned ids."""
+    spec = get_json("GET", "/openapi.json")
+    ids = learn_ids()
+    paths = [p for p, ops in spec["paths"].items() if "get" in ops and p not in SKIP_ROUTES]
+    return sorted(re.sub(r"\{(\w+)(?::\w+)?\}", lambda m: ids.get(m.group(1), MISSING), p) for p in paths)
+
+
+def crawl_assets() -> list[str]:
+    """Every asset the two pages load, following ES module imports (static and dynamic) and CSS url()."""
+    todo: list[tuple[str, str]] = []
+    for page_path in ("/", "/app"):
+        _, html = call("GET", page_path)
+        todo += [(BASE + page_path, ref) for ref in re.findall(r'(?:src|href)="([^"#][^"]*)"', html.decode("utf-8"))]
+    seen: set[str] = set()
+    while todo:
+        parent, ref = todo.pop()
+        # '#n' / '%23n' are SVG filter ids inside inline SVG, not files
+        if ref.startswith(("data:", "#", "%23")) or ref in ("https://fonts.googleapis.com", "https://fonts.gstatic.com"):
+            continue
+        url = urljoin(parent, ref)
+        if url in seen:
+            continue
+        seen.add(url)
+        if urlparse(url).netloc != urlparse(BASE).netloc or not url.endswith((".js", ".css")):
+            continue
+        status, body = call("GET", url)
+        if status == 200:
+            text = body.decode("utf-8", "replace")
+            todo += [(url, r) for r in IMPORT_RE.findall(text) + CSS_URL_RE.findall(text)]
+    return sorted(u[len(BASE):] if u.startswith(BASE) else u for u in seen
+                  if not u.startswith("data:"))
+
+
 def main() -> int:
     print(f"Cheeti smoke test -> {BASE} ({'LIVE' if LIVE else 'KEYLESS'})")
     check("GET / contains 'Cheeti'", page)
@@ -423,6 +506,8 @@ def main() -> int:
     check("sandbox checkout: Pro + 18% GST in paise", sandbox_checkout)
     check("SafeSplit: sign -> close -> pay -> release", safesplit_flow)
     check("SafeSplit: trust ledger chain verified", chain_verified)
+    for path in check("every GET route listed from /openapi.json", get_routes) or []:
+        check(f"route < {SLOW_MS} ms, no 5xx (Ravi + Sri): GET {path}", sweep_route(path))
     check("Stage the SafeSplit scene: signed 50/50", stage_scene)
     check("GET /api/stats: runs, accuracy, plans, SafeSplit, chain verified", stats_page)
     check("Judge mode: fresh demo, in as Ravi", judge_mode)
@@ -434,10 +519,8 @@ def main() -> int:
     else:
         check("/api/stt real Sarvam call on s3.m4a", live_stt)
         check("/api/tts real Sarvam call returns WAV", live_tts)
-    for url in page_assets():
-        if not url.startswith("data:") and url not in ("https://fonts.googleapis.com",
-                                                       "https://fonts.gstatic.com"):
-            check(f"asset 200: {url}", asset(url))
+    for url in check("crawl / and /app assets (module imports + CSS url())", crawl_assets) or []:
+        check(f"asset 200: {url}", asset(url))
     failed = sum(1 for ok, _ in RESULTS if not ok)
     print(f"\n{len(RESULTS) - failed}/{len(RESULTS)} passed")
     return 1 if failed else 0

@@ -183,7 +183,9 @@ def verify_chain(intro_id: str) -> dict:
 
 def notify(conn: sqlite3.Connection, broker_id: str, kind: str, text: dict, link: str,
            moment: datetime) -> None:
-    """A notification {en, te, hi} for one broker (the bell)."""
+    """A notification {en, te, hi} for one broker (the bell); none for a deleted account (F15)."""
+    if not conn.execute("SELECT 1 FROM brokers WHERE id = ?", (broker_id,)).fetchone():
+        return
     conn.execute("INSERT INTO notifications (broker_id, at, kind, text, link, read) "
                  "VALUES (?, ?, ?, ?, ?, 0)", (broker_id, _stamp(moment), kind, _canon(text), link))
 
@@ -1378,7 +1380,7 @@ def propose(viewer: str, dispute_id: str, split_client_pct=None, amount_rupees=N
     if split_client_pct not in (None, ""):
         try:
             split = int(split_client_pct)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             raise TrustError("Split must be a percentage like 50") from None
         if not 0 <= split <= 100:
             raise TrustError("Split must be between 0 and 100")

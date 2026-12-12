@@ -279,8 +279,12 @@ def client_phone(client_id: str, broker_id: str = DEFAULT_BROKER) -> str | None:
 
 
 def _next_client_id(conn: sqlite3.Connection) -> str:
-    """Next client id: C013, C014, ... (non-numeric ids like CB01 are ignored)."""
-    return ids.next_id(conn, "clients", "C", floor=FIRST_CLIENT_NUMBER)
+    """Next client id: C013, C014, ... (non-numeric ids like CB01 are ignored).
+
+    Never an id a network intro still names: a deleted client's co-deal must not point at
+    a new client (F15)."""
+    return ids.next_id(conn, "clients", "C", floor=FIRST_CLIENT_NUMBER,
+                       extra_sql="SELECT client_id FROM intros")
 
 
 def save_client(client: dict, broker_id: str = DEFAULT_BROKER, client_id: str | None = None,
