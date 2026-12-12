@@ -47,6 +47,7 @@ def command(body: CommandIn, request: Request) -> JSONResponse:
                or commands.run_command(text, broker_id, body.closed_to, body.intro_id, body.amount_rupees))
     except (trust.TrustError, deals.DealError) as exc:  # "commission 50 crore" -> 400, not 500
         return JSONResponse({"error": exc.message, **exc.extra}, status_code=exc.status)
+    out.setdefault("language", deals.language_of(text))  # the page replies in the broker's language
     # A signed co-deal is locked: "who rented it?" must be answered first (409 + the question).
     asked = out.get("action") == "ask_closed_to" and not body.inline_question
     return JSONResponse(out, status_code=409 if asked else 200)

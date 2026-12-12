@@ -15,6 +15,7 @@ import json
 import os
 import sqlite3
 import threading
+import time
 from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
@@ -89,6 +90,19 @@ def _seed_new(conn: sqlite3.Connection, fresh: bool) -> None:
         deals.seed_demo(conn)
 
 
+def _wal_on(conn: sqlite3.Connection, tries: int = 50) -> None:
+    """Switch the file to WAL. That needs an exclusive lock that SQLite's busy timeout doesn't always
+    wait for, so two processes starting on a new DB together could fail with "database is locked" (F15)."""
+    for attempt in range(tries):
+        try:
+            conn.execute("PRAGMA journal_mode = WAL")
+            return
+        except sqlite3.OperationalError as exc:
+            if "locked" not in str(exc) or attempt == tries - 1:
+                raise
+            time.sleep(0.1)
+
+
 def init_db(force: bool = False) -> None:
     """Once per process and DB file: WAL on, migrations, first seeds. Safe to call often."""
     path = db_path()
@@ -100,7 +114,7 @@ def init_db(force: bool = False) -> None:
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         conn = open_db(path)
         try:
-            conn.execute("PRAGMA journal_mode = WAL")
+            _wal_on(conn)
             fresh = is_brand_new(conn)
             migrations.migrate(conn)
             conn.execute("BEGIN IMMEDIATE")

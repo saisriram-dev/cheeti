@@ -1,7 +1,7 @@
 # F15 — Final bug hunt (12 Dec 2026)
 
 Method: `docs/TEST_MATRIX.md` lists every state machine (allowed and forbidden moves) and every
-cross-feature pair. `tests/scenarios/` turns it into 118 scenario tests (temp DB, no network,
+cross-feature pair. `tests/scenarios/` turns it into 122 scenario tests (temp DB, no network,
 no keys, fixed clock, Ravi B01 / Sri B02 / a fresh signed-up broker). `scripts/smoke_test.py`
 then sweeps the running keyless app.
 
@@ -20,6 +20,10 @@ then sweeps the running keyless app.
 | F15-09 | input | A number where text is expected (`listing_id: 5`, `coupon: 5`) → 500 | Scripted/hostile body on create deal or checkout | `.strip()` on an int | coerce to `str` first | `test_sc_hostile::test_24[wrong types]` |
 | F15-10 | input / speed | A 1 MB text was parsed and saved (several seconds, 200); a 10 000-char text took ~2 s | Pasting a whole chat into the text box, or a hostile client | no size limit on JSON bodies or text | JSON bodies > 64 KB → 413; text > 5 000 chars → friendly 400 on `/api/text`, amend, `/api/command`, talk turn | `test_sc_hostile::test_24b` |
 | F15-11 | voice (hi-en) | "L02 kiraye pe de diya", "bik gaya", "phir se khali hai", "wapas available hai" were read as an *amend*, not close/reopen; replies came back in English | A Hindi-speaking judge closes a listing by voice | `commands.CLOSE_RE` / `REOPEN_RE` had only English + Telugu words; Hindi words missing from the language hints | Hindi close/reopen words added; Hindi `say` lines; hints for the reply language | `test_sc_voice::test_25e`, `test_25h` |
+| F15-12 | Update page (hi-en) | After F15-11, "L06 kiraye pe de diya" closed L06, but the reply under it was in Telugu (found in the manual click test) | Any Hindi listing command on Update by voice | the page picks the reply line from `out.language`; listing commands didn't send it, so the page fell back to Telugu | `/api/command` adds the detected language (`deals.language_of`) when the command has none | `test_sc_voice::test_25i` |
+| F15-13 | /app motion | Cards didn't animate in: on Edge/Chrome, list cards already on screen just appeared after loading (found in the manual click test, "choppy, cards not popping up") | Open Listings, Clients, Network or Deals on Edge | studio.css's scroll "genie" rule replaced app.css's `.stagger` rise, and the genie only plays while you scroll | new lists run both animations: a staggered rise for cards on screen, the genie for cards below the fold | headless check: first cards opacity 0 → 1 over ~1 s after a page switch |
+| F15-14 | /app smoothness | Main-thread work that made animations stutter, worst on phones: titles faded in with `filter: blur`, genie used `clip-path`, the money card's border repainted every frame, the 60 mic bars were written by JS every frame, the cursor read layout on every mouse event, and the scroll line restyled the whole page | Any page switch or scroll, especially on a mid-range phone | non-composited animations + per-frame style writes | title/genie/shimmer use only opacity/translate/scale; the border spins only on hover; idle mic bars breathe in CSS; the cursor effects run once per frame; `--mx/--my` registered as non-inherited; the scroll value is set on the top bar only | Chrome trace: blur/clip-path/box-shadow compositing failures gone (manual check on the phone) |
+| F15-15 | startup | Two or more processes starting on a brand-new DB could fail with "database is locked" (seen once in the suite) | Restarting the container with 2+ workers, or a crash-loop restart | switching to WAL needs an exclusive lock that SQLite's busy timeout doesn't always wait for | `store._wal_on` retries for up to 5 s | `test_sc_reliability::test_28d` (15/15 in a row) |
 
 Tests corrected while triaging (the test was wrong, not the app; all of them are new F15 tests):
 test 06 said "Priya deal closed", but Priya also has a demo deal, so the app rightly asked which one
@@ -33,9 +37,9 @@ the 500 responses instead of raising them inside the test client.
 | | passed | skipped |
 |---|---|---|
 | before F15 | 582 | 0 |
-| after F15 | **698** | 2 |
+| after F15 | **702** | 2 |
 
-+116 tests, all new in `tests/scenarios/`. No old test was edited or deleted, and no old expected
++120 tests, all new in `tests/scenarios/`. No old test was edited or deleted, and no old expected
 value changed. `hypothesis==6.168.5` was added to `requirements.txt`.
 
 The 2 skips are on purpose: scenario 27 (WhatsApp bot, arrives with F11) and 25g (kn-en voice

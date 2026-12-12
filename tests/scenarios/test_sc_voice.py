@@ -142,6 +142,16 @@ def test_25h_spoken_commands_work_end_to_end(world, signed_codeal) -> None:
     assert again["action"] == "reopened"
 
 
+@pytest.mark.parametrize("text, lang, action", [
+    ("L06 kiraye pe de diya", "hi-en", "closed"), ("L06 phir se khali hai", "hi-en", "reopened"),
+    ("L06 adde ki ichesam", "te-en", "closed"), ("L06 rented out", "en", "closed")])
+def test_25i_plain_listing_commands_say_which_language_to_reply_in(world, text, lang, action) -> None:
+    """The Update page shows the reply in out.language; without it a Hindi close was answered in Telugu."""
+    out = world.web().post("/api/command", json={"text": text, "inline_question": True}).json()
+    assert out["action"] == action and out["language"] == lang
+    assert out["say"][{"hi-en": "hi", "te-en": "te", "en": "en"}[lang]]
+
+
 # ---------------------------------------------------------------- 26: Talk mode
 
 

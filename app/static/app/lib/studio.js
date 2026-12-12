@@ -34,10 +34,11 @@ function pointerFx() {
   html.classList.add("ap-cursor");
   const spot = document.querySelector(".ap-spot");
   let x = -200, y = -200, rx = x, ry = y, frame = 0, last = null, mode = "";
-  let tilted = null, pulled = null;
+  let tilted = null, pulled = null, moved = false, over = null;
 
   const paint = () => {
     frame = 0;
+    if (moved) { moved = false; follow(over); }
     rx += (x - rx) * 0.18;
     ry += (y - ry) * 0.18;
     dot.style.transform = `translate3d(${x}px, ${y}px, 0)`;
@@ -61,6 +62,12 @@ function pointerFx() {
       if (ring.textContent !== label) ring.textContent = label;
       ring.classList.toggle("on-dark", Boolean(t && t.closest(DARK)));
     }
+    over = t;
+    moved = true;  // light, tilt and magnets: once per frame in paint(), not on every mouse event
+  };
+
+  /** Card light, tile tilt and magnetic buttons for the element under the cursor (reads layout once a frame). */
+  const follow = (t) => {
     const card = t && t.closest(LIT);
     if (card) {
       const r = card.getBoundingClientRect();
@@ -112,13 +119,20 @@ function pings() {
   }, { passive: true });
 }
 
-/** The gradient line under the top bar shows how far down the page you are. */
+/** The gradient line under the top bar shows how far down the page you are.
+ *  The value goes on the top bar only (its ::after is the one reader): on <html> every element
+ *  inherits it, so each scroll frame re-styled the whole page (F15 smoothness fix). */
 function scrollLine() {
-  let queued = false;
+  let queued = false, shown = "";
   const paint = () => {
     queued = false;
+    const bar = document.querySelector(".topbar");
+    if (!bar) return;
     const max = document.documentElement.scrollHeight - window.innerHeight;
-    html.style.setProperty("--ap-scroll", max > 8 ? clamp(window.scrollY / max).toFixed(4) : "0");
+    const value = max > 8 ? clamp(window.scrollY / max).toFixed(3) : "0";
+    if (value === shown && bar.style.getPropertyValue("--ap-scroll") === value) return;
+    shown = value;
+    bar.style.setProperty("--ap-scroll", value);
   };
   const queue = () => { if (!queued) { queued = true; requestAnimationFrame(paint); } };
   window.addEventListener("scroll", queue, { passive: true });
@@ -151,6 +165,12 @@ function tick(now) {
     const s = f.state;
     const recording = Boolean(f.card.querySelector(".mic-wrap.recording"));
     if (!recording && now - scrolledAt < 160) continue;
+    // Idle (cursor away, not recording): hand the bars back to the CSS breathing, which runs on the GPU.
+    if (!recording && s.want === 0 && s.near < 0.02 && s.level < 0.02) {
+      if (f.live) idle(f);
+      continue;
+    }
+    if (!f.live) { f.live = true; f.field.classList.add("is-live"); }
     s.time += dt;
     s.level += ((recording ? Math.max(0.35, voiceLevel(f.card)) : 0) - s.level) * 0.12;
     s.at += (s.target - s.at) * 0.08;
@@ -168,14 +188,24 @@ function tick(now) {
   loopId = fields.size ? requestAnimationFrame(tick) : 0;
 }
 
+/** Stop writing styles: the CSS animation (studio.css .mic-field:not(.is-live)) takes over. */
+function idle(f) {
+  f.live = false;
+  f.state.near = 0;
+  f.field.classList.remove("is-live");
+  f.field.style.transform = "";
+  for (const bar of f.bars) { bar.style.transform = ""; bar.style.opacity = ""; }
+}
+
 function bindField(field) {
   if (field.dataset.bound) return;
   field.dataset.bound = "1";
   if (reduced()) return;
   const card = field.parentElement;
-  const f = { field, card, bars: Array.from(field.children), visible: true,
+  const f = { field, card, bars: Array.from(field.children), visible: true, live: false,
     state: { target: 0.5, at: 0.5, want: 0, near: 0, time: 0, level: 0 } };
   f.n = f.bars.length;
+  f.bars.forEach((bar, i) => bar.style.setProperty("--i", String(i)));  // phase of the CSS idle wave
   card.addEventListener("pointermove", (e) => {
     const r = field.getBoundingClientRect();
     f.state.target = clamp((e.clientX - r.left) / r.width);
