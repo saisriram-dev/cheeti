@@ -13,15 +13,15 @@ const STOPS = [
   { hash: "#/home", target: ['[data-action="talk"]'], title: "Talk mode",
     text: "Hands-free: Cheeti asks only for what's missing, in the language you spoke. Made for driving between sites." },
   { hash: "#/deals", target: ["[data-page-title]"], title: "Deals + money",
-    text: "Every client ↔ flat becomes a deal: visit, token, closed. Cheeti keeps the commission math in whole rupees." },
+    text: "Every client ↔ flat becomes a deal: sent, visit, negotiating, closed. Cheeti keeps the commission math in whole rupees." },
   { hash: "#/network", target: ["[data-page-title]"], title: "Blind network",
-    text: "Other brokers see a blind card only: never your owner, address or name. Both brokers agree on the split before anything is revealed." },
+    text: "Other brokers see a blind card only: never your owner, address or name. Names are revealed when both agree on the split; the 90-day lock starts when both PIN-confirm." },
   { hash: "#/privacy", target: ["[data-page-title]"], title: "Private by default",
     text: "Phone numbers are encrypted and masked. A full number needs your PIN. Export or delete everything here." },
   { hash: "#/plans", target: ["[data-page-title]"], title: "Plan & billing",
     text: "Free, Pro or Team. Ravi is on Pro. Payments go through a licensed payment company. Without keys it's a sandbox: no real money moves." },
   { hash: null, target: [".ss-steps", "[data-page-title]"], title: "SafeSplit timeline",
-    text: "A signed co-broking agreement, a 90-day Deal Lock, payment held by the payment company and released to both brokers, every step in a hash-checked ledger." },
+    text: "A PIN-confirmed co-broking agreement, a 90-day Deal Lock for closes done in Cheeti, payment through the payment company, released to both brokers, every step in a hash-checked ledger." },
 ];
 
 let state = null;   // {i, hash, intro, el, onKey, onHash, moving}
@@ -120,7 +120,7 @@ async function stage() {
   if (!state) return;
   if (!res.ok) { toast(res.error); if (btn) { btn.disabled = false; btn.textContent = "Stage the SafeSplit scene"; } return; }
   state.intro = res.data.intro_id;
-  toast("SafeSplit scene ready: signed 50/50, Deal Lock on");
+  toast("SafeSplit scene ready: 50/50 PIN-confirmed, Deal Lock on");
   show(state.i);
 }
 

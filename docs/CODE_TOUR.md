@@ -17,9 +17,9 @@ Written on 12 Dec 2026 from branch `finale` at commit `802bb0a`. Every file and 
 3. Each field gets a **colour**: green = sure, amber = check this, grey = not said, red = must fix. When the two readings of a voice note disagree, Cheeti asks, for example *"Rent 28,000 or 26,000?"*.
 4. **Phone numbers are locked.** They are encrypted on the server and shown as `98XXXXXX10`. A full number only appears after you type your PIN again, and never in anything you share.
 5. **Talk mode** is hands-free. Cheeti asks only for what is missing, one question at a time, reads it back, and saves when you say "haan".
-6. **Deals and money.** Every client-to-flat pair is a deal (sent → visit → negotiating → closed). The commission is counted in paise, never in decimals.
-7. **The blind network.** Other brokers see only *"2BHK · Kondapur · ₹28k–30k"*. Names, owner and exact rent stay hidden until **both** brokers agree on the split.
-8. **SafeSplit** protects the shared commission. Both brokers sign the agreement with their PIN. For 90 days the flat can't be closed quietly. The money goes through a licensed payment company, never through Cheeti. There are disputes, and a trust score.
+6. **Deals and money.** Every client-to-flat pair is a deal (new → sent → visit → negotiating → closed / lost; no token stage). Deals store the commission in whole rupees; SafeSplit and billing count integer paise.
+7. **The blind network.** Other brokers see only *"2BHK · Kondapur · ₹28k–30k"*. Names, owner and exact rent are revealed when **both** brokers agree on the split; the 90-day lock starts when both PIN-confirm the agreement.
+8. **SafeSplit** protects the shared commission. Both brokers PIN-confirm the agreement. For 90 days, closing the flat in Cheeti asks *who took it?* (a close done outside Cheeti is not seen). The money goes through a licensed payment company; Cheeti's own bank never holds it, but with Razorpay the fee sits in Cheeti's Razorpay merchant account. There are disputes, and a trust score.
 9. **Plans:** Free (₹0), Pro (₹499 a month) and Team (₹1,999 a month). The prices live in one file, `app/plans.py`.
 10. **Not built yet:** the WhatsApp bot (F11), Kannada-English / Bengaluru mode (F12), and photos in listings.
 
@@ -64,7 +64,7 @@ All `pages/` files are in `app/static/app/pages/`.
 | 1 | **98%** of fields read correctly (428 of 437, 75 test sentences) | `RESULTS.md` |
 | 2 | **92%** on the held-out sentences (60 of 65 fields), written by a teammate and kept from the coding agent | `RESULTS.md`, held-out row |
 | 3 | **2 of 437** fields shown green while wrong (rounds to 0%) | `RESULTS.md` |
-| 4 | **702 tests passing**, 2 skipped on purpose (WhatsApp bot, Kannada) | `docker compose run --rm app pytest -q` on 12 Dec |
+| 4 | **789 tests passing**, 1 skipped on purpose (WhatsApp bot) | `docker compose run --rm app pytest -q` on 13 Dec |
 | 5 | Voice-to-card time: **—** | The Stats page measures it from real runs. Read it off Stats on the day; there is no saved number |
 
 ---
@@ -149,7 +149,7 @@ There are at most 6 offers (`network.MAX_OFFERS`). The other states are final.
 | From | To | How |
 |---|---|---|
 | — | draft | intro accepted (one per intro) |
-| draft | signed (+90-day Deal Lock) | both sides sign with PIN |
+| draft | signed (+90-day Deal Lock) | both sides PIN-confirm |
 | signed | closure: settled / elsewhere / challenged / ended | listing or deal close, challenge, 7 days pass |
 | — | void | exists in the schema; **no code sets it** |
 
@@ -161,7 +161,7 @@ There are at most 6 offers (`network.MAX_OFFERS`). The other states are final.
 | due, overdue | awaiting_payment | checkout (SafeSplit) or "I paid my partner ₹X" (direct) |
 | due, awaiting (SafeSplit) | overdue | 7 days pass (`trust._tick`) |
 | awaiting / overdue | held | sandbox paid or Razorpay verified |
-| held | released | both PINs, or 72 h with no open dispute |
+| held | released | both PINs, or 72 hours after payment, at the next check, with no open dispute |
 | awaiting (direct) | settled_direct / disputed | the partner confirms with PIN / denies |
 | any before release | disputed | either party |
 | due, overdue, awaiting / held | cancelled | listing reopened (held needs both PINs: a refund) |
@@ -241,13 +241,13 @@ There are at most 6 offers (`network.MAX_OFFERS`). The other states are final.
   3. The browser sends the result to `/api/payments/razorpay/confirm`, which checks the signature.
   4. The webhook does the same server to server. Whichever comes first completes the payment once.
   5. Split payouts use Route transfers on hold (`transfer_on_hold`, `release_hold`). If Route isn't active, release is "recorded by Cheeti (bank payout after Razorpay Route activation)".
-- **Rules:** money is integer paise only (`create_order` refuses anything else). Cheeti never holds money. Live mode is not switched on.
+- **Rules:** money is integer paise only (`create_order` refuses anything else). Cheeti's own bank never holds money, but a Razorpay payment lands in Cheeti's Razorpay merchant account and the fee stays there. The fee is computed but not collected on the cash path or in the sandbox. Live mode is not switched on.
 
 ### B8. Tests, CI, eval
 
 | What | Count | Command |
 |---|---|---|
-| Unit + scenario tests (offline: temp DB, no keys, no network, no ffmpeg) | **702 passed, 2 skipped** (12 Dec, commit 802bb0a). The 2 skips: `test_27` WhatsApp bot (F11), `test_25g` kn-en (F12) | `docker compose run --rm app pytest -q` |
+| Unit + scenario tests (offline: temp DB, no keys, no network, no ffmpeg) | **789 passed, 1 skipped** (13 Dec). The skip: the WhatsApp bot scenario (F11) | `docker compose run --rm app pytest -q` |
 | Scenario tests only | 60 test functions in 8 files (some parametrised, so more cases) | `docker compose run --rm app pytest -q tests/scenarios` |
 | Live smoke test against a running app | 150/150 keyless on 12 Dec (`BUGS_FOUND.md`) | `python scripts/smoke_test.py [base_url] [--live]` |
 | Parser eval | 75 rows: 50 dev, 10 held-out, 15 held-out v2 | `python eval/run_eval.py [path/to/test_set.csv] [--out results.json]` |
@@ -279,7 +279,7 @@ There are at most 6 offers (`network.MAX_OFFERS`). The other states are final.
    Phones are Fernet-encrypted at rest and masked everywhere. A full number needs the PIN again and is logged. Other brokers see only blind cards, and only of listings the broker chose to share.
 
 6. **"What stops two brokers from cutting Cheeti out after the intro?"**
-   For 90 days after signing, closing that flat makes Cheeti ask *who took it?*. A "not your client" answer can be challenged for 7 days. Honestly, a deal closed entirely offline, without telling Cheeti, can't be detected by this code.
+   For 90 days after both PIN-confirm, closing that flat in Cheeti makes Cheeti ask *who took it?*. A "not your client" answer can be challenged for 7 days. Honestly, a deal closed entirely offline, without telling Cheeti, can't be detected by this code.
 
 7. **"Does Cheeti hold the money? Are you licensed?"**
    No. Every payment goes through `app/payments.py` to Razorpay (a licensed payment company), or a labelled sandbox. Only Razorpay test mode has been used. Automatic split payouts need Razorpay Route, which isn't activated yet.
@@ -294,7 +294,7 @@ There are at most 6 offers (`network.MAX_OFFERS`). The other states are final.
     No. The keys are read (`config.whatsapp_enabled`) but no route listens. Today WhatsApp means `wa.me` share links and importing group exports. Note: the Pro plan's feature list in `plans.py` already says "WhatsApp bot".
 
 11. **"How do you know it works?"**
-    702 offline tests pass (2 skipped on purpose), including 60 scenario tests built from a state-machine matrix (`docs/TEST_MATRIX.md`). CI also starts the app keyless like a judge would. The F15 bug hunt found and fixed 15 bugs (`BUGS_FOUND.md`).
+    789 offline tests pass (1 skipped on purpose), including 60 scenario tests built from a state-machine matrix (`docs/TEST_MATRIX.md`). CI also starts the app keyless like a judge would. The F15 bug hunt found and fixed 15 bugs (`BUGS_FOUND.md`).
 
 12. **"Can someone guess a 4-digit PIN?"**
     After 5 wrong tries anywhere, the account locks for 5 minutes. More than 10 tries a minute per IP or account gets a 429. PINs are stored only as PBKDF2 hashes (200,000 rounds).

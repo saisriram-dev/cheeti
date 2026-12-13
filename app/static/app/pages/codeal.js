@@ -46,7 +46,7 @@ function statusLine(c) {
   const s = c.settlement;
   const a = c.agreement;
   const closure = c.closure;
-  if (a.status === "draft") return a.i_signed ? "You signed. Waiting for your partner." : "Both brokers sign with their PIN. Then the 90-day Deal Lock starts.";
+  if (a.status === "draft") return a.i_signed ? "You signed. Waiting for your partner." : "Both brokers PIN-confirm the agreement. Then the 90-day Deal Lock starts.";
   if (!s || s.status === "cancelled") {
     if (closure && closure.state === "elsewhere") {
       return `Closed to ${closure.closed_to === "own_client" ? "the listing broker's own client" : "someone else"}. Challenge by ${day(closure.challenge_until)}, or it ends with nothing owed.`;
@@ -123,7 +123,7 @@ function pageHTML(c) {
             <div><dt>Cheeti fee (${esc(s.my.fee_pct)}%)</dt><dd class="font-num">− ${esc(paise(s.my.fee_paise))}</dd></div>
             <div class="bill-total"><dt>You get</dt><dd class="font-num">${esc(s.my.net)}</dd></div>
           </dl>
-          <p class="text-xs text-slate-600 mt-2">Cheeti never holds the money: a licensed payment company does, and releases it as you both signed.</p>
+          <p class="text-xs text-slate-600 mt-2">A licensed payment company handles the money (sandbox without keys) and releases it as you both agreed. Cheeti's own bank never holds it; the Cheeti fee is computed here but not collected on cash or in the sandbox.</p>
         </section>` : ""}
       <p class="text-xs text-slate-600">${c.chain.ok ? `${icon("check", "w-3.5 h-3.5 inline -mt-0.5")} Record chain verified (${esc(c.chain.rows)} entries)` : "Record chain check failed: open Evidence"}</p>
       ${c.deal ? `<a href="#/deals" class="btn-outline btn-sm self-start">${icon("deals", "w-4 h-4")} Deal ${esc(c.deal.id)} in Deals</a>` : ""}

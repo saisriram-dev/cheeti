@@ -56,7 +56,7 @@ async function settlementPay({ root, params, alive, go }) {
         <button type="button" class="btn-solid w-full mt-5" data-action="pay">${s.sandbox ? `Pay ${esc(s.amount_total)} (test)` : `Pay ${esc(s.amount_total)} with Razorpay`}</button>
         <p class="text-sm font-semibold mt-2" data-msg role="status" aria-live="polite"></p>
         <a href="${back}" class="btn-outline w-full mt-2">Cancel</a>
-        <p class="text-xs text-slate-600 mt-3">Released to both of you 72 hours after payment, or sooner when both confirm. Either of you can dispute before that.</p>
+        <p class="text-xs text-slate-600 mt-3">Released to both of you 72 hours after payment, at the next check, or sooner when both confirm. Either of you can dispute before that.</p>
       </section>`;
   };
   root.addEventListener("click", async (event) => {
@@ -123,7 +123,7 @@ export default {
           <button type="button" class="btn-solid w-full mt-5" data-action="pay">${c.sandbox ? `Pay ${esc(c.total)} (test)` : `Pay ${esc(c.total)} with Razorpay`}</button>
           <p class="text-sm font-semibold mt-2" data-msg role="status" aria-live="polite"></p>
           <a href="#/plans" class="btn-outline w-full mt-2">Cancel</a>
-          <p class="text-xs text-slate-600 mt-3">${c.sandbox ? "Test payment: no card, no UPI, no bank. Cheeti never holds money."
+          <p class="text-xs text-slate-600 mt-3">${c.sandbox ? "Test payment: no card, no UPI, no bank. No real money moves."
             : "Razorpay TEST mode: use a Razorpay test card or test UPI id. No real money moves."}</p>
         </section>`;
     };

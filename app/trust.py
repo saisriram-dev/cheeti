@@ -496,7 +496,7 @@ dt {{ color: var(--dust); }} dd {{ margin: 0; font-weight: 600; }}
 <h2>Settlement rule</h2><p>{e(terms.get('settlement_rule', ''))}</p>
 <h2>Dispute rule</h2><p>{e(terms.get('dispute_rule', ''))}</p>
 <h2>Terms hash (SHA-256)</h2><p class="hash">{e(view['terms_hash'])}</p>
-<p class="muted">Signed with each broker's Cheeti PIN. Cheeti never holds the money: payments go through a licensed payment company.</p>
+<p class="muted">PIN-confirmed by each broker in Cheeti (consent with this hash, not a legal e-signature). Payments go through a licensed payment company; Cheeti's own bank never holds the money.</p>
 <button type="button" class="print" onclick="window.print()">Print / Save as PDF</button>
 </main></body></html>"""
 

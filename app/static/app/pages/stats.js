@@ -81,7 +81,7 @@ function safesplitCard(s) {
         ${tile("Settled in cash", value(s.cash_paise, paise))}
       </div>
       <div class="mt-4">${chain}</div>
-      <p class="text-xs text-slate-600 mt-2">Payments go through a licensed payment company (sandbox without keys). Cheeti never holds money.</p>
+      <p class="text-xs text-slate-600 mt-2">Payments go through a licensed payment company (sandbox without keys). Cheeti's own bank never holds money; with Razorpay the fee sits in Cheeti's Razorpay merchant account.</p>
     </section>`;
 }
 

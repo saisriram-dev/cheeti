@@ -128,7 +128,7 @@ export function agreementSheet(a) {
       btn.addEventListener("click", async () => {
         done = true;
         s.close();
-        const got = await askPin({ title: "Sign the agreement", text: "Your PIN is your signature. Both brokers sign; then the 90-day Deal Lock starts.",
+        const got = await askPin({ title: "Sign the agreement", text: "Your PIN confirms you agree (not a legal e-signature). When both brokers PIN-confirm, the 90-day Deal Lock starts.",
           url: `/api/trust/agreements/${encodeURIComponent(a.id)}/sign` });
         resolve(got);
       });
@@ -147,7 +147,7 @@ export function whoSheet(q) {
       body: `
         ${sayPicker()}
         <p class="text-[15px] text-slate-700 mt-2">${sayText(q.say)}</p>
-        <p class="text-xs text-slate-600 mt-1">You have a signed co-deal, so this can't close quietly. Your partner is told either way.</p>
+        <p class="text-xs text-slate-600 mt-1">You have a PIN-confirmed co-deal, so closing it in Cheeti asks this. Your partner is told either way.</p>
         <div class="grid gap-2 mt-4">${(q.options || []).map((o, i) => `
           <button type="button" class="${o.closed_to === "partner_client" ? "btn-ink" : "btn-outline"} w-full" data-who="${i}" ${i === 0 ? "autofocus" : ""}>${esc(o.label)}</button>`).join("")}</div>`,
       onClose: () => { if (!done) resolve(null); },
@@ -297,7 +297,7 @@ export async function runAction(action, { c = null, s = null, go = null } = {}) 
       toast((await copyText(url)) ? "Pay link copied · it shows no names or numbers" : url);
       return false;
     }
-    case "release": return pin("Confirm & release", "Both confirm -> money released now. Otherwise it releases 72 hours after payment if nobody disputes.",
+    case "release": return pin("Confirm & release", "Both confirm -> money released now. Otherwise it releases 72 hours after payment, at the next check, if nobody disputes.",
       `/api/trust/settlements/${sid}/release`, "Release confirmed");
     case "refund": return pin("Refund SafeSplit money", "The flat was reopened. Both brokers confirm with PIN, then the money goes back.",
       `/api/trust/settlements/${sid}/cancel`, "Refund confirmed");
@@ -354,6 +354,6 @@ export function homeLines(me) {
   for (const s of held) out.push({ href: `#/network/deal/${s.intro_id}`, tone: "held", head: `Money in SafeSplit: ${s.my.net}`, sub: `${s.title} · releases ${until(s.release_after)}` });
   for (const s of due) out.push({ href: `#/network/deal/${s.intro_id}`, tone: s.status === "overdue" ? "late" : "due", head: `Settlement due: ${s.partner_share} to ${s.partner_name.replace(/\s*\((demo|sample)\)/i, "")}`, sub: `${s.title} · ${s.status === "overdue" ? "overdue · network paused" : `by ${day(s.due_at)}`}` });
   for (const s of owed) out.push({ href: `#/network/deal/${s.intro_id}`, tone: "due", head: `Partner owes you ${paise(s.my.share_paise)}`, sub: `${s.title} · ${s.status_label}` });
-  for (const x of me.to_sign || []) out.push({ href: `#/network/deal/${x.intro_id}`, tone: "due", head: "Sign your co-broking agreement", sub: `Co-deal ${x.intro_id} · your PIN is your signature` });
+  for (const x of me.to_sign || []) out.push({ href: `#/network/deal/${x.intro_id}`, tone: "due", head: "Sign your co-broking agreement", sub: `Co-deal ${x.intro_id} · confirm with your PIN` });
   return out;
 }

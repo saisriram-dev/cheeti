@@ -48,10 +48,10 @@ Everything in this section was **built after Round 2**, on the `finale` branch. 
 | **Privacy center** | Phone numbers encrypted at rest and masked (`98XXXXXX10`); a full number needs your PIN again. Access log, export as JSON, delete everything. Auto-lock after 5 idle minutes. | `#/privacy`, `app/crypto.py`, `app/privacy.py` |
 | **Talk mode** | Hands-free: Cheeti asks only for what's missing, one question at a time, reads it back and saves on "haan". Replies in the language you spoke. | `#/talk`, `app/talk.py` |
 | **Accuracy 2.0 + Hindi-English** | Hindi-English number words and phrases, a held-out test set, an optional AI second reader that may only fill fields the rules missed. | `app/lang/hi.json`, `eval/` |
-| **Deals + money** | Every client ↔ flat is a deal (sent → visit → token → closed) with the commission estimated and earned, in integer paise. | `#/deals`, `app/deals.py` |
-| **Blind co-broking network** | Share a listing blind: other brokers see bhk, area and a ₹ band only. Both brokers agree on the split before names are revealed. | `#/network`, `app/network.py` |
+| **Deals + money** | Every client ↔ flat is a deal (new → sent → visit → negotiating → closed / lost; no separate token stage) with the commission estimated and earned, in whole rupees (SafeSplit and billing use integer paise). | `#/deals`, `app/deals.py` |
+| **Blind co-broking network** | Share a listing blind: other brokers see bhk, area and a ₹ band only. Names are revealed when both agree on the split; the 90-day lock starts when both PIN-confirm the agreement. | `#/network`, `app/network.py` |
 | **Plans + billing** | Free / Pro / Team, limits that answer HTTP 402 with an upgrade sheet, GST invoices, Team plan (up to 5 brokers: a dashboard and the team's listings in one view). Sandbox checkout without keys, Razorpay test mode with keys. | `#/plans`, `app/plans.py`, `app/billing.py` |
-| **Cheeti SafeSplit** | The 6 locks for co-broking money (below): signed agreement, Deal Lock, escrow through a licensed payment company, cash path, disputes + evidence, trust score + network pause. | `#/trust`, `app/trust.py`, `app/payments.py` |
+| **Cheeti SafeSplit** | The 6 locks for co-broking money (below): PIN-confirmed agreement, Deal Lock, payment through a licensed payment company (sandbox without keys), cash path, disputes + evidence, trust score + network pause. | `#/trust`, `app/trust.py`, `app/payments.py` |
 | **Proof + demo tools** | Stats from real rows (voice-to-card median / p90, runs by language, accuracy, plans, SafeSplit totals, "chain verified"). Judge mode, a 7-stop Judge tour, "Stage the SafeSplit scene". | `#/stats`, More → Demo controls, `app/metrics.py`, `app/demo.py` |
 
 **Not built yet** (honestly): the WhatsApp bot (the keys are read, nothing listens yet), Kannada-English (Bengaluru mode), photos in listings.
@@ -68,12 +68,12 @@ Prices are in `app/plans.py` (one dict); GST 18% is added at checkout. Coupon `F
 
 ### SafeSplit: the 6 locks
 
-1. **Agreement hash.** An accepted intro gets a co-broking agreement: a frozen terms snapshot (split, fees, 90-day protection, rules) and its SHA-256. Both brokers sign with their PIN.
-2. **Deal Lock.** For 90 days after signing, the listing broker can't close the flat quietly: Cheeti asks *who took it?* The partner's client means a settlement is due; his own client or someone else means the partner is told at once and can challenge within 7 days.
-3. **Escrow via a licensed payment company, with on-hold transfers.** The commission is paid through `app/payments.py` (Razorpay; sandbox without keys). It is split exactly as signed, minus each side's plan fee, and released when both confirm or 72 h after payment with no dispute. **Cheeti never holds money.**
+1. **Agreement hash.** An accepted intro gets a co-broking agreement: a frozen terms snapshot (split, fees, 90-day protection, rules) and its SHA-256. Both brokers PIN-confirm it (consent recorded with the hash; not a legal e-signature).
+2. **Deal Lock.** For 90 days after both PIN-confirm, closing the flat *in Cheeti* asks *who took it?* (a close done outside Cheeti is not seen). The partner's client means a settlement is due; his own client or someone else means the partner is told at once and can challenge within 7 days.
+3. **Payment through a licensed payment company.** The commission is paid through `app/payments.py` (Razorpay test mode with keys; sandbox without keys; Route on-hold transfers are not activated, so this is not a legal escrow account). It is split exactly as agreed, minus each side's plan fee, and released when both confirm, or 72 hours after payment at the next check (no background job) if nobody disputes. Cheeti's own bank never holds the money; with Razorpay the payment lands in Cheeti's Razorpay merchant account and the fee sits there. The fee is computed on every settlement but not collected on the cash path or in the sandbox.
 4. **Cash path.** "I paid my partner ₹X" → the partner confirms with his PIN, or disputes.
 5. **Disputes + evidence.** Either broker can freeze the money before release. The evidence pack holds the signed agreement + hash, every split offer, the close event, payments and the ledger.
-6. **Trust score + network pause.** A score from the append-only, hash-chained `trust_ledger`; an overdue settlement pauses that broker's network until he pays.
+6. **Trust score + network pause.** A score from the append-only, hash-chained `trust_ledger`; an overdue settlement pauses that broker's network until he pays. A "paid directly" claim or an open dispute stops the overdue clock.
 
 ### For judges: 60 seconds
 
@@ -127,9 +127,9 @@ flowchart LR
         AUTH["👤 Accounts<br/>phone + PIN · sessions<br/>every row has broker_id"]
         PRIV["🔒 Privacy<br/>Fernet-encrypted phones · masked<br/>PIN to reveal · export · delete"]
         TALK["🗣️ Talk mode<br/>listening → asking → confirm → saved"]
-        DEALS["💰 Deals + money<br/>sent → visit → token → closed (paise)"]
+        DEALS["💰 Deals + money<br/>sent → visit → negotiating → closed (₹)"]
         NET["🤝 Blind network<br/>blind cards · split offers · reveal on agree"]
-        SAFE["🛡️ SafeSplit<br/>signed agreement · Deal Lock · escrow"]
+        SAFE["🛡️ SafeSplit<br/>PIN-confirmed agreement · Deal Lock · payment"]
         PAY["🏦 payments.py<br/>Razorpay or sandbox"]
         PLANS["📋 Plans<br/>Free · Pro · Team · 402 limits"]
         STATS["📊 Stats<br/>metrics table · eval results · ledger check"]
@@ -164,7 +164,7 @@ The tests run fully offline: no network, no keys and no ffmpeg. CI runs the same
 
 ## Results
 
-Accuracy on the recorded samples, field by field, and the timings are in **[RESULTS.md](RESULTS.md)**.
+Accuracy on 75 typed test sentences (text, not recorded audio), field by field, is in **[RESULTS.md](RESULTS.md)**.
 
 ---
 
@@ -174,9 +174,9 @@ Accuracy on the recorded samples, field by field, and the timings are in **[RESU
 |---|---|
 | Phone numbers (owners, clients, brokers) | Encrypted at rest (Fernet, key from `CHEETI_SECRET` or a generated secret file next to the DB), shown masked `98XXXXXX10`. The full number appears only after PIN re-entry. Never in shared texts, group posts, share cards, network cards, logs or default API responses. |
 | PIN | Never stored: PBKDF2-SHA256 (200,000 rounds) with a salt. 5 wrong tries lock for 5 minutes; 10 tries a minute per IP or broker answer 429. |
-| Audio | Never kept on disk. Voice notes go to Sarvam for transcription and are dropped; only the text listing is saved. |
+| Audio | Deleted within the request: a voice note is written to a temp folder only for ffmpeg, sent to Sarvam for transcription and deleted before the request ends; only the text listing is saved. |
 | Your data vs other brokers | Every row belongs to one broker. Other brokers see your listings only as blind network cards, and only if you share them. |
-| Access log, export, delete | In the Privacy center. Delete removes everything; a SafeSplit agreement the other broker needs keeps your name as "Deleted broker". |
+| Access log, export, delete | In the Privacy center. Delete removes your listings, clients and account; a SafeSplit agreement the other broker needs keeps your name as "Deleted broker", and the trust ledger keeps your broker id (like `B07`). |
 | Stats | The metrics table holds only source, language and timings: no text, no broker, no phone. |
 | Samples | All sample people are fake and labelled **(sample)**; demo brokers are labelled **(demo)**. |
 
@@ -193,7 +193,7 @@ Accuracy on the recorded samples, field by field, and the timings are in **[RESU
 | Blind network matching, split offers, the reveal | Seed network shares; both demo brokers are run by us |
 | Plan limits (402), invoices with GST, Team dashboard + team listings | **Sandbox checkout without keys: "SANDBOX · no real money moves"** |
 | Razorpay **test mode** orders, checkout and webhooks when the keys are set | Razorpay test mode moves no real money; live mode is not switched on |
-| SafeSplit: agreement hash, Deal Lock, settlements, disputes, hash-chained trust ledger (verified on the Stats page) | Escrow payouts in sandbox are marked "paid out (sandbox)"; on-hold transfers need a Razorpay Route account |
+| SafeSplit: agreement hash, Deal Lock, settlements, disputes, hash-chained trust ledger (verified on the Stats page) | Payouts in sandbox are marked "paid out (sandbox)"; on-hold transfers need a Razorpay Route account |
 | Stats: every number is counted from real rows on the server | Speech cost is an estimate (≈ ₹0.25 per 30-second note), labelled so |
 
 ---

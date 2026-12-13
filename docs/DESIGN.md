@@ -141,19 +141,22 @@ The reveal writes one deal into each pipeline and a draft SafeSplit agreement.
 limits and answers **402** with an upgrade payload the app turns into a sheet. Money is integer
 paise everywhere. All payments go through `app/payments.py`: provider **sandbox** without keys
 ("SANDBOX · no real money moves"), **Razorpay** test mode with keys (orders, Checkout, signed
-webhooks; a repeated payment event never counts twice). Cheeti never holds money.
+webhooks; a repeated payment event never counts twice). Cheeti's own bank never holds money; a
+Razorpay payment lands in Cheeti's Razorpay merchant account, where the fee stays.
 
 ### SafeSplit: the 6 locks
 
-1. **Agreement hash:** a frozen terms snapshot + SHA-256, signed by both brokers with their PIN.
-2. **Deal Lock:** 90 days in which closing the flat asks *who took it?*
-3. **Escrow via a licensed payment company, on-hold transfers:** paid through `payments.py`,
-   split as signed minus plan fees, released on both confirms or after 72 h with no dispute.
+1. **Agreement hash:** a frozen terms snapshot + SHA-256, PIN-confirmed by both brokers (not a legal e-signature).
+2. **Deal Lock:** 90 days in which closing the flat in Cheeti asks *who took it?* (closes done outside Cheeti are not seen)
+3. **Payment through a licensed payment company:** paid through `payments.py` (Route on-hold
+   transfers not activated), split as agreed minus plan fees (computed, not collected on cash or
+   sandbox), released on both confirms or 72 hours after payment, at the next check, with no dispute.
 4. **Cash path:** "I paid my partner ₹X", confirmed by the partner's PIN.
 5. **Disputes + evidence:** a freeze before release, and an evidence pack (agreement + hash,
    offers, close event, payments, ledger).
 6. **Trust score + network pause:** from the append-only, hash-chained `trust_ledger`; an
-   overdue settlement pauses the network. The Stats page re-verifies every chain.
+   overdue settlement pauses the network; a "paid directly" claim or a dispute stops the overdue
+   clock. The Stats page re-verifies every chain.
 
 ### Proof + demo tools (F10)
 
@@ -165,7 +168,7 @@ webhooks; a repeated payment event never counts twice). Cheeti never holds money
   verified". A missing value is `None` and shows "—".
 - **Judge mode** resets both demo brokers and logs in as Ravi; the **Judge tour** has 7 coach
   marks (mic → Talk mode → Deals → Network → Privacy → Plan → a co-deal's SafeSplit timeline).
-- **Stage the SafeSplit scene** runs the real code path (request 50/50 → accept → both sign with
+- **Stage the SafeSplit scene** runs the real code path (request 50/50 → accept → both PIN-confirm with
   the demo PINs), so the judge demo jumps straight to "rented out → settlement → pay → release".
   A demo reset removes it, including the partner's half of the co-deal.
 
@@ -190,7 +193,7 @@ webhooks; a repeated payment event never counts twice). Cheeti never holds money
 | Razorpay webhook repeats or arrives late | Stored once per event id; a repeat changes nothing |
 | Partner doesn't pay a settlement in 7 days | Overdue: his network is paused (423) until he pays |
 | A tampered ledger row | Its chain fails verification; Stats shows "Chain broken" |
-| A broker deletes his account mid co-deal | The agreement stays for the partner, his name shows as "Deleted broker" |
+| A broker deletes his account mid co-deal | The agreement stays for the partner, his name shows as "Deleted broker"; ledger rows keep his broker id |
 | A metrics write fails | Logged as a warning; the voice note still returns its card |
 | `eval/results.json` missing | Accuracy shows "—" |
 

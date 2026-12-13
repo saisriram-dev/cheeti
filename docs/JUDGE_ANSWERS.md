@@ -2,7 +2,7 @@
 
 Written on 13 Dec 2026 from branch `finale` at commit `f3c4761`, by reading the code. Every file, function and number below is in the code at that commit. Where the code does not do something, this page says **not handled**.
 
-Test count: **702 passed, 2 skipped** on 12 Dec (commit `0becb22`). Fix round 1–6 then added `tests/test_finale_fixes.py`, so run `docker compose run --rm app pytest -q` before quoting today's total.
+Test count: **789 passed, 1 skipped** (the WhatsApp bot scenario) on 13 Dec, from `docker compose run --rm app pytest -q`.
 
 ---
 

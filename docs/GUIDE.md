@@ -233,7 +233,7 @@ To show a **red** chip, type an area Cheeti doesn't know, e.g. `2BHK in Rampur, 
 5. **What if Sarvam gets expensive or stops?**
    The app still runs: browser voice, typing, samples. Speech is in one small file (stt.py/tts.py), so another provider can be swapped in.
 6. **Privacy?**
-   Phone numbers are masked the moment they are heard and never shared. Audio is not stored. Sender names in group chats are only counted.
+   Phone numbers are masked the moment they are heard and never shared. Audio is deleted within the request. Sender names in group chats are only counted.
 7. **Does it send WhatsApp messages by itself?**
    No. It opens WhatsApp with the message ready; the broker presses send. Real sending (WhatsApp Business API) is a Round 3 idea.
 8. **How do you know two posts are the same flat?**
