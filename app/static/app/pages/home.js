@@ -111,6 +111,7 @@ export default {
               <div class="row-btns mt-4">
                 <button type="button" class="btn-outline btn-sm" data-action="type">${icon("note", "w-4 h-4")} Type it instead</button>
                 <button type="button" class="btn-ink btn-sm" data-action="talk">${icon("talk", "w-4 h-4")} Talk mode</button>
+                <a href="#/long" class="btn-outline btn-sm" data-long-link>${icon("mic", "w-4 h-4")} Long recording (up to 5 min)</a>
               </div>
               <div class="samples justify-center" data-samples aria-label="Try a sample"><span class="sk h-11 w-40"></span><span class="sk h-11 w-40"></span></div>
             </section>

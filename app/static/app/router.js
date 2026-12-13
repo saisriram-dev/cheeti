@@ -21,6 +21,7 @@ const ROUTES = [
   ["inbox", "home", () => import("./pages/inbox.js")],
   ["update", "home", () => import("./pages/update.js")],
   ["talk", "home", () => import("./pages/talk.js")],
+  ["long", "home", () => import("./pages/long.js")],
   ["more", "more", () => import("./pages/more.js")],
   ["settings", "more", () => import("./pages/settings.js")],
   ["privacy", "more", () => import("./pages/privacy.js")],

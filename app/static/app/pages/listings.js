@@ -38,7 +38,10 @@ export default {
           <h1 class="page-title" tabindex="-1" data-page-title>My <em>listings</em></h1>
           <p class="page-sub" data-count aria-live="polite">Loading…</p>
         </div>
-        <a href="#/home" class="btn-solid btn-sm">${icon("mic", "w-4 h-4")} New listing</a>
+        <div class="row-btns">
+          <a href="#/long" class="btn-outline btn-sm" data-long-link>${icon("mic", "w-4 h-4")} Long recording (up to 5 min)</a>
+          <a href="#/home" class="btn-solid btn-sm">${icon("mic", "w-4 h-4")} New listing</a>
+        </div>
       </div>
       <div class="search mt-4">
         ${icon("search")}
