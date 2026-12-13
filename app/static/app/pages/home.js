@@ -7,6 +7,7 @@ import { whenText } from "../components/deals.js";
 import { countTo, listRow } from "../components/kit.js";
 import { homeLines, sayText } from "../components/safesplit.js";
 import { bigMicHTML, bindBigMic } from "../components/mic.js";
+import { progress } from "../lib/progress.js";
 import { $, esc, icon, sheet, closeSheet, toast } from "../ui.js";
 import { VOICE_ERRORS, say, sendNote } from "../voice.js";
 
@@ -143,17 +144,18 @@ export default {
     paintPlanChip(root, alive);
 
     const mic = bindBigMic(root, {
-      onText: (text) => makeListing(() => api("/api/text", { method: "POST", body: { text, kind: "listing", source: "speech" } }), "voice note"),
-      onBlob: (blob, name) => makeListing(() => sendNote(blob, name, "listing"), "voice note"),
+      onText: (text) => makeListing(() => api("/api/text", { method: "POST", body: { text, kind: "listing", source: "speech" } }), "voice note", "text"),
+      onBlob: (blob, name) => makeListing(() => sendNote(blob, name, "listing"), "voice note", "note"),
       onError: (message) => toast(message),
     });
 
-    /** Run a listing request, then open the new listing. */
-    async function makeListing(request, via) {
+    /** Run a listing request, then open the new listing. Words under the mic show each step at once. */
+    async function makeListing(request, via, steps = "text") {
       if (busy) { toast("Still working on the last one…"); return; }
       busy = true;
-      mic.setWorking("Making your listing…");
+      const stop = progress(mic.setWorking, steps);
       const res = await request();
+      stop();
       busy = false;
       if (!alive()) return;
       mic.setWorking("");

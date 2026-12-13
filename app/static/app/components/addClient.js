@@ -3,6 +3,7 @@
 
 import { api, loadMe } from "../api.js";
 import { MOBILE } from "../lib/format.js";
+import { progress } from "../lib/progress.js";
 import { $, display, esc, sheet, closeSheet, toast } from "../ui.js";
 import { stopAll } from "../voice.js";
 import { bindMiniMic, miniMicHTML } from "./mic.js";
@@ -94,8 +95,9 @@ export function openAddClient({ result = null, onSaved }) {
     busy = true;
     err.hidden = true;
     const btn = $('[data-read] button[type="submit"]', s.el);
-    btn.textContent = "Reading…";
+    const stop = progress((words) => { btn.textContent = words; }, "client");
     const res = await api("/api/text", { method: "POST", body: { text, kind: "requirement", source } });
+    stop();
     busy = false;
     if (!document.contains(s.el)) return;
     btn.textContent = "Read the requirement";

@@ -70,12 +70,20 @@ export function miniMicHTML(label) {
   return `<button type="button" class="mini-mic" data-action="mini-mic" aria-pressed="false" aria-label="${esc(label)}">${icon("mic", "w-5 h-5")}</button>`;
 }
 
-/** Wire a small mic: words go into `input`; onText(text, original) runs when it stops. */
+/** Wire a small mic: words go into `input`; onText(text, original) runs when it stops.
+ *  While Sarvam reads the recording, the box says "Reading your voice note…" and the mic is busy. */
 export function bindMiniMic(button, input, { onText, onError }) {
+  const hint = input ? input.getAttribute("placeholder") || "" : "";
   return () => capture({
     onState: (on) => {
       button.setAttribute("aria-pressed", String(on));
       button.classList.toggle("listening-small", on);
+      if (input && on) input.setAttribute("placeholder", "Listening…");
+      else if (input && input.getAttribute("placeholder") === "Listening…") input.setAttribute("placeholder", hint);
+    },
+    onReading: (on) => {
+      if (on) button.setAttribute("aria-busy", "true"); else button.removeAttribute("aria-busy");
+      if (input) input.setAttribute("placeholder", on ? "Reading your voice note…" : hint);
     },
     onInterim: (text) => { if (input && !/^(Starting|Recording)/.test(text)) input.value = text; },
     onText: (text, original) => { if (input) input.value = text; onText(text, original); },

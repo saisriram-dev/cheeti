@@ -140,6 +140,14 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 .tab:focus-visible { outline-offset: -4px; }
 .tabbar { isolation: isolate; }
 
+/* Instant progress words for voice / save requests (lib/progress.js) */
+.progress-line { display: flex; align-items: center; gap: var(--sp-2); margin: 0 0 var(--sp-3); min-height: 24px; font-size: var(--fs-14); font-weight: 600; color: var(--ink-2); }
+.progress-line:empty { display: none; }
+.progress-line::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: var(--r-full); background: var(--tomato); }
+@media (prefers-reduced-motion: no-preference) { .progress-line::before { animation: progress-dot 1s ease-in-out infinite alternate; } }
+@keyframes progress-dot { from { opacity: .35; } to { opacity: 1; } }
+#chit-alert .progress-line { margin: var(--sp-3) 0 0; }
+
 /* "More" sheet (below 1024px): every sidebar item as a tile */
 .more-sep { margin: var(--sp-4) 0 var(--sp-2); font-size: var(--fs-12); font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); }
 .more-sep:first-child { margin-top: 0; }

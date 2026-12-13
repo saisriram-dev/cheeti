@@ -161,3 +161,65 @@ def test_side_console_fits_short_laptop_screens_and_can_scroll() -> None:
     fit = css[css.index("(max-height: 900px)"):]
     assert ".app-body .side-link { min-height: 38px; }" in fit and ".app-body .side-link { min-height: 34px; }" in fit
     assert "scrollbar-width: thin" in fit                     # below ~720px tall it scrolls, visibly
+
+
+# ------------------------------------------------------------------ 6. slow responses: words at once, cache, keep awake
+
+
+def test_gemini_answers_are_cached_but_errors_are_not(monkeypatch: pytest.MonkeyPatch) -> None:
+    from datetime import date
+
+    from app import llm
+
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-test")
+    calls: list[dict] = []
+    replies: list = [{"rent": 28000}, RuntimeError("down"), {"rent": 31000}]
+
+    def fake_post(body: dict) -> dict:
+        calls.append(body)
+        reply = replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    monkeypatch.setattr(llm, "_post", fake_post)
+    day = date(2026, 12, 13)
+    first = llm.ask("Kondapur lo 2BHK, 28 velu", day, ["rent"])
+    again = llm.ask("Kondapur lo 2BHK, 28 velu", day, ["rent"])
+    assert first == again == {"rent": 28000} and len(calls) == 1          # same request: no second call
+    again["rent"] = 1                                                       # callers can't change the cache
+    assert llm.ask("Kondapur lo 2BHK, 28 velu", day, ["rent"]) == {"rent": 28000}
+    assert llm.ask("Madhapur 1BHK", day, ["rent"]) == {} and len(calls) == 2   # error -> rules only
+    assert llm.ask("Madhapur 1BHK", day, ["rent"]) == {"rent": 31000} and len(calls) == 3   # not cached: asks again
+    llm.clear_cache()
+    assert not llm._cache
+
+
+def test_voice_and_save_actions_show_words_at_once() -> None:
+    prog = js("lib/progress.js")
+    for kind in ("note:", "text:", "client:", "update:"):
+        assert kind in prog
+    assert "Reading your voice note…" in prog and "Matching to your clients…" in prog
+    assert "show(steps[0][1]);" in prog                                     # the first word on the tap
+    assert 'progress(mic.setWorking, steps)' in js("pages/home.js")
+    assert 'makeListing(() => sendNote(blob, name, "listing"), "voice note", "note")' in js("pages/home.js")
+    assert 'progress((text) => { line.textContent = text; }, "client")' in js("pages/ask.js")
+    assert 'progress((words) => { line.textContent = words; }, "update")' in js("pages/update.js")
+    assert 'progress((words) => { btn.textContent = words; }, "client")' in js("components/addClient.js")
+    assert 'progress(working, "update")' in js("pages/listing.js")
+    # small mics: Sarvam reads the recording before the page gets words, so say it during that wait
+    voice = js("voice.js")
+    assert voice.index("if (opts.onReading) opts.onReading(true);") < voice.index("transcribe(blob, name).then(")
+    assert '"Reading your voice note…"' in js("components/mic.js")
+
+
+def test_open_pages_keep_the_server_awake() -> None:
+    keep = (STATIC / "keepawake.js").read_text(encoding="utf-8")
+    assert "var EVERY_MS = 10 * 60 * 1000;" in keep
+    assert 'fetch("/api/health", { method: "GET", cache: "no-store", credentials: "omit"' in keep
+    assert "setInterval(ping, EVERY_MS);" in keep and '"visibilitychange"' in keep
+    web = TestClient(app)
+    for page in ("/", "/app"):
+        assert '<script src="/static/keepawake.js" defer></script>' in web.get(page).text, page
+    assert web.get("/static/keepawake.js").status_code == 200
+    assert web.get("/api/health").status_code == 200

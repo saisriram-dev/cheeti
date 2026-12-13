@@ -8,6 +8,7 @@ import { bindDeals, dealsSection, followDeals } from "../components/deals.js";
 import { netShareHTML, previewSheet } from "../components/netshare.js";
 import { whoSheet } from "../components/safesplit.js";
 import { doublePrompt } from "../components/double.js";
+import { progress } from "../lib/progress.js";
 import { shareCard } from "../share.js";
 import { $, closeSheet, copyText, display, errorState, esc, fillBars, icon, sheet, toast } from "../ui.js";
 import { capture, say } from "../voice.js";
@@ -130,10 +131,18 @@ export default {
       paint();
     };
 
+    // The fix's words show at once under the fix box (#chit-alert), then the listing redraws.
+    const working = (words) => {
+      const slot = $("#chit-alert", root);
+      if (slot) slot.innerHTML = words ? `<p class="progress-line" role="status" aria-live="polite">${esc(words)}</p>` : "";
+    };
     const amend = (text, retry = "say-fix") => guarded(async () => {
       const prev = r.listing;
+      const stop = progress(working, "update");
       const res = await api(`/api/listings/${encodeURIComponent(r.id)}/amend`, { method: "POST",
         body: { text, source: retry === "say-fix" ? "speech" : undefined } });   // spoken fix = a voice note
+      stop();
+      working("");
       if (!alive()) return;
       if (!accept(res, { prev, saved: "Updated" })) alert(res.error, retry);
     });
@@ -225,6 +234,7 @@ export default {
         btn.classList.toggle("listening-small", on);
         $("span", btn).textContent = on ? "Listening… tap to stop" : "Say a fix";
       },
+      onReading: (on) => { if (on) working("Reading your voice note…"); },
       onInterim: (text) => { const box = $("#fix-text", root); if (box && !/^(Starting|Recording)/.test(text)) box.value = text; },
       onText: (text) => { const box = $("#fix-text", root); if (box) box.value = text; amend(text, "say-fix"); },
       onError: (message) => alert(message, "say-fix"),

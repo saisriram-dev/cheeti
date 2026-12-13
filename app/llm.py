@@ -8,9 +8,11 @@ field by field (unknown keys and bad values are dropped) and any error or a
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
+from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
 from datetime import date, timedelta
@@ -113,11 +115,36 @@ def _post(body: dict) -> dict:
     return answer
 
 
+CACHE_SIZE = 256
+_cache: OrderedDict[str, dict] = OrderedDict()
+
+
+def _cache_key(text: str, today: date, fields: list[str]) -> str:
+    """Same model + day + text + missing fields = the same request, so the same answer.
+    Hashed: the text itself is not kept as a key (it is in memory only, like stt._cache)."""
+    raw = json.dumps([config.gemini_model(), today.isoformat(), sorted(fields), text], ensure_ascii=False)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def clear_cache() -> None:
+    _cache.clear()
+
+
 def ask(text: str, today: date, fields: list[str]) -> dict:
-    """Raw Gemini answer, or {} on any error or after TIMEOUT_S seconds in total."""
+    """Raw Gemini answer, or {} on any error or after TIMEOUT_S seconds in total.
+    Good answers are cached (a re-sent voice note or the same typed text costs ~0.7 s of
+    Gemini each time otherwise); errors and timeouts are not, so a retry asks again."""
+    key = _cache_key(text, today, fields)
+    if key in _cache:
+        _cache.move_to_end(key)
+        return dict(_cache[key])
     future = _pool.submit(_post, request_body(text, today, fields))
     try:
-        return future.result(timeout=TIMEOUT_S)
+        answer = future.result(timeout=TIMEOUT_S)
+        _cache[key] = dict(answer)
+        while len(_cache) > CACHE_SIZE:
+            _cache.popitem(last=False)
+        return answer
     except FutureTimeout:
         log.warning("Gemini timed out after %.1f s; using rules only", TIMEOUT_S)
     except httpx.HTTPStatusError as exc:

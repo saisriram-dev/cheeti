@@ -4,6 +4,7 @@ import { api, app, loadSamples } from "../api.js";
 import { openAddClient } from "../components/addClient.js";
 import { bindMiniMic, miniMicHTML } from "../components/mic.js";
 import { askHTML } from "../components/result.js";
+import { progress, progressLine } from "../lib/progress.js";
 import { $, copyText, emptyState, errorState, esc, fillBars, icon, toast } from "../ui.js";
 import { say } from "../voice.js";
 
@@ -49,8 +50,11 @@ export default {
       if (busy) { toast("Still working on the last one…"); return; }
       busy = true;
       retry = again;
-      out.innerHTML = skeleton();
+      out.innerHTML = progressLine("") + skeleton();
+      const line = $("[data-progress]", out);
+      const stop = progress((text) => { line.textContent = text; }, "client");
       const res = await request();
+      stop();
       busy = false;
       if (!alive()) return;
       if (!res.ok) { out.innerHTML = errorState(res.error, { title: "That search didn't go through" }); return; }

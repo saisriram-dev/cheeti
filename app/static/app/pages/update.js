@@ -4,6 +4,7 @@
 import { api } from "../api.js";
 import { bindDeals, dealList } from "../components/deals.js";
 import { bindMiniMic, miniMicHTML } from "../components/mic.js";
+import { progress, progressLine } from "../lib/progress.js";
 import { $, display, errorState, esc, freshnessChips, icon, inr, money, toast } from "../ui.js";
 import { say } from "../voice.js";
 
@@ -129,12 +130,15 @@ export default {
       busy = true;
       retry = () => run(text, alt);
       last = text;
-      out.innerHTML = '<div class="card card-pad" aria-busy="true" aria-label="Updating your listings"><span class="sk h-8 w-2/3"></span><span class="sk h-4 w-full mt-3"></span><span class="sk h-4 w-4/5 mt-2"></span></div>';
+      out.innerHTML = progressLine("") + '<div class="card card-pad" aria-busy="true" aria-label="Updating your listings"><span class="sk h-8 w-2/3"></span><span class="sk h-4 w-full mt-3"></span><span class="sk h-4 w-4/5 mt-2"></span></div>';
+      const line = $("[data-progress]", out);
+      const stop = progress((words) => { line.textContent = words; }, "update");
       let res = await api("/api/command", { method: "POST", body: { text, inline_question: true } });
       if (res.ok && res.data.action === "not_found" && alt && alt !== text) {
         const second = await api("/api/command", { method: "POST", body: { text: alt, inline_question: true } });
         if (second.ok && second.data.action !== "not_found") { res = second; last = alt; }
       }
+      stop();
       busy = false;
       if (!alive()) return;
       if (!res.ok) { out.innerHTML = errorState(res.error); return; }

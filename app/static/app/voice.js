@@ -242,7 +242,10 @@ function finish(c, errorMessage = null, { silent = false } = {}) {
   if (!c.started || Date.now() - c.started < MIN_NOTE_MS || blob.size < 800) { fail(VOICE_ERRORS.empty); return; }
   const name = `voice-note.${extFor(type)}`;
   if (opts.onBlob) { opts.onBlob(blob, name); return; }
+  // Sarvam takes ~0.5–1.5 s: say so at once (onReading), not after the words come back.
+  if (opts.onReading) opts.onReading(true);
   transcribe(blob, name).then((res) => {
+    if (opts.onReading) opts.onReading(false);
     if (!res.ok) { fail(res.error); return; }
     if (!res.text) { fail(VOICE_ERRORS.empty); return; }
     opts.onText(res.text, res.original);
