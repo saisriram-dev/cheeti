@@ -246,22 +246,35 @@ The score comes only from ledger rows of agreements that still exist. Other brok
 
 ## 6. Honesty check
 
-`cheeti_prompts_finale/PITCH.txt` is **not in the repo**, so I skipped it. These README claims are **not fully supported** by the code:
+`cheeti_prompts_finale/PITCH.txt` is **not in the repo**, so I skipped it. The claims audit of 13 Dec, re-checked after the fix + reword commits:
 
-1. **"sent → visit → token → closed … in integer paise"** (Deals): there is **no token stage**. The real stages are new / sent / visit / negotiating / closed / lost. The deals table stores **whole rupees**, and the sale estimate uses a float (`SALE_RATE = 0.01`). Paise are used only in SafeSplit and billing.
-2. **"Escrow via a licensed payment company, with on-hold transfers"**: the default is the sandbox, only Razorpay **test mode** has been used, and Route (the on-hold transfers) is **not activated**. It isn't a legal escrow account.
-3. **"Cheeti never holds money"**: Cheeti's own bank never does. But with Razorpay the payment lands in Cheeti's merchant account, and the fee stays there.
-4. **"For 90 days … can't close the flat quietly"**: this only applies when the flat is closed *in Cheeti*. A close done offline is invisible. For a *different* flat, an "own client" answer isn't even told to the partner.
-5. **"Both brokers sign with their PIN"**: this is PIN-confirmed consent, not a legal e-signature.
-6. **"Released … 72 h after payment"**: there is no background job. It happens on the next trust page read.
-7. **"An overdue settlement pauses that broker's network until he pays"**: a "paid directly" claim or a dispute stops the overdue clock.
-8. **"Cheeti fee … % of your share"**: the fee is computed, but it is never collected on the cash path or in the sandbox.
-9. **"GST invoices"**: invoices are written, but `billing.GSTIN = "applied for"`, so they have no real GST number.
-10. **"Accuracy on the recorded samples" (README → RESULTS.md)**: RESULTS.md is 75 **text** sentences, not recorded audio. Voice-to-card time has no saved number.
-11. **"Audio never kept on disk"**: it *is* written to a temp folder for ffmpeg and deleted in `finally`; `test_no_audio_left_in_temp_after_notes` checks nothing is left. Say "deleted within the request".
-12. **"Delete removes everything"** (README notes the SafeSplit exception): ledger rows also keep the deleted broker's id (like `B07`), and the agreement hash stops verifying after the rename.
-13. **"Log in with phone + 4-digit PIN"**: the phone is **never verified** (no OTP), so anyone can sign up with someone else's number.
-14. **"Names are revealed only after both agree on the split"**: this is true, but the reveal happens **before** signing, while the Deal Lock isn't on yet.
-15. `docs/CODE_TOUR.md` and `docs/BEYOND_THE_APIS.md` say **702 tests**: that was the count before the fix round, so re-run pytest for today's number.
+**Fixed in code**
+- **Dispute counter-offer.** A broker who received a proposal now sees it in full (total ₹, each side's share) with two buttons: **Agree (PIN)** and **Propose another** (pre-filled with their numbers). Agreeing uses the latest proposal's numbers. `trust._next_for`, `trust._proposal_view`, `test_trust.py::test_a_dispute_counter_proposal_is_agreed_with_its_numbers`.
+
+**Reworded (README, docs and in-app text now match the code)**
+- #1 Deals: no token stage; deals in whole rupees (paise only in SafeSplit + billing).
+- #3 With Razorpay, the payment lands in Cheeti's Razorpay merchant account and the fee stays there; Cheeti's own bank never holds it.
+- #4 The Deal Lock covers closes done in Cheeti only.
+- #5 "PIN-confirmed", not "signed" (not a legal e-signature). Button verbs like "Sign with PIN" still say "sign".
+- #6 Release happens 72 hours after payment, at the next check (no background job).
+- #7 A "paid directly" claim or a dispute stops the overdue clock.
+- #8 The Cheeti fee is computed, not collected on the cash path or in the sandbox.
+- #10 RESULTS.md is 75 typed sentences, not audio.
+- #11 Audio is "deleted within the request" (temp folder for ffmpeg, removed in `finally`).
+- #12 After delete, ledger rows keep the broker id (like `B07`).
+- #14 Names are revealed when both agree on the split; the 90-day lock starts when both PIN-confirm.
+- #15 Test count is now 789 passed, 1 skipped (13 Dec).
+
+**Still open (say it honestly if asked)**
+1. **Escrow (#2):** sandbox by default, only Razorpay **test mode** used, Route on-hold transfers **not activated**; it is not a legal escrow account. The README now says so; a few code comments in `app/trust.py` still say "escrow".
+2. **No background job (#6):** overdue, the 72-hour release and the 7-day end still wait for the next trust read.
+3. **Offline closes (#4):** a close done outside Cheeti is still invisible; for a *different* flat, an "own client" answer isn't told to the partner.
+4. **Reveal before lock (#14):** the reveal still happens before both PIN-confirm, so for that window there is no Deal Lock yet.
+5. **Fee not collected (#8):** still not collected on cash or in the sandbox.
+6. **GST invoices (#9):** `billing.GSTIN = "applied for"`, so invoices carry no real GST number.
+7. **Voice-to-card time (#10):** still no saved number; read it off Stats on the day.
+8. **Delete (#12):** the agreement hash stops verifying after the "Deleted broker" rename.
+9. **Phone not verified (#13):** no OTP, so anyone can sign up with someone else's number.
+10. **PITCH.txt** has not been checked (not in the repo).
 
 The README *is* already honest about: the WhatsApp bot, Kannada, photos, sandbox labels, sample and demo labels, and live Razorpay being off.
