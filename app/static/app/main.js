@@ -7,6 +7,8 @@ import { notificationsSheet } from "./components/safesplit.js";
 import { buzz } from "./components/kit.js";
 import { startTour } from "./components/tour.js";
 import { drawShell, paintBadges } from "./components/shell.js";
+import { startDock } from "./components/dock.js";
+import { startLayout } from "./lib/layout.js";
 import { startStudio } from "./lib/studio.js";
 import { DEFAULT, match, start } from "./router.js";
 import { storageGet, toast } from "./ui.js";
@@ -48,7 +50,7 @@ async function dealFromMatch(el) {
 }
 
 /** Key taps get a 10 ms buzz on phones that support it (F13). */
-const BUZZ = ".btn-solid, .btn-ink, .btn-danger, .mic-btn, .talk-orb, .tab, .play-btn, .pinpad button, [data-upgrade]";
+const BUZZ = "[data-dock-mic], .btn-solid, .btn-ink, .btn-danger, .mic-btn, .talk-orb, .tab, .play-btn, .pinpad button, [data-upgrade]";
 
 /** "/app#/home?tour=1" (the classic page's "Watch 60-sec demo"): drop the flag, start the judge tour. */
 function tourFromLink() {
@@ -78,6 +80,8 @@ async function boot() {
   await loadMe();   // not logged in -> Ravi Realty (demo) with via_default; a judge is never blocked
   start(drawShell);
   startStudio();    // cursor, card light, mic pattern, tap pings (off under reduced motion)
+  startDock();      // the Voice Dock: one mic, bottom centre, on every screen
+  startLayout();    // desktop: fold the side console to a rail, resize / fold the list | detail split
   if (tour) setTimeout(startTour, 400);   // after the first page has drawn
   startLock();      // "Lock" in More + auto-lock after 5 minutes idle
   pollNetwork();    // badges: requests waiting (More), matches for my clients (Home)

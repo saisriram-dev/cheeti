@@ -1,0 +1,182 @@
+/* Cheeti "voice first" layer (F20), loaded after studio.css. Colours only from the styles.css palette.
+   1 the Voice Dock · 2 desktop rail · 3 list | detail handle · 4 Home: speak first · 5 fixes · 6 phones · 7 reduced motion
+   Voice is the product, so the one mic lives at the bottom centre of every screen, in thumb reach: never in a corner,
+   never on the left. components/dock.js points it at the page's own voice button; lib/layout.js shapes the desktop. */
+
+/* ================================================================ 1. the Voice Dock */
+.app-body { --orb: 64px; --dock-lift: 0px; }
+.dock { position: fixed; z-index: 46; left: 50%; bottom: calc(var(--dock-h) + 10px); translate: -50% 0;
+  display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); pointer-events: none;
+  transition: opacity var(--d-base) var(--ease-out), translate var(--d-slow) var(--ap-ease), scale var(--d-slow) var(--ap-ease), visibility 0s linear 0s; }
+.dock > * { pointer-events: auto; }
+.dock.is-tucked:not(.is-rec) { opacity: 0; translate: -50% 28px; scale: .6; visibility: hidden;
+  transition: opacity var(--d-base) var(--ease-out), translate var(--d-slow) var(--ap-ease), scale var(--d-slow) var(--ap-ease), visibility 0s linear var(--d-slow); }
+body.has-dock .view { padding-bottom: calc(var(--dock-h) + var(--orb) + var(--sp-6)); }
+body.has-dock .toasts { bottom: calc(var(--dock-h) + var(--orb) + var(--sp-5)); }
+body.has-dock .tour { bottom: calc(var(--dock-h) + var(--orb) + var(--sp-4)); }
+
+.dock-bar { display: flex; align-items: center; gap: 6px; }
+.app-body .dock .side-cta { all: unset; box-sizing: border-box; position: relative; display: flex; align-items: center; gap: var(--sp-3); cursor: pointer;
+  border-radius: var(--r-full); color: var(--ink); -webkit-tap-highlight-color: transparent; }
+.app-body .dock .side-cta:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
+.dock-orb { position: relative; display: grid; place-items: center; flex: none; width: var(--orb); height: var(--orb); border-radius: var(--r-full);
+  color: var(--on-accent); background: radial-gradient(circle at 32% 26%, color-mix(in srgb, var(--saffron) 70%, var(--pal-paper)) 0%, var(--saffron) 34%, var(--tomato) 86%);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--paper) 92%, transparent), 0 12px 28px -10px color-mix(in srgb, var(--tomato) 75%, transparent);
+  transition: transform var(--d-fast) var(--ease-out), background var(--d-base) var(--ease-out); }
+.dock-orb svg { width: 28px; height: 28px; position: relative; z-index: 1; }
+.dock .side-cta:active .dock-orb { transform: scale(.93); }
+.dock-ring { position: absolute; inset: -4px; border-radius: inherit; border: 2px solid color-mix(in srgb, var(--tomato) 55%, transparent); opacity: 0; }
+.dock .side-bars { display: none; }
+.dock-words { display: none; min-width: 0; line-height: 1.15; }
+.dock-words b { display: block; font-family: var(--f-display); font-weight: 800; font-size: var(--fs-16); letter-spacing: -.02em; white-space: nowrap; }
+.dock-words span { display: block; font-size: var(--fs-12); font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+.dock-time { display: none; font: 700 var(--fs-14)/1 var(--f-sans); font-variant-numeric: tabular-nums; color: var(--ink); }
+.dock-side { display: none; }
+/* the dock reuses the old side console's .side-cta hooks (tour, studio cursor): undo that card's text rules */
+.app-body .dock .side-cta > .dock-orb { display: grid; grid-column: auto; font-size: inherit; color: var(--on-accent); }
+.app-body .dock .side-cta > .dock-words { grid-column: auto; font-size: inherit; color: inherit; }
+.app-body .dock .side-cta > .dock-time { grid-column: auto; }
+
+/* live words: a speech bubble over the dock while the page's mic records off screen */
+.dock-live { max-width: min(88vw, 520px); padding: var(--sp-2) var(--sp-4); border-radius: var(--r-lg); background: var(--night); color: var(--pal-bone);
+  font-size: var(--fs-14); font-weight: 600; line-height: 1.35; text-align: center; overflow-wrap: anywhere; box-shadow: var(--e-3);
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* recording: the orb turns night with a stop square, the pill grows to show the clock */
+.dock.is-rec .side-cta { padding: 0 var(--sp-5) 0 0; background: var(--night); color: var(--pal-bone); box-shadow: 0 16px 36px -14px color-mix(in srgb, var(--tomato) 70%, transparent); }
+.app-body .dock.is-rec .dock-orb { background: var(--tomato); box-shadow: none; color: var(--pal-paper); }
+.dock.is-rec .dock-orb svg { width: 22px; height: 22px; }
+.app-body .dock.is-rec .side-cta > .dock-time { display: block; color: var(--pal-bone); }
+.app-body .dock.is-rec .side-cta > .dock-words { display: block; }
+.dock.is-rec .dock-words span { color: color-mix(in srgb, var(--pal-bone) 72%, transparent); }
+.dock.is-rec .dock-ring { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .dock.is-rec .dock-ring { animation: dock-ring 1.4s var(--ease-out) infinite; }
+  .dock:not(.is-rec) .dock-orb::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: 0 0 0 0 color-mix(in srgb, var(--tomato) 45%, transparent);
+    animation: dock-call 3.6s var(--ease-out) 1.2s 3; }
+}
+@keyframes dock-ring { from { transform: scale(1); opacity: .9; } to { transform: scale(1.35); opacity: 0; } }
+@keyframes dock-call { 0%, 60% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--tomato) 45%, transparent); } 85% { box-shadow: 0 0 0 14px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
+
+/* desktop: a pill at the bottom centre of the work area: Type · Speak a listing · Talk */
+@media (min-width: 1024px) {
+  .app-body { --orb: 52px; }
+  .dock { bottom: 20px; left: calc(var(--side-w) + (100vw - var(--side-w)) / 2); transition-property: opacity, translate, scale, visibility, left; }
+  body.has-dock .view { padding-bottom: calc(var(--orb) + var(--sp-7) + var(--sp-4)); }
+  body.has-dock .toasts { bottom: calc(var(--orb) + 44px); }
+  .dock-bar { padding: 6px; border-radius: var(--r-full); background: color-mix(in srgb, var(--paper) 84%, transparent); border: 1px solid var(--hairline-2);
+    -webkit-backdrop-filter: saturate(160%) blur(14px); backdrop-filter: saturate(160%) blur(14px);
+    box-shadow: 0 1px 0 color-mix(in srgb, var(--pal-paper) 30%, transparent) inset, 0 24px 48px -24px color-mix(in srgb, var(--henna) 55%, transparent); }
+  .app-body .dock .side-cta { padding: 0 var(--sp-5) 0 0; min-height: var(--orb); }
+  .app-body .dock .side-cta:hover .dock-orb { transform: scale(1.05); }
+  .app-body .dock .side-cta > .dock-words { display: block; }
+  .dock-side { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 var(--sp-4); border-radius: var(--r-full); font-weight: 650; font-size: var(--fs-14);
+    color: var(--ink-2); transition: background-color var(--d-fast) var(--ease-out), color var(--d-fast) var(--ease-out); }
+  .dock-side:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); }
+  .dock .side-cta + .dock-side, .dock-side + .side-cta { margin-left: 2px; }
+  .dock.is-rec .dock-bar { background: var(--night); border-color: transparent; }
+  .dock.is-rec .dock-side { display: none; }
+  .dock.is-rec .side-cta { box-shadow: none; }
+  .dock .dock-orb { box-shadow: 0 8px 20px -8px color-mix(in srgb, var(--tomato) 80%, transparent); }
+}
+html[data-theme="dark"] .dock-orb { box-shadow: 0 0 0 4px var(--bone), 0 12px 30px -8px color-mix(in srgb, var(--tomato) 70%, transparent); }
+html[data-theme="dark"] .dock-live { background: var(--pal-bone); color: var(--pal-ink); }
+
+/* ================================================================ 2. desktop: the side console folds to a rail */
+.side-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); margin-bottom: var(--sp-3); flex: none; }
+.app-body .sidenav .side-head .wordmark { margin-bottom: 0; min-width: 0; }
+.rail-btn { display: none; }
+@media (min-width: 1024px) {
+  .rail-btn { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: var(--r-md); color: color-mix(in srgb, var(--pal-bone) 72%, transparent);
+    transition: background-color var(--d-fast) var(--ease-out), color var(--d-fast) var(--ease-out); }
+  .rail-btn:hover { background: color-mix(in srgb, var(--pal-bone) 9%, transparent); color: var(--pal-bone); }
+  .rail-btn svg { width: 22px; height: 22px; }
+  .shell { transition: grid-template-columns var(--d-slow) var(--ap-ease); }
+  html.rail .app-body { --side-w: 88px; }
+  html.rail .app-body .sidenav { padding-inline: var(--sp-2); align-items: stretch; overflow-x: hidden; }
+  html.rail .side-head { flex-direction: column; gap: var(--sp-2); }
+  html.rail .app-body .sidenav .wordmark { padding: 0; justify-content: center; }
+  html.rail .sidenav .wordmark-name, html.rail .sidenav .wordmark-te, html.rail .side-foot { display: none; }
+  html.rail .app-body .side-link { justify-content: center; padding: 0; min-height: 48px; }
+  html.rail .app-body .side-link > span:not(.nav-badge) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  html.rail .app-body .side-link:hover { translate: none; }
+  html.rail .app-body .side-link[aria-current="page"]::before { left: -8px; }
+  html.rail .side-link .nav-badge { top: 4px; left: auto; right: 10px; }
+  html.rail .app-body .sidenav .side-sep { height: 1px; margin: var(--sp-3) var(--sp-3); padding: 0; overflow: hidden; color: transparent; background: color-mix(in srgb, var(--pal-bone) 14%, transparent); }
+  /* rail tooltips: the label floats beside the icon */
+  html.rail .side-link::after { content: attr(data-tip); position: fixed; left: calc(var(--side-w) + 18px); margin-top: 0; padding: 6px var(--sp-3); border-radius: var(--r-sm);
+    background: var(--night); color: var(--pal-bone); font-size: var(--fs-12); font-weight: 700; white-space: nowrap; pointer-events: none; opacity: 0; translate: -4px 0;
+    box-shadow: var(--e-3); border: 1px solid color-mix(in srgb, var(--pal-bone) 12%, transparent); transition: opacity var(--d-fast) var(--ease-out), translate var(--d-fast) var(--ease-out); z-index: 50; }
+  html.rail .side-link:hover::after, html.rail .side-link:focus-visible::after { opacity: 1; translate: 0 0; }
+}
+
+/* ================================================================ 3. list | detail: drag the edge, fold the list */
+.split-view { position: relative; grid-template-columns: minmax(0, var(--split-w, 400px)) minmax(0, 1fr); }
+.split-handle { position: absolute; z-index: 5; top: 0; bottom: 0; left: calc(var(--split-w, 400px) - 8px); width: 16px; cursor: col-resize; touch-action: none; outline: none; }
+.split-handle::before { content: ""; position: absolute; top: 0; bottom: 0; left: 7px; width: 2px; background: transparent; transition: background-color var(--d-base) var(--ease-out); }
+.split-handle:hover::before, .split-handle:focus-visible::before, .is-resizing .split-handle::before { background: linear-gradient(var(--saffron), var(--tomato)); }
+.split-grip { position: sticky; top: calc(50vh - 20px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; width: 16px; height: 40px;
+  border-radius: var(--r-full); background: var(--paper); border: 1px solid var(--line-2); box-shadow: var(--e-1); }
+.split-grip i { width: 4px; height: 4px; border-radius: var(--r-full); background: var(--ink-3); }
+.split-handle:focus-visible .split-grip { outline: 3px solid var(--focus); outline-offset: 2px; }
+.split-fold { position: sticky; top: calc(var(--top-h) + 14px); margin: -40px 0 0 -14px; display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--r-full);
+  color: var(--ink); opacity: 0; transition: opacity var(--d-base) var(--ease-out); }
+.split-fold svg { width: 30px; height: 30px; padding: 6px; border-radius: var(--r-full); background: var(--paper); border: 1px solid var(--line-2); box-shadow: var(--e-1);
+  transition: transform var(--d-slow) var(--ap-ease); }
+.split-handle:hover .split-fold, .split-handle:focus-within .split-fold, .split-fold:focus-visible { opacity: 1; }
+.split-folded .split-view { grid-template-columns: 0 minmax(0, 1fr); }
+.split-folded .split-master { visibility: hidden; border-right: 0; }
+.split-folded .split-handle { left: 0; }
+.split-folded .split-fold { opacity: 1; margin-left: 6px; }
+.split-folded .split-fold svg { transform: rotate(180deg); }
+.split-folded .split-grip { visibility: hidden; }
+.split-folded .split-detail > .page { max-width: 1040px; }
+.is-resizing, .is-resizing * { cursor: col-resize !important; user-select: none !important; }
+.is-resizing .split-master, .is-resizing .split-detail { pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) { .split-view:not(.is-resizing .split-view) { transition: grid-template-columns var(--d-slow) var(--ap-ease); } }
+.is-resizing .split-view { transition: none; }
+
+/* ================================================================ 4. Home: speak first */
+/* Phone: the first thing under the greeting is the mic, then the money. Desktop keeps money beside the brief. */
+@media (max-width: 1023px) {
+  .home-grid > .home-col:first-child { display: flex; flex-direction: column; }
+  .home-grid > .home-col:first-child > .mic-card { order: -1; }
+  .app-body .hello { font-size: 30px; }
+  .home-head .page-sub { margin-top: 4px; }
+}
+.mic-card .mic-title { font-family: var(--f-display); font-weight: 800; letter-spacing: -.03em; }
+/* the samples: one swipe row instead of seven stacked pills */
+.mic-card [data-samples] { width: 100%; margin-top: var(--sp-3); }
+.mic-card [data-samples] > p { text-align: center; }
+@media (max-width: 1023px) {
+  .mic-card [data-samples] { flex-wrap: nowrap; justify-content: flex-start !important; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none;
+    margin-inline: calc(var(--sp-4) * -1); padding: 2px var(--sp-4) 4px; width: calc(100% + var(--sp-4) * 2);
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--sp-4), #000 calc(100% - var(--sp-6)), transparent);
+            mask-image: linear-gradient(90deg, transparent, #000 var(--sp-4), #000 calc(100% - var(--sp-6)), transparent); }
+  .mic-card [data-samples]::-webkit-scrollbar { display: none; }
+  .mic-card [data-samples] > p { position: sticky; left: 0; flex: none; width: auto !important; margin: 0 !important; align-self: center; text-align: left; max-width: 6.5rem; line-height: 1.2; }
+  .mic-card .sample-chip { flex: none; scroll-snap-align: start; max-width: 15rem; }
+  .mic-card .sample-chip > span:not(.tag) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+
+/* ================================================================ 5. fixes */
+/* Talk mode: the type box was a light grey slab with pale text on the night panel (below AA in sunlight) */
+.app-body .talk .talk-type .field { background: color-mix(in srgb, var(--pal-bone) 10%, var(--night)); color: var(--pal-bone); border-color: color-mix(in srgb, var(--pal-bone) 28%, transparent); }
+.app-body .talk .talk-type .field::placeholder { color: color-mix(in srgb, var(--pal-bone) 70%, var(--night)); }
+.app-body .talk .talk-type .field:focus-visible { border-color: var(--saffron); }
+/* Indian scripts: long Telugu / Kannada / Hindi words wrap instead of pushing the screen sideways */
+.app-body .page, .app-body .sheet, .dock-live { overflow-wrap: anywhere; }
+.app-body :lang(te), .app-body :lang(kn), .app-body :lang(hi) { line-height: 1.6; }
+
+/* ================================================================ 6. phones: solid, short shadows, no loops */
+@media (max-width: 640px), (hover: none) and (pointer: coarse) {
+  .dock-orb { box-shadow: 0 0 0 4px var(--bone), 0 8px 16px -8px color-mix(in srgb, var(--pal-ink) 55%, transparent); }
+  .dock:not(.is-rec) .dock-orb::after { animation: none !important; }
+  .dock-bar { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+}
+
+/* ================================================================ 7. reduced motion: everything still */
+@media (prefers-reduced-motion: reduce) {
+  .dock, .dock.is-tucked:not(.is-rec), .dock-orb, .dock-ring, .shell, .split-view, .split-fold svg, .rail-btn, .dock-side, html.rail .side-link::after { transition: none !important; animation: none !important; }
+  .dock.is-tucked:not(.is-rec) { translate: -50% 0; scale: 1; }
+}
