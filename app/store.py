@@ -34,9 +34,26 @@ SEED_FILES = {
 FIRST_CLIENT_NUMBER = 12  # new clients: C013, C014 ... (after the seeds C01-C12)
 BUSY_MS = 5000
 LISTING_KEYS = [
-    "deal", "property_type", "bhk", "locality", "area_sqft", "floor", "rent", "price",
-    "deposit", "maintenance", "furnishing", "facing", "parking", "tenant",
-    "available_from", "owner_name", "phone_masked", "notes", "listed_on", "status",
+    "deal",
+    "property_type",
+    "bhk",
+    "locality",
+    "area_sqft",
+    "floor",
+    "rent",
+    "price",
+    "deposit",
+    "maintenance",
+    "furnishing",
+    "facing",
+    "parking",
+    "tenant",
+    "available_from",
+    "owner_name",
+    "phone_masked",
+    "notes",
+    "listed_on",
+    "status",
 ]
 _ready: set[str] = set()
 _ready_lock = threading.Lock()
@@ -49,8 +66,12 @@ def db_path() -> str:
 
 def open_db(path: str | None = None) -> sqlite3.Connection:
     """A raw connection with the standard PRAGMAs, in autocommit mode (we BEGIN ourselves)."""
-    conn = sqlite3.connect(path or db_path(), timeout=BUSY_MS / 1000, isolation_level=None,
-                           check_same_thread=False)
+    conn = sqlite3.connect(
+        path or db_path(),
+        timeout=BUSY_MS / 1000,
+        isolation_level=None,
+        check_same_thread=False,
+    )
     conn.execute(f"PRAGMA busy_timeout = {BUSY_MS}")
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA synchronous = NORMAL")
@@ -61,8 +82,12 @@ ensure_column = migrations.ensure_column  # kept for older callers
 
 
 def _tables(conn: sqlite3.Connection) -> set[str]:
-    return {row[0] for row in conn.execute(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")}
+    return {
+        row[0]
+        for row in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+        )
+    }
 
 
 def _count(conn: sqlite3.Connection, table: str) -> int:
@@ -85,14 +110,23 @@ def _seed_new(conn: sqlite3.Connection, fresh: bool) -> None:
     """
     from app import deals  # late import: deals imports store
 
-    if fresh and not _count(conn, "listings") and not _count(conn, "clients"):
+    # Look at B01's rows only: another process starting at the same moment may already
+    # have added B02's demo seeds, so a plain table count would wrongly skip B01's seeds.
+    has_b01 = any(
+        conn.execute(
+            f"SELECT 1 FROM {t} WHERE broker_id = ? LIMIT 1", (DEFAULT_BROKER,)
+        ).fetchone()
+        for t in ("listings", "clients")
+    )
+    if fresh and not has_b01:
         seed_broker(conn, DEFAULT_BROKER)
         deals.seed_demo(conn)
 
 
 def _wal_on(conn: sqlite3.Connection, tries: int = 50) -> None:
     """Switch the file to WAL. That needs an exclusive lock that SQLite's busy timeout doesn't always
-    wait for, so two processes starting on a new DB together could fail with "database is locked" (F15)."""
+    wait for, so two processes starting on a new DB together could fail with "database is locked" (F15).
+    """
     for attempt in range(tries):
         try:
             conn.execute("PRAGMA journal_mode = WAL")
@@ -159,15 +193,28 @@ def _seed_clients(conn: sqlite3.Connection, name: str, broker_id: str) -> None:
     start = conn.execute("SELECT COALESCE(MAX(seq), -1) + 1 FROM clients").fetchone()[0]
     for seq, client in enumerate(_load_seed(name), start):
         client = {k: v for k, v in client.items() if k != "broker_id"}
-        conn.execute("INSERT OR IGNORE INTO clients (id, seq, data, broker_id) VALUES (?, ?, ?, ?)",
-                     (client["id"], seq, json.dumps(client), broker_id))
+        conn.execute(
+            "INSERT OR IGNORE INTO clients (id, seq, data, broker_id) VALUES (?, ?, ?, ?)",
+            (client["id"], seq, json.dumps(client), broker_id),
+        )
 
 
 def _seed_listings(conn: sqlite3.Connection, name: str, broker_id: str) -> None:
-    start = conn.execute("SELECT COALESCE(MAX(seq), -1) + 1 FROM listings").fetchone()[0]
+    start = conn.execute("SELECT COALESCE(MAX(seq), -1) + 1 FROM listings").fetchone()[
+        0
+    ]
     for seq, listing in enumerate(_load_seed(name), start):
-        if not conn.execute("SELECT 1 FROM listings WHERE id = ?", (listing["id"],)).fetchone():
-            _insert(conn, normalise_listing(listing), seq, {"source": "seed"}, None, broker_id)
+        if not conn.execute(
+            "SELECT 1 FROM listings WHERE id = ?", (listing["id"],)
+        ).fetchone():
+            _insert(
+                conn,
+                normalise_listing(listing),
+                seq,
+                {"source": "seed"},
+                None,
+                broker_id,
+            )
 
 
 def seed_broker(conn: sqlite3.Connection, broker_id: str) -> None:
@@ -187,13 +234,27 @@ def normalise_listing(listing: dict) -> dict:
     return out
 
 
-def _insert(conn: sqlite3.Connection, listing: dict, seq: int, meta: dict,
-            source_key: str | None, broker_id: str = DEFAULT_BROKER) -> None:
+def _insert(
+    conn: sqlite3.Connection,
+    listing: dict,
+    seq: int,
+    meta: dict,
+    source_key: str | None,
+    broker_id: str = DEFAULT_BROKER,
+) -> None:
     conn.execute(
         "INSERT INTO listings (id, seq, listed_on, status, source_key, data, meta, broker_id) "
         "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        (listing["id"], seq, listing["listed_on"], listing["status"], source_key,
-         json.dumps(listing), json.dumps(meta), broker_id),
+        (
+            listing["id"],
+            seq,
+            listing["listed_on"],
+            listing["status"],
+            source_key,
+            json.dumps(listing),
+            json.dumps(meta),
+            broker_id,
+        ),
     )
 
 
@@ -205,47 +266,78 @@ def _next_id(conn: sqlite3.Connection) -> str:
 def list_listings(broker_id: str = DEFAULT_BROKER) -> list[dict]:
     """A broker's listings, newest first."""
     with connect(write=False) as conn:
-        rows = conn.execute("SELECT data FROM listings WHERE broker_id = ? "
-                            "ORDER BY listed_on DESC, seq DESC", (broker_id,))
+        rows = conn.execute(
+            "SELECT data FROM listings WHERE broker_id = ? "
+            "ORDER BY listed_on DESC, seq DESC",
+            (broker_id,),
+        )
         return [json.loads(row[0]) for row in rows]
 
 
-def get_listing(listing_id: str, broker_id: str = DEFAULT_BROKER) -> tuple[dict, dict] | None:
+def get_listing(
+    listing_id: str, broker_id: str = DEFAULT_BROKER
+) -> tuple[dict, dict] | None:
     """(listing, meta), or None if missing or another broker's."""
     with connect(write=False) as conn:
-        row = conn.execute("SELECT data, meta FROM listings WHERE id = ? AND broker_id = ?",
-                           (listing_id, broker_id)).fetchone()
+        row = conn.execute(
+            "SELECT data, meta FROM listings WHERE id = ? AND broker_id = ?",
+            (listing_id, broker_id),
+        ).fetchone()
     return (json.loads(row[0]), json.loads(row[1])) if row else None
 
 
 def find_by_source(source_key: str, broker_id: str = DEFAULT_BROKER) -> str | None:
     """Id of the listing this broker saved earlier from this source (e.g. sample s1)."""
     with connect(write=False) as conn:
-        row = conn.execute("SELECT id FROM listings WHERE source_key = ? AND broker_id = ?",
-                           (source_key, broker_id)).fetchone()
+        row = conn.execute(
+            "SELECT id FROM listings WHERE source_key = ? AND broker_id = ?",
+            (source_key, broker_id),
+        ).fetchone()
     return row[0] if row else None
 
 
-def save_listing(listing: dict, meta: dict, listing_id: str | None = None,
-                 source_key: str | None = None, broker_id: str = DEFAULT_BROKER) -> dict:
+def save_listing(
+    listing: dict,
+    meta: dict,
+    listing_id: str | None = None,
+    source_key: str | None = None,
+    broker_id: str = DEFAULT_BROKER,
+) -> dict:
     """Insert a new listing (new id) or replace one of this broker's. Returns the saved listing."""
     with connect() as conn:
         existing = None
-        if not listing_id and source_key:  # same post / sample again: same row, even when
-            found = conn.execute("SELECT id FROM listings WHERE source_key = ? AND "  # 2 race
-                                 "broker_id = ?", (source_key, broker_id)).fetchone()
+        if (
+            not listing_id and source_key
+        ):  # same post / sample again: same row, even when
+            found = conn.execute(
+                "SELECT id FROM listings WHERE source_key = ? AND "  # 2 race
+                "broker_id = ?",
+                (source_key, broker_id),
+            ).fetchone()
             listing_id = found[0] if found else None
         if listing_id:
-            existing = conn.execute("SELECT seq, listed_on FROM listings WHERE id = ? "
-                                    "AND broker_id = ?", (listing_id, broker_id)).fetchone()
+            existing = conn.execute(
+                "SELECT seq, listed_on FROM listings WHERE id = ? " "AND broker_id = ?",
+                (listing_id, broker_id),
+            ).fetchone()
         if existing:
-            saved = normalise_listing({**listing, "id": listing_id, "listed_on": existing[1]})
+            saved = normalise_listing(
+                {**listing, "id": listing_id, "listed_on": existing[1]}
+            )
             conn.execute(
                 "UPDATE listings SET status = ?, data = ?, meta = ? WHERE id = ? AND broker_id = ?",
-                (saved["status"], json.dumps(saved), json.dumps(meta), listing_id, broker_id),
+                (
+                    saved["status"],
+                    json.dumps(saved),
+                    json.dumps(meta),
+                    listing_id,
+                    broker_id,
+                ),
             )
             return saved
-        seq = conn.execute("SELECT COALESCE(MAX(seq), -1) + 1 FROM listings").fetchone()[0]
+        seq = conn.execute(
+            "SELECT COALESCE(MAX(seq), -1) + 1 FROM listings"
+        ).fetchone()[0]
         out: dict = {}
 
         def insert(new_id: str) -> None:
@@ -261,8 +353,9 @@ def count_rows(table: str, broker_id: str) -> int:
     if table not in ("listings", "clients"):
         raise ValueError("Unknown table")
     with connect(write=False) as conn:
-        return conn.execute(f"SELECT COUNT(*) FROM {table} WHERE broker_id = ?",
-                            (broker_id,)).fetchone()[0]
+        return conn.execute(
+            f"SELECT COUNT(*) FROM {table} WHERE broker_id = ?", (broker_id,)
+        ).fetchone()[0]
 
 
 # ---------------------------------------------------------------- clients
@@ -271,24 +364,29 @@ def count_rows(table: str, broker_id: str) -> int:
 def list_clients(broker_id: str = DEFAULT_BROKER) -> list[dict]:
     """A broker's clients in saved order (no phone fields: see client_phone)."""
     with connect(write=False) as conn:
-        rows = conn.execute("SELECT data FROM clients WHERE broker_id = ? ORDER BY seq",
-                            (broker_id,))
+        rows = conn.execute(
+            "SELECT data FROM clients WHERE broker_id = ? ORDER BY seq", (broker_id,)
+        )
         return [json.loads(row[0]) for row in rows]
 
 
 def get_client(client_id: str, broker_id: str = DEFAULT_BROKER) -> dict | None:
     """One of the broker's clients, or None."""
     with connect(write=False) as conn:
-        row = conn.execute("SELECT data FROM clients WHERE id = ? AND broker_id = ?",
-                           (client_id, broker_id)).fetchone()
+        row = conn.execute(
+            "SELECT data FROM clients WHERE id = ? AND broker_id = ?",
+            (client_id, broker_id),
+        ).fetchone()
     return json.loads(row[0]) if row else None
 
 
 def client_phone(client_id: str, broker_id: str = DEFAULT_BROKER) -> str | None:
     """The client's encrypted phone token (never the plain number), or None."""
     with connect(write=False) as conn:
-        row = conn.execute("SELECT phone_enc FROM clients WHERE id = ? AND broker_id = ?",
-                           (client_id, broker_id)).fetchone()
+        row = conn.execute(
+            "SELECT phone_enc FROM clients WHERE id = ? AND broker_id = ?",
+            (client_id, broker_id),
+        ).fetchone()
     return row[0] if row else None
 
 
@@ -297,56 +395,79 @@ def _next_client_id(conn: sqlite3.Connection) -> str:
 
     Never an id a network intro still names: a deleted client's co-deal must not point at
     a new client (F15)."""
-    return ids.next_id(conn, "clients", "C", floor=FIRST_CLIENT_NUMBER,
-                       extra_sql="SELECT client_id FROM intros")
+    return ids.next_id(
+        conn,
+        "clients",
+        "C",
+        floor=FIRST_CLIENT_NUMBER,
+        extra_sql="SELECT client_id FROM intros",
+    )
 
 
-def save_client(client: dict, broker_id: str = DEFAULT_BROKER, client_id: str | None = None,
-                phone: tuple[str, str] | None = None) -> dict | None:
+def save_client(
+    client: dict,
+    broker_id: str = DEFAULT_BROKER,
+    client_id: str | None = None,
+    phone: tuple[str, str] | None = None,
+) -> dict | None:
     """Insert a new client, or replace one of this broker's (None if it isn't theirs).
 
     `phone` is (phone_enc, phone_hash); None keeps the saved phone, ("", "") removes it.
     """
     with connect() as conn:
         if client_id:
-            if not conn.execute("SELECT 1 FROM clients WHERE id = ? AND broker_id = ?",
-                                (client_id, broker_id)).fetchone():
+            if not conn.execute(
+                "SELECT 1 FROM clients WHERE id = ? AND broker_id = ?",
+                (client_id, broker_id),
+            ).fetchone():
                 return None
             saved = {**client, "id": client_id}
-            conn.execute("UPDATE clients SET data = ? WHERE id = ? AND broker_id = ?",
-                         (json.dumps(saved), client_id, broker_id))
+            conn.execute(
+                "UPDATE clients SET data = ? WHERE id = ? AND broker_id = ?",
+                (json.dumps(saved), client_id, broker_id),
+            )
         else:
-            seq = conn.execute("SELECT COALESCE(MAX(seq), -1) + 1 FROM clients").fetchone()[0]
+            seq = conn.execute(
+                "SELECT COALESCE(MAX(seq), -1) + 1 FROM clients"
+            ).fetchone()[0]
             out: dict = {}
 
             def insert(new_id: str) -> None:
                 out["saved"] = {**client, "id": new_id}
-                conn.execute("INSERT INTO clients (id, seq, data, broker_id) VALUES (?, ?, ?, ?)",
-                             (new_id, seq, json.dumps(out["saved"]), broker_id))
+                conn.execute(
+                    "INSERT INTO clients (id, seq, data, broker_id) VALUES (?, ?, ?, ?)",
+                    (new_id, seq, json.dumps(out["saved"]), broker_id),
+                )
 
             ids.insert_new(conn, lambda: _next_client_id(conn), insert)
             saved = out["saved"]
         if phone is not None:
-            conn.execute("UPDATE clients SET phone_enc = ?, phone_hash = ? WHERE id = ? "
-                         "AND broker_id = ?", (phone[0] or None, phone[1] or None, saved["id"],
-                                               broker_id))
+            conn.execute(
+                "UPDATE clients SET phone_enc = ?, phone_hash = ? WHERE id = ? "
+                "AND broker_id = ?",
+                (phone[0] or None, phone[1] or None, saved["id"], broker_id),
+            )
         return saved
 
 
 def delete_client(client_id: str, broker_id: str = DEFAULT_BROKER) -> bool:
     """Delete one of the broker's clients. True if deleted."""
     with connect() as conn:
-        cur = conn.execute("DELETE FROM clients WHERE id = ? AND broker_id = ?",
-                           (client_id, broker_id))
+        cur = conn.execute(
+            "DELETE FROM clients WHERE id = ? AND broker_id = ?", (client_id, broker_id)
+        )
         return cur.rowcount > 0
 
 
 # ---------------------------------------------------------------- demo reset
 
 
-def delete_broker_rows(conn: sqlite3.Connection, broker_id: str,
-                       keep: tuple[str, ...] = ("brokers", "sessions"),
-                       keep_records: bool = False) -> None:
+def delete_broker_rows(
+    conn: sqlite3.Connection,
+    broker_id: str,
+    keep: tuple[str, ...] = ("brokers", "sessions"),
+    keep_records: bool = False,
+) -> None:
     """Delete the broker's rows in every table with a broker_id column (except `keep`).
 
     Tables keyed only by listing_id (like inbox_seen) lose the rows of its listings.
@@ -354,25 +475,39 @@ def delete_broker_rows(conn: sqlite3.Connection, broker_id: str,
     the OTHER broker needs that proof; a demo reset drops them (the ledger stays, append-only).
     """
     tables = sorted(_tables(conn) - {"schema_version", "rate_hits"})
-    columns = {t: {row[1] for row in conn.execute(f"PRAGMA table_info({t})")} for t in tables}
-    ids = [row[0] for row in conn.execute("SELECT id FROM listings WHERE broker_id = ?",
-                                          (broker_id,))]
+    columns = {
+        t: {row[1] for row in conn.execute(f"PRAGMA table_info({t})")} for t in tables
+    }
+    ids = [
+        row[0]
+        for row in conn.execute(
+            "SELECT id FROM listings WHERE broker_id = ?", (broker_id,)
+        )
+    ]
     if "intros" in tables:  # network intros name the broker on either side (done first:
-        intro_ids = [row[0] for row in conn.execute(  # intros also have a listing_id column)
-            "SELECT id FROM intros WHERE client_broker_id = ? OR listing_broker_id = ?",
-            (broker_id, broker_id))]
+        intro_ids = [
+            row[0]
+            for row in conn.execute(  # intros also have a listing_id column)
+                "SELECT id FROM intros WHERE client_broker_id = ? OR listing_broker_id = ?",
+                (broker_id, broker_id),
+            )
+        ]
         kept: set[str] = set()
         if "agreements" in tables:
             from app import trust  # late import: trust imports store via network
 
             if keep_records:
-                kept = {row[0] for row in conn.execute("SELECT intro_id FROM agreements")}
+                kept = {
+                    row[0] for row in conn.execute("SELECT intro_id FROM agreements")
+                }
             else:
                 trust.forget_intros(conn, intro_ids)
         for intro_id in intro_ids:
             if intro_id not in kept:
                 conn.execute("DELETE FROM intros WHERE id = ?", (intro_id,))
-                if not keep_records:  # demo reset: the partner's half of the co-deal goes too
+                if (
+                    not keep_records
+                ):  # demo reset: the partner's half of the co-deal goes too
                     conn.execute("DELETE FROM deals WHERE intro_id = ?", (intro_id,))
     for table in tables:
         if table in keep or (table == "intros" and keep_records):
