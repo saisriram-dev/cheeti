@@ -46,3 +46,27 @@ def test_merge_sheet_updates_app_state_and_tells_open_pages() -> None:
         src = js(page)
         assert 'document.addEventListener("cheeti:merged", onMerged)' in src, page
         assert 'document.removeEventListener("cheeti:merged", onMerged)' in src, page
+
+
+# ------------------------------------------------------------------ 2. Export JSON really downloads
+
+
+def test_export_is_a_named_json_attachment() -> None:
+    res = TestClient(app).get("/api/me/export")
+    assert res.status_code == 200
+    assert res.headers["content-type"].startswith("application/json")
+    assert 'attachment; filename="cheeti-B01.json"' == res.headers["content-disposition"]
+    assert res.headers["cache-control"] == "no-store"
+    assert isinstance(res.json(), dict)
+
+
+def test_export_saves_a_blob_with_a_filename_and_survives_a_slow_server() -> None:
+    lib = js("lib/download.js")
+    assert "link.download = filename" in lib and "document.body.appendChild(link)" in lib
+    assert "KEEP_MS = 60000" in lib                      # Android reads the blob after the click
+    assert "navigator.userActivation" in lib
+    page = js("pages/privacy.js")
+    assert 'new Blob([await res.text()], { type: "application/json" })' in page
+    assert "saveBlob(blob, name)" in page
+    assert 'download: name, label: "Save file"' in page  # the tap expired: one more tap saves it
+    assert "if (download) go.download = download" in js("ui.js")

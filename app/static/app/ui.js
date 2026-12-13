@@ -244,7 +244,7 @@ export function fillBars(root = document) {
 const SUCCESS = /^(saved|listing saved|paid|released|updated|added|marked|deal started|you're on|signed|logged out|renewal cancelled|copied|.* is in safesplit)/i;
 
 /** Small confirmation above the tab bar. `href` adds a button that goes there. */
-export function toast(message, { href = null, label = "Open", ok = null } = {}) {
+export function toast(message, { href = null, label = "Open", ok = null, download = null, ms = null } = {}) {
   const box = $("#toasts");
   if (!box) return;
   const good = ok === null ? SUCCESS.test(String(message || "")) : ok;
@@ -260,11 +260,12 @@ export function toast(message, { href = null, label = "Open", ok = null } = {}) 
     go.href = href;
     go.textContent = label;
     go.className = "toast-go";
+    if (download) go.download = download;   // a blob: link that saves a file (lib/download.js)
     el.appendChild(go);
   }
   while (box.children.length > 2) box.firstElementChild.remove();
   box.appendChild(el);
-  setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 250); }, href ? 4500 : 2400);
+  setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 250); }, ms || (href ? 4500 : 2400));
 }
 
 export async function copyText(text) {

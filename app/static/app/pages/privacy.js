@@ -3,6 +3,7 @@
 
 import { api, app, loadMe } from "../api.js";
 import { askPin } from "../components/pin.js";
+import { blobUrl, fileNameOf, saveBlob, tapStillFresh } from "../lib/download.js";
 import { $, emptyState, errorState, esc, icon, plural, toast } from "../ui.js";
 
 const PROMISES = [
@@ -81,21 +82,32 @@ export default {
         </nav>`;
     };
 
-    const exportData = async () => {
+    let exporting = false;
+    const exportData = async (btn) => {
+      if (exporting) return;
+      exporting = true;
+      if (btn) btn.setAttribute("aria-busy", "true");
+      toast("Preparing your file…", { ms: 1800 });
+      const stop = new AbortController();
+      const timer = setTimeout(() => stop.abort(), 30000);
       try {
-        const res = await fetch("/api/me/export", { credentials: "same-origin" });
+        const res = await fetch("/api/me/export", { credentials: "same-origin", cache: "no-store", signal: stop.signal });
         if (!res.ok) throw new Error("export");
-        const url = URL.createObjectURL(await res.blob());
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = `cheeti-${(app.me && app.me.id) || "data"}.json`;
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 2000);
-        toast("Your data is downloading");
+        const name = fileNameOf(res, `cheeti-${(app.me && app.me.id) || "data"}.json`);
+        const blob = new Blob([await res.text()], { type: "application/json" });
+        if (tapStillFresh()) {
+          saveBlob(blob, name);
+          toast(`Saved ${name} · see your Downloads`, { ok: true });
+        } else {
+          // The server took long enough that Chrome no longer counts the tap: one more tap saves it.
+          toast("Your file is ready", { href: blobUrl(blob), download: name, label: "Save file", ms: 15000, ok: true });
+        }
       } catch (_) {
         toast("Couldn't export right now. Please try again.");
+      } finally {
+        clearTimeout(timer);
+        exporting = false;
+        if (btn) btn.removeAttribute("aria-busy");
       }
       if (alive()) load();
     };
@@ -128,7 +140,7 @@ export default {
       const el = event.target.closest("[data-action]");
       if (!el) return;
       if (el.dataset.action === "retry") load();
-      else if (el.dataset.action === "export") exportData();
+      else if (el.dataset.action === "export") exportData(el);
       else if (el.dataset.action === "delete") deleteAll();
     });
     await load();
