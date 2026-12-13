@@ -137,3 +137,27 @@ def test_landing_phones_get_the_still_page_without_the_motion_library(web=None) 
     lite = home_css[home_css.index("16. phones"):]
     assert ".lp-lite body :not(.lp-window, .lp-window *)" in lite and "animation: none !important" in lite
     assert "backdrop-filter: none !important" in lite
+
+
+# ------------------------------------------------------------------ 5. nothing cut off (laptop sidebar, phone clients)
+
+
+def test_grid_columns_cannot_grow_past_the_screen() -> None:
+    css = js("app.css")
+    # a grid column without minmax(0, 1fr) grows to its longest line: client rows were 534px on a 375px phone
+    assert ".stack { display: grid; grid-template-columns: minmax(0, 1fr);" in css
+    assert ".c-list { display: grid; grid-template-columns: minmax(0, 1fr);" in css
+    assert ".app-body .matches { grid-template-columns: minmax(0, 1fr);" in css
+
+
+def test_filter_chips_wrap_for_a_mouse() -> None:
+    assert "@media (hover: hover) and (pointer: fine) { .filters { flex-wrap: wrap; overflow-x: visible; } }" in js("app.css")
+
+
+def test_side_console_fits_short_laptop_screens_and_can_scroll() -> None:
+    css = js("studio.css")
+    assert "@media (min-width: 1024px) and (max-height: 900px) {" in css
+    assert "@media (min-width: 1024px) and (max-height: 760px) {" in css
+    fit = css[css.index("(max-height: 900px)"):]
+    assert ".app-body .side-link { min-height: 38px; }" in fit and ".app-body .side-link { min-height: 34px; }" in fit
+    assert "scrollbar-width: thin" in fit                     # below ~720px tall it scrolls, visibly

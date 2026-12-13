@@ -408,7 +408,7 @@ a.card:hover, .card.lift:hover { border-color: var(--line-3); box-shadow: var(--
 .page-title em { color: var(--terracotta-ink); }
 .page-sub { margin-top: var(--sp-2); font-size: var(--fs-14); color: var(--ink-2); }
 .section-title { font-family: var(--f-display); font-weight: 800; letter-spacing: -.03em; font-size: var(--fs-20); line-height: 1.15; }
-.stack { display: grid; gap: var(--sp-4); }
+.stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); }   /* minmax: a long line can't widen the column past the screen */
 @media (min-width: 640px) { .stack { gap: var(--sp-5); } }
 .grid-2 { display: grid; gap: var(--sp-4); }
 @media (min-width: 1024px) { .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: var(--sp-5); } }
@@ -513,6 +513,9 @@ a.card:hover, .card.lift:hover { border-color: var(--line-3); box-shadow: var(--
 /* ---------------- Listings + clients */
 .filters { display: flex; gap: var(--sp-2); overflow-x: auto; padding: 2px 2px 6px; margin-inline: -2px; scrollbar-width: none; }
 .filters::-webkit-scrollbar { display: none; }
+/* A mouse can't swipe a row with a hidden scrollbar sideways: chips that didn't fit (Any status, 4+BHK,
+   the area picker) were cut off and out of reach. With a mouse the chips wrap; touch keeps the swipe row. */
+@media (hover: hover) and (pointer: fine) { .filters { flex-wrap: wrap; overflow-x: visible; } }
 .fchip { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 var(--sp-4); border-radius: var(--r-full); font-size: var(--fs-14); font-weight: 600;
   background: var(--paper); border: 1px solid var(--line-2); color: var(--ink); white-space: nowrap; transition: background-color var(--d-fast) var(--ease-out), color var(--d-fast) var(--ease-out), border-color var(--d-fast) var(--ease-out); }
 .fchip:hover { border-color: var(--ink); }
@@ -549,7 +552,7 @@ a.card:hover, .card.lift:hover { border-color: var(--line-3); box-shadow: var(--
 .l-thumb.closed { background: var(--surface-sunk); color: var(--ink-3); }
 .app-body .rubber { font-size: var(--fs-20); }
 
-.c-list { display: grid; gap: var(--sp-3); margin-top: var(--sp-4); list-style: none; padding: 0; }
+.c-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); margin-top: var(--sp-4); list-style: none; padding: 0; }
 @media (min-width: 1024px) { .c-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .c-row { display: flex; align-items: center; gap: var(--sp-3); width: 100%; text-align: left; min-height: 76px; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-lg);
   background: var(--paper); border: 1px solid var(--line); box-shadow: var(--e-1); color: var(--ink);
@@ -626,7 +629,7 @@ a.card:hover, .card.lift:hover { border-color: var(--line-3); box-shadow: var(--
 .app-body .st-red { background: color-mix(in srgb, var(--brick) 8%, var(--paper)); }
 .app-body .stamp { font-size: var(--fs-12); color: var(--henna); border-color: var(--henna); }
 
-.app-body .matches { gap: var(--sp-4); list-style: none; padding: 0; }
+.app-body .matches { grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); list-style: none; padding: 0; }
 .app-body .match { border-radius: var(--r-lg); background: var(--paper); border: 1px solid var(--line); padding: var(--sp-4); box-shadow: var(--e-1); }
 .app-body .match.best { background: color-mix(in srgb, var(--saffron) 12%, var(--paper)); border-color: color-mix(in srgb, var(--saffron) 60%, transparent); box-shadow: var(--e-2); }
 .app-body .ribbon { font-size: var(--fs-12); background: var(--night); color: var(--saffron); }
