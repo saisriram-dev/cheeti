@@ -54,3 +54,36 @@ def test_export_downloads_then_shares_then_opens_a_tab() -> None:
     assert "await deliverFile(blob, name)" in page
     assert "Couldn't export right now. Please try again." in page   # friendly error
     assert "Saved ${name} · see your Downloads" in page              # success toast
+
+
+# ------------------------------------------------------------------ 2. Trust card on incoming requests
+
+
+def _demo(broker_id: str) -> TestClient:
+    web = TestClient(app)
+    assert web.post("/api/auth/demo", json={"broker_id": broker_id}).status_code == 200
+    return web
+
+
+def test_incoming_request_and_blind_match_both_carry_a_trust_card() -> None:
+    judge = TestClient(app)
+    assert judge.post("/api/demo/judge", json={}).status_code == 200      # Ravi, demo histories
+    opp = judge.get("/api/network/opportunities").json()[0]
+    assert {"level", "score", "reasons"} <= set(opp["trust"])            # requester's blind card
+    assert judge.post("/api/network/request", json={"opp_id": opp["opp_id"]}).status_code == 201
+    incoming = _demo("B02").get("/api/network/requests").json()
+    assert incoming and incoming[0]["status"] == "requested"
+    card = incoming[0]["trust"]
+    assert card["level"] == "Trusted" and card["score"] == 90
+    assert 3 <= len(card["reasons"]) <= 4
+    assert "Ravi" not in str(card)                                       # still blind
+
+
+def test_request_card_puts_the_trust_card_right_above_accept() -> None:
+    page = js("pages/network.js")
+    req = page[page.index("function requestCard"):page.index("function partnerBlock")]
+    assert req.index('trustCard(trustOf(r), { title: "Requesting broker\'s trust" })') < req.index("${decide}")
+    opp = page[page.index("function oppCard"):]
+    assert 'trustCard(trustOf(o), { title: "Listing broker\'s trust" })' in opp
+    helper = page[page.index("export function trustOf"):page.index("function oppCard")]
+    assert "x.trust_band" in helper and "trustChip" not in page            # never just a chip
