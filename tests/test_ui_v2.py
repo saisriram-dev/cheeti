@@ -64,8 +64,21 @@ def test_voice_layer_keeps_44px_targets_palette_and_phone_rules() -> None:
     assert "backdrop-filter: none !important" in phones and "animation: none !important" in phones
 
 
+def test_the_mic_flows_into_the_new_listing() -> None:
+    # one view-transition name on both ends: Home's big mic and the listing cover (router skips VT under reduced motion)
+    assert ".app-body .big-mic .mic-btn, .app-body .ld-cover { view-transition-name: cheeti-voice; }" in VOICE_CSS
+    assert "::view-transition-group(cheeti-voice)" in VOICE_CSS
+    # reading state is pure CSS from the mic's own state + words: no new logic
+    assert '.mic-card:has(.mic-btn[aria-pressed="false"]):has(.mic-live:not(:empty))' in VOICE_CSS
+
+
+def test_dock_steps_aside_while_reading_down_and_never_mid_recording() -> None:
+    assert "{ passive: true }" in DOCK_JS and "requestAnimationFrame(check)" in DOCK_JS
+    assert ".dock.is-away:not(.is-rec):not(:focus-within)" in VOICE_CSS
+
+
 def test_reduced_motion_stills_the_new_frame() -> None:
     block = VOICE_CSS[VOICE_CSS.rindex("@media (prefers-reduced-motion: reduce)"):]
-    for name in (".dock", ".dock-ring", ".shell", ".split-view"):
+    for name in (".dock", ".dock-ring", ".shell", ".split-view", "::view-transition-group(cheeti-voice)"):
         assert name in block, name
     assert "transition: none !important; animation: none !important;" in block

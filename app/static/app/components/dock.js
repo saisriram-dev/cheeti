@@ -155,5 +155,22 @@ export function startDock() {
   new MutationObserver(queue).observe($("#view"), { childList: true, subtree: true });
   new MutationObserver(queue).observe(dock(), { attributes: true, attributeFilter: ["hidden"], childList: true });
   window.addEventListener("hashchange", queue);
+  awayOnScroll();
   queue();
+}
+
+/** Reading down a long page, the dock steps aside; the first move back up (or a new page) brings it back. */
+function awayOnScroll() {
+  let last = window.scrollY, ticking = false;
+  const box = dock();
+  const check = () => {
+    ticking = false;
+    const y = window.scrollY;
+    const delta = y - last;
+    if (Math.abs(delta) < 8) return;
+    box.classList.toggle("is-away", delta > 0 && y > 160);
+    last = y;
+  };
+  window.addEventListener("scroll", () => { if (!ticking) { ticking = true; requestAnimationFrame(check); } }, { passive: true });
+  window.addEventListener("hashchange", () => { box.classList.remove("is-away"); last = window.scrollY; });
 }
