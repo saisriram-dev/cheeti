@@ -584,7 +584,8 @@ def _next_for(row, viewer: str, dispute) -> dict | None:
     confirms = _load(row["confirmations"], {})
     if status == "disputed":
         if dispute is not None and _dispute_view(dispute, viewer)["can_agree"]:
-            return {"action": "agree", "label": "Agree to their proposal"}
+            return {"action": "agree", "label": "Agree (PIN)",
+                    "also": {"action": "propose", "label": "Propose another"}}
         return {"action": "propose", "label": "Propose a fix"}
     if status in ("due", "overdue"):
         return {"action": "pay", "label": "Pay into SafeSplit"} if collector else None
@@ -595,6 +596,33 @@ def _next_for(row, viewer: str, dispute) -> dict | None:
     if status == "held" and not confirms.get(viewer):
         return {"action": "release", "label": "Confirm & release"}
     return None
+
+
+def _proposal_split(conn: sqlite3.Connection, settlement, proposal: dict) -> tuple[int, int]:
+    """(total_paise, split_client_pct) a proposal means: a missing number keeps today's."""
+    old = _load(settlement["breakdown"], {})
+    split_pct = proposal.get("split_client_pct")
+    if split_pct is None:
+        split_pct = old.get("split_client_pct", _terms_of(conn, settlement["intro_id"])["split"]["client_broker_pct"])
+    return proposal.get("amount_paise", settlement["amount_total_paise"]), split_pct
+
+
+def _proposal_view(conn: sqlite3.Connection, row, viewer: str, dispute) -> dict | None:
+    """The latest proposal on an open dispute in full numbers: total + each side's share."""
+    if dispute is None:
+        return None
+    proposals = _load(dispute["resolution"], {}).get("proposals", [])
+    if not proposals:
+        return None
+    last = proposals[-1]
+    total, split_pct = _proposal_split(conn, row, last)
+    client_share = (total * split_pct + 50) // 100
+    mine_is_client = _side(row, viewer) == "client"
+    mine, theirs = (client_share, total - client_share) if mine_is_client else (total - client_share, client_share)
+    return {"by": "you" if last["by"] == viewer else "partner", "total_paise": total, "total": plans.inr(total),
+            "split_client_pct": split_pct, "my_pct": split_pct if mine_is_client else 100 - split_pct,
+            "my_share_paise": mine, "my_share": plans.inr(mine),
+            "partner_share_paise": theirs, "partner_share": plans.inr(theirs)}
 
 
 def settlement_view(conn: sqlite3.Connection, row, viewer: str) -> dict:
@@ -632,6 +660,7 @@ def settlement_view(conn: sqlite3.Connection, row, viewer: str) -> dict:
         "they_confirmed": bool(_load(row["confirmations"], {}).get(_partner_of(row, viewer))),
         "cancel_requested": bool(split.get("cancel_requested")),
         "dispute": _dispute_view(last_dispute, viewer) if last_dispute else None,
+        "proposal": _proposal_view(conn, row, viewer, dispute),
         "next": _next_for(row, viewer, dispute),
         "pay_url": f"#/pay/{row['id']}", "share_path": f"/pay/{pay_token(row['id'], row['intro_id'])}",
     }
@@ -1449,9 +1478,7 @@ def _agree(viewer: str, dispute_id: str, pin) -> dict:
         conn.execute("UPDATE disputes SET status = 'resolved', resolution = ?, resolved_at = ? WHERE id = ?",
                      (_canon(resolution), _stamp(moment), row["id"]))
         terms = _terms_of(conn, settlement["intro_id"])
-        old = _load(settlement["breakdown"], {})
-        split_pct = final.get("split_client_pct", old.get("split_client_pct", terms["split"]["client_broker_pct"]))
-        total = final.get("amount_paise", settlement["amount_total_paise"])
+        total, split_pct = _proposal_split(conn, settlement, final)
         split = breakdown(total, split_pct, terms["fees"])
         append(conn, settlement["intro_id"], viewer, "dispute_resolved",
                {"dispute_id": row["id"], "settlement_id": settlement["id"], "against": against,

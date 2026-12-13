@@ -369,6 +369,34 @@ def test_a_dispute_freezes_release_and_an_agreed_split_releases(ravi: TestClient
     assert out["dispute"]["status"] == "resolved"
 
 
+def test_a_dispute_counter_proposal_is_agreed_with_its_numbers(ravi: TestClient, sri: TestClient) -> None:
+    intro_id, held = paid_in(ravi, sri)
+    sid = held["id"]
+    ravi.post(f"/api/trust/settlements/{sid}/dispute", json={"reason": "wrong_amount", "note": "x"})
+    did = settlement_of(ravi, intro_id)["dispute"]["id"]
+    assert ravi.post(f"/api/trust/disputes/{did}/propose", json={"split_client_pct": 60}).status_code == 200
+    seen = settlement_of(sri, intro_id)
+    assert seen["next"]["action"] == "agree" and seen["next"]["also"]["action"] == "propose"
+    assert seen["proposal"]["by"] == "partner" and seen["proposal"]["split_client_pct"] == 60
+    assert seen["proposal"]["my_share_paise"] + seen["proposal"]["partner_share_paise"] == seen["proposal"]["total_paise"]
+    counter = sri.post(f"/api/trust/disputes/{did}/propose", json={"split_client_pct": 40, "amount_rupees": 20000})
+    assert counter.status_code == 200
+    back = settlement_of(ravi, intro_id)
+    assert back["next"]["action"] == "agree" and back["proposal"]["total_paise"] == 2_000_000
+    out = ravi.post(f"/api/trust/disputes/{did}/agree", json={"pin": "1111"}).json()
+    assert out["dispute"]["status"] == "resolved" and out["amount_total_paise"] == 2_000_000
+    assert out["breakdown"]["split_client_pct"] == 40
+    assert out["breakdown"]["client_broker"]["share_paise"] == 800_000
+    assert out["breakdown"]["listing_broker"]["share_paise"] == 1_200_000
+
+
+def test_other_statuses_keep_one_main_button(ravi: TestClient, sri: TestClient) -> None:
+    intro_id, held = paid_in(ravi, sri)
+    view = settlement_of(ravi, intro_id)
+    assert view["next"] is None or "also" not in view["next"]
+    assert view["proposal"] is None
+
+
 def test_direct_payment_confirm_and_deny(ravi: TestClient, sri: TestClient) -> None:
     intro_id = signed(ravi, sri)
     close_to_priya(sri)

@@ -38,6 +38,7 @@ function nextHTML(c) {
   return `<section class="card card-pad ss-next" aria-label="Your next step">
       <p class="eyebrow">Your next step</p>
       <button type="button" class="btn-solid btn-lg w-full mt-3" data-act="${esc(n.action)}">${esc(n.label)}</button>
+      ${n.also ? `<button type="button" class="btn-outline w-full mt-2" data-act="${esc(n.also.action)}">${esc(n.also.label)}</button>` : ""}
     </section>`;
 }
 
@@ -69,12 +70,20 @@ function statusLine(c) {
 function disputeHTML(s) {
   const d = s && s.dispute;
   if (!d || d.status !== "open") return "";
-  const last = d.proposals[d.proposals.length - 1];
+  const p = s.proposal;
+  const proposal = p ? `
+      <div class="mt-2" data-proposal>
+        <p class="text-sm"><b>${p.by === "you" ? "Your proposal" : "Their proposal"}:</b> total <span class="font-num">${esc(p.total)}</span></p>
+        <dl class="bill mt-1">
+          <div><dt>You (${esc(p.my_pct)}%)</dt><dd class="font-num">${esc(p.my_share)}</dd></div>
+          <div><dt>Partner (${esc(100 - p.my_pct)}%)</dt><dd class="font-num">${esc(p.partner_share)}</dd></div>
+        </dl>
+      </div>` : '<p class="text-sm mt-2">No proposal yet. Either of you can propose a fix.</p>';
   return `
     <section class="card card-pad" aria-label="Dispute">
       <p class="eyebrow">Dispute ${esc(d.id)} · opened by ${esc(d.opened_by)} · ${esc(d.reason.replace(/_/g, " "))}</p>
       ${d.note ? `<p class="text-sm mt-1">“${esc(d.note)}”</p>` : ""}
-      ${last ? `<p class="text-sm mt-2"><b>Last proposal (${esc(last.by)}):</b> ${last.amount_paise ? esc(paise(last.amount_paise)) : "same amount"}${last.split_client_pct !== undefined ? ` · ${esc(s.side === "client" ? last.split_client_pct : 100 - last.split_client_pct)}% to you` : ""}</p>` : '<p class="text-sm mt-2">No proposal yet. Either of you can propose a fix.</p>'}
+      ${proposal}
       <p class="text-xs text-slate-600 mt-2">${esc(d.review_note)}</p>
       ${d.can_agree ? "" : '<button type="button" class="btn-outline btn-sm mt-3" data-act="propose">Propose a fix</button>'}
     </section>`;

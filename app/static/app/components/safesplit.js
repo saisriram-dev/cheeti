@@ -319,9 +319,11 @@ export async function runAction(action, { c = null, s = null, go = null } = {}) 
       return got ? post(`/api/trust/settlements/${sid}/dispute`, { reason: got.select, note: got.value }, "Dispute opened · money frozen") : false;
     }
     case "propose": {
-      const split = (s.breakdown && s.breakdown.split_client_pct) || 50;
+      const p = s.proposal;  // pre-fill with their numbers when countering
+      const split = p ? p.split_client_pct : ((s.breakdown && s.breakdown.split_client_pct) ?? 50);
       const mineIsClient = s.side === "client";
-      const got = await inputSheet({ title: "Propose a fix", label: "Total commission in ₹", value: String(Math.round(s.amount_total_paise / 100)),
+      const total = p ? p.total_paise : s.amount_total_paise;
+      const got = await inputSheet({ title: p && p.by === "partner" ? "Propose another fix" : "Propose a fix", label: "Total commission in ₹", value: String(Math.round(total / 100)),
         button: "Send proposal", note: "Your partner agrees with their PIN, or proposes another.",
         extra: `<label class="text-sm text-slate-700" for="ss-split">Your share: <b data-out>${mineIsClient ? split : 100 - split}%</b></label>
           <input id="ss-split" type="range" class="net-range" min="0" max="100" step="5" value="${mineIsClient ? split : 100 - split}"
