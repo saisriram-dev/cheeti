@@ -164,12 +164,14 @@ def merge_readers(primary: dict, primary_found: set[str], backup: dict, backup_f
 
 def read_listing(text_en: str, text_original: str, two_readers: bool = False,
                  broker_id: str = store.DEFAULT_BROKER,
-                 language: str | None = None) -> tuple[dict, set[str], list[dict]]:
+                 language: str | None = None,
+                 hot: bool = False) -> tuple[dict, set[str], list[dict]]:
     """Parse a listing with one reader (English) or two (English + romanized).
 
     The broker's learned areas count as known areas; `language` ('hi-en') goes to the
     romanized reader. With a Gemini key + model (OPT-A), Gemini then fills only the
-    fields still empty.
+    fields still empty (hot=True, someone waiting on a voice note: only when a MUST field
+    is missing, 2 s at most).
     """
     learned = areas.learned(broker_id)
     with areas.city_scope(broker_id):
@@ -180,7 +182,7 @@ def read_listing(text_en: str, text_original: str, two_readers: bool = False,
             data, found, checks = merge_readers(data, found, backup, backup_found, CHECK_FIELDS)
             if data.get("locality") and "locality_heard" in data:
                 del data["locality_heard"]
-        data, found = llm.fill(data, found, text_en, today())
+        data, found = llm.fill(data, found, text_en, today(), hot)
     return data, found, checks
 
 
@@ -265,10 +267,12 @@ def listing_result(listing: dict, meta: dict, stt_ms: int = 0, parse_ms: int = 0
 
 def run_listing(text_en: str, text_original: str, source: str, language: str,
                 source_key: str | None = None, stt_ms: int = 0,
-                two_readers: bool = False, broker_id: str = store.DEFAULT_BROKER) -> dict:
-    """Parse a spoken listing, save it (new id) and return its RESULT."""
+                two_readers: bool = False, broker_id: str = store.DEFAULT_BROKER,
+                hot: bool = False) -> dict:
+    """Parse a spoken listing, save it (new id) and return its RESULT (hot: see read_listing)."""
     start = perf_counter()
-    data, found, checks = read_listing(text_en, text_original, two_readers, broker_id, language)
+    data, found, checks = read_listing(text_en, text_original, two_readers, broker_id, language,
+                                       hot)
     parse_ms = _ms(start)
     result = save_new_listing(data, found, checks, text_en, text_original, source, language,
                               source_key, stt_ms, parse_ms, broker_id)

@@ -471,7 +471,7 @@ def _next_question(session: dict, retry: bool = False) -> None:
 
 def _first_turn(session: dict, text_en: str, text_original: str) -> None:
     data, found, checks = pipeline.read_listing(text_en, text_original, True,
-                                                session["broker_id"], session["language"])
+                                                session["broker_id"], session["language"], hot=True)
     if not found and not session.get("misses", {}).get("start"):
         if _short(text_original, 3) and _said_any(REPEAT | HELP, text_original, text_en):
             session["turns"] -= 1

@@ -6,6 +6,7 @@ then the broker's saved choice (voice lab), then per-request overrides.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import binascii
 import hashlib
@@ -19,7 +20,7 @@ from dataclasses import asdict, dataclass, replace
 
 import httpx
 
-from app import config, store
+from app import config, sarvam, store
 from app.stt import SarvamError, friendly, network_error
 
 TTS_URL = "https://api.sarvam.ai/text-to-speech"
@@ -27,6 +28,9 @@ MODEL = "bulbul:v3"          # the API default; TTS_MODEL can pick bulbul:v4-fla
 TIMEOUT_S = 30.0
 MAX_CHARS = 2500            # Sarvam limit per request
 CACHE_SIZE = 128
+SPLIT_AT = 160              # longer read-backs are split into sentences, spoken in parallel
+PIECE_CHARS = 120
+SENTENCE_END = re.compile(r"(?<=[.?!।])\s+")
 LANGUAGE_CODES = {"te": "te-IN", "te-IN": "te-IN", "te-en": "te-IN",
                   "hi": "hi-IN", "hi-IN": "hi-IN", "hi-en": "hi-IN",
                   "kn": "kn-IN", "kn-IN": "kn-IN", "kn-en": "kn-IN",
@@ -210,6 +214,32 @@ def _decode(body: dict) -> bytes:
     return join_wavs([base64.b64decode(a) for a in audios])
 
 
+def pieces(text: str) -> list[str]:
+    """A long read-back -> sentence groups of about PIECE_CHARS, synthesised in parallel
+    (Sarvam's time grows with the text). Short text stays one piece."""
+    if len(text) <= SPLIT_AT:
+        return [text]
+    out: list[str] = []
+    for sentence in SENTENCE_END.split(text):
+        if out and len(out[-1]) + len(sentence) < PIECE_CHARS:
+            out[-1] = f"{out[-1]} {sentence}"
+        elif sentence.strip():
+            out.append(sentence.strip())
+    return out or [text]
+
+
+async def _one(text: str, code: str, voice: Voice) -> bytes:
+    """One Sarvam TTS request on the shared keep-alive client -> WAV bytes."""
+    response = await sarvam.client().post(
+        TTS_URL,
+        headers={"api-subscription-key": config.sarvam_key() or ""},
+        json=request_body(text, code, voice),
+    )
+    if response.status_code != 200:
+        raise friendly(response)
+    return _decode(response.json())
+
+
 async def speak(text: str, language: str | None = "te", voice: Voice | None = None) -> bytes:
     """WAV bytes for `text`. Raises ValueError for bad text, SarvamError for Sarvam trouble."""
     text = (text or "").strip()
@@ -225,15 +255,8 @@ async def speak(text: str, language: str | None = "te", voice: Voice | None = No
         _cache.move_to_end(key)
         return _cache[key]
     try:
-        async with httpx.AsyncClient(timeout=TIMEOUT_S) as client:
-            response = await client.post(
-                TTS_URL,
-                headers={"api-subscription-key": config.sarvam_key() or ""},
-                json=request_body(text, code, voice),
-            )
-        if response.status_code != 200:
-            raise friendly(response)
-        audio = _decode(response.json())
+        parts = await asyncio.gather(*(_one(piece, code, voice) for piece in pieces(text)))
+        audio = join_wavs(list(parts))
     except SarvamError:
         raise
     except (httpx.HTTPError, ValueError, binascii.Error, wave.Error, EOFError) as exc:

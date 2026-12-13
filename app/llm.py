@@ -26,6 +26,7 @@ log = logging.getLogger("cheeti")
 
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 TIMEOUT_S = 5.0
+HOT_TIMEOUT_S = 2.0         # voice note / Talk turn: a person is waiting
 _pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="gemini")
 
 INT_RANGES = {
@@ -130,23 +131,24 @@ def clear_cache() -> None:
     _cache.clear()
 
 
-def ask(text: str, today: date, fields: list[str]) -> dict:
-    """Raw Gemini answer, or {} on any error or after TIMEOUT_S seconds in total.
+def ask(text: str, today: date, fields: list[str], timeout: float | None = None) -> dict:
+    """Raw Gemini answer, or {} on any error or after TIMEOUT_S (or `timeout`) seconds.
     Good answers are cached (a re-sent voice note or the same typed text costs ~0.7 s of
     Gemini each time otherwise); errors and timeouts are not, so a retry asks again."""
     key = _cache_key(text, today, fields)
     if key in _cache:
         _cache.move_to_end(key)
         return dict(_cache[key])
+    wait = min(TIMEOUT_S, timeout) if timeout else TIMEOUT_S
     future = _pool.submit(_post, request_body(text, today, fields))
     try:
-        answer = future.result(timeout=TIMEOUT_S)
+        answer = future.result(timeout=wait)
         _cache[key] = dict(answer)
         while len(_cache) > CACHE_SIZE:
             _cache.popitem(last=False)
         return answer
     except FutureTimeout:
-        log.warning("Gemini timed out after %.1f s; using rules only", TIMEOUT_S)
+        log.warning("Gemini timed out after %.1f s; using rules only", wait)
     except httpx.HTTPStatusError as exc:
         log.warning("Gemini HTTP %s; using rules only", exc.response.status_code)
     except Exception as exc:  # network, bad JSON, odd shape: rules only
@@ -225,14 +227,26 @@ def clean(answer: dict, fields: list[str], today: date) -> dict:
     return out
 
 
-def fill(data: dict, found: set[str], text: str, today: date) -> tuple[dict, set[str]]:
-    """Fill the rules' empty fields from Gemini. Rules always win; errors -> unchanged."""
+def must_missing(data: dict) -> bool:
+    """A MUST field (bhk, locality, rent / price) is still empty after the rules."""
+    money = "price" if data.get("deal") == "sale" else "rent"
+    return any(data.get(name) in (None, "", []) for name in ("bhk", "locality", money))
+
+
+def fill(data: dict, found: set[str], text: str, today: date,
+         hot: bool = False) -> tuple[dict, set[str]]:
+    """Fill the rules' empty fields from Gemini. Rules always win; errors -> unchanged.
+
+    hot=True (a voice note or Talk turn, someone is waiting): ask only when a MUST field is
+    still missing, and wait at most HOT_TIMEOUT_S."""
     if not enabled() or not (text or "").strip() or not found & LISTING_SIGNS:
         return data, found   # off, empty, or chatter ("Ok anna"): no call
+    if hot and not must_missing(data):
+        return data, found   # the card is complete enough: no 0.7 s Gemini wait
     fields = missing_fields(data)
     if not fields:
         return data, found
-    extra = clean(ask(text, today, fields), fields, today)
+    extra = clean(ask(text, today, fields, HOT_TIMEOUT_S if hot else None), fields, today)
     if not extra:
         return data, found
     log.info("Gemini filled: %s", ", ".join(sorted(extra)))

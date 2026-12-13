@@ -10,7 +10,7 @@ from time import perf_counter
 
 import httpx
 
-from app import config
+from app import config, sarvam
 from app.pipeline import detect_language
 
 STT_URL = "https://api.sarvam.ai/speech-to-text"
@@ -97,10 +97,10 @@ async def transcribe(chunks: list[bytes], audio_hash: str | None = None) -> dict
         _cache.move_to_end(key)
         return {**_cache[key], "stt_ms": 0, "cached": True}
     start = perf_counter()
-    async with httpx.AsyncClient(timeout=TIMEOUT_S) as client:
-        jobs = [_call_safe(client, chunk, mode) for chunk in chunks
-                for mode in ("translate", "translit")]
-        replies = await asyncio.gather(*jobs)
+    client = sarvam.client()   # one keep-alive connection pool, not a handshake per note
+    jobs = [_call_safe(client, chunk, mode) for chunk in chunks
+            for mode in ("translate", "translit")]
+    replies = await asyncio.gather(*jobs)
     english, romanized = list(replies[0::2]), list(replies[1::2])
     text_en, text_original = _join(english), _join(romanized)
     language, code = language_of([r["language_code"] for r in romanized + english],

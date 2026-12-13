@@ -441,7 +441,7 @@ def _note_result(heard: dict, kind: str, owner: str = store.DEFAULT_BROKER) -> d
                                           broker_id=owner)
     else:
         result = pipeline.run_listing(*args, stt_ms=heard["stt_ms"], two_readers=True,
-                                      broker_id=owner)
+                                      broker_id=owner, hot=True)
     timings = result["timings_ms"]
     timings["convert"] = heard["convert_ms"]
     timings["total"] += heard["convert_ms"]

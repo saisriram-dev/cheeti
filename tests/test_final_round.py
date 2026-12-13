@@ -87,3 +87,42 @@ def test_request_card_puts_the_trust_card_right_above_accept() -> None:
     assert 'trustCard(trustOf(o), { title: "Listing broker\'s trust" })' in opp
     helper = page[page.index("export function trustOf"):page.index("function oppCard")]
     assert "x.trust_band" in helper and "trustChip" not in page            # never just a chip
+
+
+# ------------------------------------------------------------------ 3. Speed
+
+
+def test_hot_path_skips_gemini_when_must_fields_are_there(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app import llm
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-test")
+    asked = []
+    monkeypatch.setattr(llm, "ask", lambda text, today, fields, timeout=None: asked.append(timeout) or {})
+    full = {"bhk": 2, "locality": "Kondapur", "rent": 28000, "deal": "rent", "deposit": None}
+    llm.fill(full, {"bhk", "locality", "rent"}, "2bhk Kondapur rent 28k", None, hot=True)
+    assert asked == []                                       # nothing MUST missing: no call
+    llm.fill({**full, "locality": None}, {"bhk", "rent"}, "2bhk rent 28k", None, hot=True)
+    assert asked == [llm.HOT_TIMEOUT_S] == [2.0]             # MUST missing: asked, 2 s cap
+    llm.fill(full, {"bhk", "locality", "rent"}, "2bhk Kondapur rent 28k", None)
+    assert asked[-1] is None                                 # typed text: unchanged behaviour
+
+
+def test_tts_splits_long_text_into_parallel_sentences_and_keeps_short_text_whole() -> None:
+    from app import tts
+    assert tts.pieces("Kondapur lo 2BHK, rent 28,000. Correct-aa?") == ["Kondapur lo 2BHK, rent 28,000. Correct-aa?"]
+    long = " ".join(f"Sentence number {i} has some words in it." for i in range(8))
+    parts = tts.pieces(long)
+    assert len(parts) > 1 and all(len(p) <= tts.PIECE_CHARS + 45 for p in parts)
+    assert " ".join(parts) == long
+
+
+def test_sarvam_calls_share_one_keep_alive_client() -> None:
+    import asyncio
+    from app import sarvam
+
+    async def twice():
+        return sarvam.client() is sarvam.client()
+    assert asyncio.run(twice())
+    for name in ("stt.py", "tts.py"):
+        src = (APP_JS.parents[1] / name).read_text(encoding="utf-8")
+        assert "sarvam.client()" in src and "async with httpx.AsyncClient" not in src
