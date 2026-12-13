@@ -1,7 +1,7 @@
 // The app frame: top bar, slim "Demo account" banner, bottom tabs (phone), side nav (desktop).
 
 import { app, live, shortName } from "../api.js";
-import { $, esc, icon } from "../ui.js";
+import { $, esc, icon, sheet } from "../ui.js";
 import { THEMES, setTheme, themePref } from "../lib/theme.js";
 
 const TABS = [
@@ -119,6 +119,33 @@ function sideNav(active, routeName) {
     <a href="#/home" class="side-cta" data-side-cta><span class="side-bars" aria-hidden="true">${"<i></i>".repeat(18)}</span><b>Speak a listing</b><span>Tap the mic, talk, done.</span></a>
     <p class="side-foot">${icon("lock", "w-3.5 h-3.5 inline -mt-0.5")} Private by default. Your listings are yours.</p>`;
 }
+
+/* Phone / tablet (the tab bar shows below 1024px): "More" opens a sheet with EVERY sidebar
+   item, built from the same lists, so nothing on the desktop sidebar is out of reach. */
+const TAB_BAR = window.matchMedia("(max-width: 1023.98px)");
+
+function moreSheetBody(routeName) {
+  const tile = ([name, label, ico]) => `<a href="#/${name}" class="more-tile" data-sheet-close ${name === routeName ? 'aria-current="page"' : ""}>${icon(ico, "w-6 h-6")}<span>${esc(label)}</span>${name === "network" ? badgeSlot("network") : ""}</a>`;
+  const group = (title, items) => `<p class="more-sep">${esc(title)}</p><div class="more-grid">${items.map(tile).join("")}</div>`;
+  return `<nav aria-label="Everything in Cheeti">
+      ${group("Main", TABS.filter((t) => t[0] !== "more"))}
+      ${group("Tools", SIDE_EXTRA)}
+      ${group("Account", SIDE_MORE)}
+      <a href="#/more" class="menu-item mt-4" data-sheet-close><span class="m-ico">${icon("more", "w-5 h-5")}</span><span class="min-w-0"><span class="block">All of More</span><span class="m-sub">Plan, team, stats, lock, demo controls, log out</span></span><span class="chev">${icon("chev", "w-5 h-5")}</span></a>
+    </nav>`;
+}
+
+export function openMoreSheet() {
+  sheet({ title: "More", label: "Everything in Cheeti", body: moreSheetBody(current.route ? current.route.name : "home") });
+  paintBadges();
+}
+
+document.addEventListener("click", (event) => {
+  const tab = event.target instanceof Element ? event.target.closest('#tabbar a[href="#/more"]') : null;
+  if (!tab || !TAB_BAR.matches || event.metaKey || event.ctrlKey || event.shiftKey || event.button) return;
+  event.preventDefault();
+  openMoreSheet();
+});
 
 function banner() {
   const box = $("#banner");

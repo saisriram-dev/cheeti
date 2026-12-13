@@ -70,3 +70,25 @@ def test_export_saves_a_blob_with_a_filename_and_survives_a_slow_server() -> Non
     assert "saveBlob(blob, name)" in page
     assert 'download: name, label: "Save file"' in page  # the tap expired: one more tap saves it
     assert "if (download) go.download = download" in js("ui.js")
+
+
+# ------------------------------------------------------------------ 3. every sidebar item on a phone
+
+
+def test_more_sheet_lists_every_sidebar_item_below_the_desktop_breakpoint() -> None:
+    import re
+
+    shell = js("components/shell.js")
+    css = js("app.css")
+    # the sheet is built from the very lists the sidebar uses, so a new sidebar item shows up in it
+    body = shell[shell.index("function moreSheetBody"):shell.index("export function openMoreSheet")]
+    for group in ('TABS.filter((t) => t[0] !== "more")', "SIDE_EXTRA", "SIDE_MORE"):
+        assert group in body
+    side = shell[shell.index("function sideNav"):shell.index("/* Phone / tablet")]
+    assert {"TABS", "SIDE_EXTRA", "SIDE_MORE"} <= set(re.findall(r"\b(TABS|SIDE_EXTRA|SIDE_MORE)\.map", side))
+    assert 'href="#/more"' in body                          # the full More page (plan, demo, log out)
+    # the More tab opens it exactly where the tab bar shows (the side nav takes over at 1024px)
+    assert 'matchMedia("(max-width: 1023.98px)")' in shell
+    assert "@media (min-width: 1024px) {\n  .tabbar { display: none; }" in css
+    assert "#tabbar a[href=\"#/more\"]" in shell and "openMoreSheet();" in shell
+    assert ".more-grid { display: grid;" in css and "min-height: 72px" in css   # 44px+ touch targets

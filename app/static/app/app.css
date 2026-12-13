@@ -140,6 +140,18 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 .tab:focus-visible { outline-offset: -4px; }
 .tabbar { isolation: isolate; }
 
+/* "More" sheet (below 1024px): every sidebar item as a tile */
+.more-sep { margin: var(--sp-4) 0 var(--sp-2); font-size: var(--fs-12); font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); }
+.more-sep:first-child { margin-top: 0; }
+.more-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); gap: var(--sp-2); }
+.more-tile { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 72px; padding: var(--sp-2) 4px;
+  border: 1px solid var(--line); border-radius: var(--r-md, 14px); background: var(--paper); color: var(--ink); font-size: var(--fs-12); font-weight: 600; text-align: center; line-height: 1.2; }
+.more-tile svg { color: var(--ink-2, var(--ink)); flex: none; }
+.more-tile:active { background: var(--surface-sunk); }
+.more-tile[aria-current="page"] { border-color: var(--saffron); background: color-mix(in srgb, var(--saffron) 18%, var(--paper)); }
+.more-tile .nav-badge { top: 6px; left: auto; right: 6px; }
+.sheet .menu-item.mt-4 { border: 1px solid var(--line); border-radius: var(--r-md, 14px); }
+
 /* Side nav (desktop) */
 .sidenav { display: none; }
 @media (min-width: 1024px) {
