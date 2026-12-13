@@ -157,7 +157,7 @@ def test_typed_hindi_gets_hindi_language(web: TestClient) -> None:
 
 
 def test_health_languages(web: TestClient) -> None:
-    assert web.get("/api/health").json()["languages"] == ["te-en", "hi-en", "en"]
+    assert web.get("/api/health").json()["languages"] == ["te-en", "hi-en", "en", "kn-en"]  # + F12
 
 
 # ---------------------------------------------------------------- localities

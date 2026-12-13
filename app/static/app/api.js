@@ -67,9 +67,15 @@ export async function api(path, { method = "GET", body, form, timeout = REQUEST_
 export const live = () => Boolean(app.health && app.health.stt === "sarvam");
 
 /** Reload the broker; tells the shell to redraw. */
+/** Sample buttons depend on the broker's city (F12): drop them when broker or city changes. */
+export function forgetSamples(me) {
+  if (!app.me || !me || app.me.id !== me.id || app.me.city !== me.city) app.samples = null;
+}
+
 export async function loadMe() {
   const res = await api("/api/me");
   if (res.ok) {
+    forgetSamples(res.data);
     app.me = res.data;
     document.dispatchEvent(new CustomEvent("cheeti:me", { detail: res.data }));
   }
@@ -103,11 +109,12 @@ function stored(key) {
   try { return localStorage.getItem(key); } catch (_) { return null; }
 }
 
-/** en | te | hi: the switch on SafeSplit screens, else (demo brokers) the welcome pick, else the profile. */
+/** en | te | hi | kn: the switch on SafeSplit screens, else (demo brokers) the welcome pick, else the profile. */
 export function sayLang(me = app.me) {
   const picked = stored(SAY_KEY);
-  if (picked === "en" || picked === "te" || picked === "hi") return picked;
+  if (["en", "te", "hi", "kn"].includes(picked)) return picked;
   const lang = (me && me.is_demo !== false && stored(PICKED_KEY)) || (me && me.language) || stored(PICKED_KEY) || "te-en";
+  if (lang.startsWith("kn")) return "kn";
   return lang.startsWith("hi") ? "hi" : (lang === "en" ? "en" : "te");
 }
 

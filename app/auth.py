@@ -54,24 +54,27 @@ _brokers_ready: set[str] = set()
 
 
 def insert_demo_brokers(conn: sqlite3.Connection) -> None:
-    """Load seed_brokers.json (and each demo broker's seed data) into an EMPTY brokers table."""
-    if conn.execute("SELECT COUNT(*) FROM brokers").fetchone()[0]:
-        return
+    """Load seed_brokers.json (and each demo broker's seed data): every demo broker that is not
+    there yet (an older DB gets B03 Namma Homes, F12, without touching B01 / B02)."""
     for broker in json.loads((store.DATA_DIR / "seed_brokers.json").read_text(encoding="utf-8")):
+        if _row(conn, broker["id"]) is not None:
+            continue
         salt, pin_hash = _demo_pin_hash(broker["id"], broker["demo_pin"])
-        conn.execute(
-            "INSERT INTO brokers (id, name, pin_hash, pin_salt, city, language, is_demo, "
+        added = conn.execute(
+            "INSERT OR IGNORE INTO brokers (id, name, pin_hash, pin_salt, city, language, is_demo, "
             "demo_pin, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (broker["id"], broker["name"], pin_hash, salt, broker.get("city", "Hyderabad"),
              broker.get("language", "te-en"), int(bool(broker.get("is_demo"))),
-             broker["demo_pin"], now()))
+             broker["demo_pin"], now())).rowcount
+        if not added:
+            continue
         entitlements.apply_demo_plan(conn, broker["id"])  # B01 Pro (FOUNDING299), B02 free
         if broker["id"] != store.DEFAULT_BROKER:  # B01's seeds are the Round 2 seeds
             store.seed_broker(conn, broker["id"])
 
 
 def ensure_demo_brokers() -> None:
-    """Once per process and DB: the demo brokers exist (only added when there are no brokers)."""
+    """Once per process and DB: the demo brokers exist (any missing one is added)."""
     path = store.db_path()
     if path in _brokers_ready and os.path.exists(path):
         return

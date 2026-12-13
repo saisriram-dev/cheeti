@@ -55,7 +55,7 @@ def assert_402(res, kind: str, used: int, limit: int) -> None:
     body = res.json()
     assert body["error"] == "plan limit" and body["kind"] == kind and body["upgrade_to"] == "pro"
     assert (body["used"], body["limit"]) == (used, limit)
-    assert set(body["say"]) == {"en", "te", "hi"} and f"({used}/{limit})" in body["say"]["te"]
+    assert set(body["say"]) == {"en", "te", "hi", "kn"} and f"({used}/{limit})" in body["say"]["te"]
 
 
 # ---------------------------------------------------------------- plans + defaults

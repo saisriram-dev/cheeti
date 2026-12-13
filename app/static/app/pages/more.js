@@ -72,7 +72,7 @@ export default {
           ${item({ action: "tour", ico: "compass", title: "Judge tour", sub: "7 stops: mic, Talk mode, Deals, Network, Privacy, Plan, SafeSplit" })}
           ${me.is_demo ? item({ action: "stage", ico: "shield", title: "Stage the SafeSplit scene", sub: "Ravi ↔ Sri Homes: Priya + Kondapur 2BHK, signed 50/50, Deal Lock on" }) : ""}
           ${me.is_demo ? item({ action: "reset", ico: "reset", title: "Reset demo data", sub: `Put ${shortName(me)}'s sample listings and clients back` }) : ""}
-          ${item({ action: "switch", ico: "swap", title: "Switch demo broker", sub: "Ravi Realty (demo) or Sri Homes (demo)" })}
+          ${item({ action: "switch", ico: "swap", title: "Switch demo broker", sub: "Ravi Realty, Sri Homes (Hyderabad) or Namma Homes (Bengaluru)" })}
           ${item({ href: "#/voicelab", ico: "speaker", title: "Voice lab", sub: "Pick Cheeti's voice: speaker, pace, Telugu / Hindi / English samples" })}
         </nav>
         <nav class="menu" aria-label="Session">

@@ -1,7 +1,8 @@
 """Parse a spoken listing or client requirement into structured fields.
 
-Input is English (Sarvam translate) or romanized Telugu-English / Hindi-English (Sarvam
-transliteration, browser speech or typing). Hindi number words count only in Hindi text
+Input is English (Sarvam translate) or romanized Telugu-English / Hindi-English / Kannada-English
+(Sarvam transliteration, browser speech or typing). Areas come from the current city's list
+(F12: Hyderabad = data/localities.json, Bengaluru = data/cities/bengaluru_localities.json). Hindi number words count only in Hindi text
 (2+ Hindi marker words, or lang="hi-en"): "do" and "saath" are English and Hindi words. Both parsers return (data, found):
 `found` holds only fields explicitly present in the text, never defaults such
 as deal="rent" or property_type="flat".
@@ -17,10 +18,13 @@ import difflib
 import json
 import math
 import re
+from contextlib import contextmanager
+from contextvars import ContextVar, Token
 from dataclasses import dataclass
 from datetime import date
 from functools import lru_cache
 from pathlib import Path
+from typing import Iterator
 
 from app.crypto import mask_phone as mask_digits
 
@@ -29,15 +33,16 @@ APP_DIR = Path(__file__).resolve().parent
 # ---------------------------------------------------------------- vocabulary
 
 RENT_KEYS = {"rent", "rental", "adde", "permonth", "kiraya", "kiraaya", "kiraye", "bhada",
-             "bhaada"}
+             "bhaada", "baadige", "badige"}
 PRICE_KEYS = {"price", "cost", "rate", "asking", "keemat", "kimat", "keemath"}
 RUPEE_KEYS = {"inr"}   # "₹31,000" / "Rs 31000" with no other money word: the rent (or price)
 DEPOSIT_KEYS = {"deposit", "advance", "jama"}
 MAINT_KEYS = {"maintenance", "maint"}
-BUDGET_KEYS = {"budget", "under", "upto", "below", "within", "max", "maximum", "varaku", "tak"}
+BUDGET_KEYS = {"budget", "under", "upto", "below", "within", "max", "maximum", "varaku", "tak",
+               "varege"}
 MONEY_KEYS = RENT_KEYS | PRICE_KEYS | DEPOSIT_KEYS | MAINT_KEYS | {"budget"}
 SENTENCE_END = {".", ";", "!", "?"}
-LIST_SEPARATORS = {"or", "leda", "and", ",", "/", "ya", "aur"}
+LIST_SEPARATORS = {"or", "leda", "and", ",", "/", "ya", "aur", "athava"}
 IMMEDIATE = {"immediately", "immediate", "readytomove", "ventane", "vente", "turant", "abhi"}
 HINDI_MIN_MARKERS = 2
 FUZZY_SURE = 0.92  # a fuzzy match below this similarity is shown amber "check", not green
@@ -59,6 +64,8 @@ looking total front back side road metro office shop commercial independent indi
 dhaggara daggara please call contact details number phone with without also very
 bhaiya bhai mein hai hain khali khaali sirf liye chahiye chaahiye kiraya kiraaya kiraye bhada
 manzil gaadi chalega wala wali milega abhi turant jama mahine mahina tak aur
+bengaluru bangalore alli ide illa beku beda baadige badige maarata matra ge varege athava inda
+houdu tingalu eshtu elli maadi
 """.split())
 
 PROPERTY_PATTERNS = [
@@ -77,10 +84,10 @@ NOTE_PATTERNS = [
     ("near metro", r"\bmetro\b"),
 ]
 SALE_RE = (r"\b(?:sale|sell|selling|resale|ammakaniki|ammakam|ammutunnaru|ammutaru"
-           r"|bechna|bechni|bechne|bechenge|bikau|bikaau)\b")
+           r"|bechna|bechni|bechne|bechenge|bikau|bikaau|maarata|maratakke)\b")
 BUY_RE = r"\b(?:buy|buying|purchase|kontaniki|konali|konadaniki|kharidna|khareedna)\b"
 RENT_DEAL_RE = (r"\bfor\s+rent(?:al)?\b|\bon\s+rent\b|\btolet\b|\badde\s+ki\b"
-                r"|\b(?:kiraya|kiraaya|kiraye|bhada|bhaada)\b")
+                r"|\b(?:kiraya|kiraaya|kiraye|bhada|bhaada|baadige|badige)\b")
 
 # Phrase rewrites applied to the lowercased text before tokenising.
 REWRITES = [
@@ -116,10 +123,46 @@ def _lang(code: str) -> dict:
     return json.loads((APP_DIR / "lang" / f"{code}.json").read_text(encoding="utf-8"))
 
 
+HYDERABAD, BENGALURU = "Hyderabad", "Bengaluru"
+CITY_FILES = {HYDERABAD: "localities.json", BENGALURU: "cities/bengaluru_localities.json"}
+CITY_NAMES = {"bengaluru": BENGALURU, "bangalore": BENGALURU, "bengalooru": BENGALURU,
+              "blr": BENGALURU, "hyderabad": HYDERABAD}
+_city: ContextVar[str] = ContextVar("cheeti_city", default=HYDERABAD)
+
+
+def city_key(city: str | None) -> str:
+    """'bangalore' / 'Bengaluru' -> 'Bengaluru'; anything else (or nothing) -> 'Hyderabad'."""
+    return CITY_NAMES.get(" ".join((city or "").lower().split()), HYDERABAD)
+
+
+def current_city() -> str:
+    """The city whose areas the parser uses now (the request's broker; default Hyderabad)."""
+    return _city.get()
+
+
+def set_city(city: str | None) -> Token:
+    """Set the current city (the middleware does this per request); returns the reset token."""
+    return _city.set(city_key(city))
+
+
+@contextmanager
+def use_city(city: str | None) -> Iterator[str]:
+    """`with use_city("Bengaluru"):` parse and match with Bengaluru's areas."""
+    token = set_city(city)
+    try:
+        yield _city.get()
+    finally:
+        _city.reset(token)
+
+
 @lru_cache
-def localities() -> list[dict]:
-    """All known localities: [{name, aliases, near, zone}]."""
-    return json.loads((APP_DIR / "data" / "localities.json").read_text(encoding="utf-8"))
+def _places(city: str) -> list[dict]:
+    return json.loads((APP_DIR / "data" / CITY_FILES[city]).read_text(encoding="utf-8"))
+
+
+def localities(city: str | None = None) -> list[dict]:
+    """Known localities of `city` (default: the current city): [{name, aliases, near, zone}]."""
+    return _places(city_key(city) if city else _city.get())
 
 
 def alias_key(text: str) -> str:
@@ -138,9 +181,18 @@ def _aliases_of(places: list[dict] | tuple[dict, ...]) -> dict[str, str]:
 
 
 @lru_cache
+def _city_aliases(city: str) -> dict[str, str]:
+    return _aliases_of(_places(city))
+
+
 def _alias_map() -> dict[str, str]:
-    """Lowercase alias (and name) -> canonical locality name."""
-    return _aliases_of(localities())
+    """Lowercase alias (and name) -> canonical locality name (current city)."""
+    return _city_aliases(_city.get())
+
+
+def _every_alias() -> set[str]:
+    """Aliases of every city (words the number fuzzy-matcher must never touch)."""
+    return {alias for city in CITY_FILES for alias in _city_aliases(city)}
 
 
 def is_hindi(text: str) -> bool:
@@ -151,25 +203,30 @@ def is_hindi(text: str) -> bool:
 
 @lru_cache
 def _vocab() -> dict:
-    """Merged English + Telugu (+ Hindi words that clash with nothing) vocabulary."""
-    en, te, hi = _lang("en"), _lang("te"), _lang("hi")
-    ordinals = {**en["ordinals"], **te["ordinals"], **hi["ordinals"]}
-    protected = set(ordinals) | set(en["months"]) | NOT_PLACE | set(_alias_map())
+    """Merged English + Telugu + Kannada (+ Hindi words that clash with nothing) vocabulary.
+    Kannada number words (F12) clash with nothing English or Telugu, so they always count."""
+    en, te, hi, kn = _lang("en"), _lang("te"), _lang("hi"), _lang("kn")
+    ordinals = {**en["ordinals"], **te["ordinals"], **hi["ordinals"], **kn["ordinals"]}
+    protected = (set(ordinals) | set(en["months"]) | NOT_PLACE | _every_alias()
+                 | set(kn["markers"]))
     hi_numbers = {**hi["numbers"], **hi["fractions"]}
     return {
-        "numbers": {**en["numbers"], **te["numbers"], **te["fractions"]},
+        "numbers": {**en["numbers"], **te["numbers"], **te["fractions"], **kn["numbers"]},
         "hi_numbers": hi_numbers,
         "modifiers": hi["modifiers"],
-        "multipliers": {**en["multipliers"], **te["multipliers"], **hi["multipliers"]},
+        "multipliers": {**en["multipliers"], **te["multipliers"], **hi["multipliers"],
+                        **kn["multipliers"]},
         "ordinals": ordinals,
         "months": en["months"],
-        "month_words": set(en["month_words"]) | set(te["month_words"]) | set(hi["month_words"]),
+        "month_words": (set(en["month_words"]) | set(te["month_words"]) | set(hi["month_words"])
+                        | set(kn["month_words"])),
         "directions": {**en["directions"], **te["directions"]},
         "te_directions": te["directions"],
         "fuzzy": [w for w in {**te["numbers"], **te["multipliers"]} if len(w) >= 5],
         "hi_fuzzy": [w for w in {**hi_numbers, **hi["multipliers"]} if len(w) >= 5],
         "protected": protected | set(hi_numbers) | set(hi["modifiers"]),
         "hi_markers": set(hi["markers"]),
+        "kn_markers": set(kn["markers"]),
     }
 
 
@@ -588,7 +645,7 @@ def _furnishing(text: str) -> str | None:
 
 def _parking(text: str) -> str | None:
     return _first_pattern(text, [
-        ("none", r"\bno\s+(?:car\s+)?parking\b|\bparking\s+(?:ledu|not\s+available|nahi)\b"
+        ("none", r"\bno\s+(?:car\s+)?parking\b|\bparking\s+(?:ledu|not\s+available|nahi|illa)\b"
                  r"|\bwithout\s+parking\b"),
         ("car", r"\bcars?\s+park|\bparking\s+(?:for\s+)?cars?\b|\bcovered\s+car\b"
                 r"|\bgaa?di\s+(?:ki\s+)?parking\b"),
@@ -601,7 +658,7 @@ def _tenant(text: str) -> str | None:
         ("family", r"\bfamil(?:y|ies)\s+(?:only|ki\s+matrame|matrame)\b"
                    r"|\bonly\s+(?:for\s+)?famil(?:y|ies)\b|\bno\s+bachelors?\b"
                    r"|\bbachelors?\s+(?:not\s+allowed|no|nahi)\b|\bsirf\s+famil(?:y|ies)\b"
-                   r"|\bfamil(?:y|ies)\s+ke\s+liye\b"),
+                   r"|\bfamil(?:y|ies)\s+ke\s+liye\b|\bfamil(?:y|ies)\s+ge\s+matra\b"),
         ("any", r"\bbachelors?\s+(?:allowed|ok|okay|fine|also|chalega|chalenge|bhi)\b"
                 r"|\banyone\b|\banybody\b"
                 r"|\bany\s+(?:tenant|one)\b|\bfamil(?:y|ies)\s+(?:or|and|leda)\s+bachelors?\b"
@@ -670,7 +727,7 @@ def _scored_localities(toks: list[Tok], areas: list[dict] | tuple[dict, ...] = (
         words = phrase.split()
         if len(phrase.replace(" ", "")) < 5 or any(w in NOT_PLACE for w in words):
             return None
-        if any(w in _vocab()["hi_markers"] for w in words):   # "karna" is not Kapra
+        if any(w in _vocab()["hi_markers"] | _vocab()["kn_markers"] for w in words):   # "karna" is not Kapra
             return None
         close = difflib.get_close_matches(phrase, keys, n=1, cutoff=0.8)
         if not close:
@@ -686,7 +743,7 @@ def _scored_localities(toks: list[Tok], areas: list[dict] | tuple[dict, ...] = (
     return out
 
 
-PLACE_BEFORE = ("lo", "mein")   # "Xyzpuram lo", "Xyzpuram mein"
+PLACE_BEFORE = ("lo", "mein", "alli")   # "Xyzpuram lo", "Xyzpuram mein", "Xyzpura alli"
 PLACE_AFTER = ("in", "at", "near")    # "in Xyzpuram"
 
 
@@ -715,7 +772,8 @@ def _place_like(tok: Tok, more: bool = False) -> bool:
     word = tok.text
     return (word.isalpha() and len(word) >= (3 if more else 4) and word not in NOT_PLACE
             and word not in vocab["months"] and word not in vocab["ordinals"]
-            and word not in vocab["hi_markers"] and _classify(word) is None
+            and word not in vocab["hi_markers"] and word not in vocab["kn_markers"]
+            and _classify(word) is None
             and not tok.is_num)
 
 

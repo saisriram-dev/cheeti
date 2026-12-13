@@ -52,6 +52,7 @@ COUPONS: dict[str, dict] = {
 DEMO_PLANS: dict[str, dict] = {
     "B01": {"plan": "pro", "period": "month", "coupon": "FOUNDING299", "days": 30},
     "B02": {"plan": "free"},
+    "B03": {"plan": "pro", "period": "month", "coupon": "FOUNDING299", "days": 30},  # F12
 }
 
 

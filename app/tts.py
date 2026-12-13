@@ -29,6 +29,7 @@ MAX_CHARS = 2500            # Sarvam limit per request
 CACHE_SIZE = 128
 LANGUAGE_CODES = {"te": "te-IN", "te-IN": "te-IN", "te-en": "te-IN",
                   "hi": "hi-IN", "hi-IN": "hi-IN", "hi-en": "hi-IN",
+                  "kn": "kn-IN", "kn-IN": "kn-IN", "kn-en": "kn-IN",
                   "en": "en-IN", "en-IN": "en-IN"}
 # Speakers per model, from docs.sarvam.ai/api/api-guides-tutorials/text-to-speech/voices.
 # Speakers are not shared between models. v4-flash has 200+ personas; only the documented

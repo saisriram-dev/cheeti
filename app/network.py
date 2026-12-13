@@ -694,6 +694,7 @@ UNSHARED_NOTE = {
     "en": "A flat you asked about is no longer on the Cheeti Network. Your request was closed.",
     "te": "Meeru adigina flat ippudu Cheeti Network lo ledu. Mee request close ayindi.",
     "hi": "Jis flat ke liye aapne poocha tha, woh ab Cheeti Network par nahi hai. Request band ho gayi.",
+    "kn": "Neevu kelida flat eega Cheeti Network alli illa. Nimma request close aaytu.",
 }
 
 

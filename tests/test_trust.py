@@ -116,7 +116,7 @@ def test_accept_creates_one_draft_agreement_with_a_stable_hash(ravi: TestClient,
     assert a["terms"]["split"] == {"client_broker_pct": 50, "listing_broker_pct": 50}
     assert a["terms"]["fees"] == {"client_broker_pct": 7, "listing_broker_pct": 10}  # Pro / Free
     assert a["terms"]["protection_days"] == 90 and len(a["lines"]) == 5
-    assert set(a["terms"]["text"]) == {"en", "te", "hi"}
+    assert set(a["terms"]["text"]) == {"en", "te", "hi", "kn"}   # kn: F12
     text = json.dumps(a["terms"], ensure_ascii=False)
     for bad in ("owner", "Anand", "address", "floor"):
         assert bad not in text, bad
@@ -527,4 +527,4 @@ def test_every_safesplit_text_has_hindi(ravi: TestClient, sri: TestClient) -> No
     a = ravi.get(f"/api/trust/agreements/{agreement_id(ravi, intro_id)}").json()
     assert len(a["terms"]["text"]["hi"]) == 5
     notes = ravi.get("/api/trust/me").json()["notifications"]
-    assert notes and all(set(n["text"]) == {"en", "te", "hi"} for n in notes)
+    assert notes and all(set(n["text"]) == {"en", "te", "hi", "kn"} for n in notes)  # kn: F12

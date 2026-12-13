@@ -22,21 +22,25 @@ SAY = {
         "en": "This month's free voice notes are used up ({used}/{limit}). Pro has unlimited.",
         "te": "Ee nela free voice notes ayipoyayi ({used}/{limit}). Pro tho unlimited.",
         "hi": "Is mahine ke free voice notes khatam ho gaye ({used}/{limit}). Pro mein unlimited.",
+        "kn": "Ee tingala free voice notes mugidive ({used}/{limit}). Pro alli unlimited.",
     },
     "active_listing": {
         "en": "The free plan holds {limit} active listings ({used}/{limit}). Close one, or go Pro for unlimited.",
         "te": "Free lo {limit} active listings varake ({used}/{limit}). Okati close cheyandi, leda Pro tho unlimited.",
         "hi": "Free plan mein {limit} active listings tak ({used}/{limit}). Ek close kijiye, ya Pro mein unlimited.",
+        "kn": "Free plan alli {limit} active listings varege ({used}/{limit}). Ondu close maadi, athava Pro alli unlimited.",
     },
     "network_request": {
         "en": "This month's free intro request is used ({used}/{limit}). Pro has unlimited intros.",
         "te": "Ee nela free intro request ayipoyindi ({used}/{limit}). Pro tho unlimited intros.",
         "hi": "Is mahine ki free intro request ho gayi ({used}/{limit}). Pro mein unlimited intros.",
+        "kn": "Ee tingala free intro request mugidide ({used}/{limit}). Pro alli unlimited intros.",
     },
     "team": {
         "en": "Teams come with the Team plan (up to 5 brokers).",
         "te": "Team kosam Team plan kavali (5 mandi brokers varaku).",
         "hi": "Team ke liye Team plan chahiye (5 brokers tak).",
+        "kn": "Team ge Team plan beku (5 brokers varege).",
     },
 }
 

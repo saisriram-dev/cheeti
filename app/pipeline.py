@@ -44,6 +44,9 @@ REQ_QUESTIONS = {"bhk": "How many BHK? / Enni BHK?", "budget": "What's the budge
                  "localities": "Which area? / Ye area?"}
 HINDI_HINTS = set(json.loads((Path(__file__).resolve().parent / "lang" / "hi.json")
                              .read_text(encoding="utf-8"))["markers"])
+KANNADA_HINTS = set(json.loads((Path(__file__).resolve().parent / "lang" / "kn.json")
+                               .read_text(encoding="utf-8"))["markers"])
+KANNADA_MIN = 2   # "Koramangala alli 2BHK ide": two Kannada words
 log = logging.getLogger("cheeti")
 
 
@@ -63,22 +66,25 @@ ENGLISH_HINTS = {
 
 
 def language_signal(text: str) -> str | None:
-    """'hi-en' for 2+ Hindi marker words (more than Telugu ones), 'te-en' for Telugu words,
-    'en' for plain English words, None for no signal ("28000", "haan", "Kondapur"):
-    the caller keeps the language it had."""
+    """'hi-en' for 2+ Hindi marker words (more than Telugu ones), 'kn-en' for 2+ Kannada words
+    (more than Telugu ones), 'te-en' for Telugu words, 'en' for plain English words, None for no
+    signal ("28000", "haan", "Kondapur"): the caller keeps the language it had."""
     words = set(re.findall(r"[a-z]+", (text or "").lower()))
     telugu = words & TELUGU_HINTS
     if is_hindi(text) and len(words & HINDI_HINTS) > len(telugu):
         return "hi-en"
+    kannada = words & KANNADA_HINTS
+    if len(kannada) >= KANNADA_MIN and len(kannada) > len(telugu):
+        return "kn-en"
     if telugu:
         return "te-en"
     return "en" if words & ENGLISH_HINTS else None
 
 
 def detect_language(text: str) -> str:
-    """'hi-en' / 'te-en' from the words, else 'en'."""
+    """'hi-en' / 'te-en' / 'kn-en' from the words, else 'en'."""
     signal = language_signal(text)
-    return signal if signal in ("te-en", "hi-en") else "en"
+    return signal if signal in ("te-en", "hi-en", "kn-en") else "en"
 
 
 def _ms(start: float) -> int:
@@ -166,14 +172,15 @@ def read_listing(text_en: str, text_original: str, two_readers: bool = False,
     fields still empty.
     """
     learned = areas.learned(broker_id)
-    data, found = parse_listing(text_en, today(), learned)
-    checks: list[dict] = []
-    if two_readers and (text_original or "").strip() and text_original != text_en:
-        backup, backup_found = parse_listing(text_original, today(), learned, language)
-        data, found, checks = merge_readers(data, found, backup, backup_found, CHECK_FIELDS)
-        if data.get("locality") and "locality_heard" in data:
-            del data["locality_heard"]
-    data, found = llm.fill(data, found, text_en, today())
+    with areas.city_scope(broker_id):
+        data, found = parse_listing(text_en, today(), learned)
+        checks: list[dict] = []
+        if two_readers and (text_original or "").strip() and text_original != text_en:
+            backup, backup_found = parse_listing(text_original, today(), learned, language)
+            data, found, checks = merge_readers(data, found, backup, backup_found, CHECK_FIELDS)
+            if data.get("locality") and "locality_heard" in data:
+                del data["locality_heard"]
+        data, found = llm.fill(data, found, text_en, today())
     return data, found, checks
 
 
@@ -182,10 +189,11 @@ def read_requirement(text_en: str, text_original: str, two_readers: bool = False
                      language: str | None = None) -> tuple[dict, set[str]]:
     """Parse a requirement with one or two readers (gaps filled, no checks)."""
     learned = areas.learned(broker_id)
-    req, found = parse_requirement(text_en, today(), learned)
-    if not two_readers or not (text_original or "").strip() or text_original == text_en:
-        return req, found
-    backup, backup_found = parse_requirement(text_original, today(), learned, language)
+    with areas.city_scope(broker_id):
+        req, found = parse_requirement(text_en, today(), learned)
+        if not two_readers or not (text_original or "").strip() or text_original == text_en:
+            return req, found
+        backup, backup_found = parse_requirement(text_original, today(), learned, language)
     req, found, _ = merge_readers(req, found, backup, backup_found)
     if req.get("localities") and "locality_heard" in req:
         del req["locality_heard"]
@@ -202,7 +210,8 @@ def fuzzy_for(data: dict, texts: list[tuple[str, str | None]], kind: str = "list
     for text, language in texts:
         if not (text or "").strip():
             continue
-        got, found, hits = parse_full(text, today(), kind, learned, language)
+        with areas.city_scope(broker_id):
+            got, found, hits = parse_full(text, today(), kind, learned, language)
         for name in found:
             if _empty(got.get(name)) or got.get(name) != data.get(name):
                 continue
@@ -320,7 +329,8 @@ def amend_listing(listing_id: str, text: str,
         return None
     listing, meta = got
     start = perf_counter()
-    new, new_found, new_fuzzy = parse_full(text, today(), "listing", areas.learned(broker_id))
+    with areas.city_scope(broker_id):
+        new, new_found, new_fuzzy = parse_full(text, today(), "listing", areas.learned(broker_id))
     _with_months_deposit(listing, text, new, new_found)
     parse_ms = _ms(start)
     changed = {name for name in new_found if new.get(name) is not None}

@@ -2,7 +2,7 @@
 
 import { api, app, loadMe, setSayLang } from "../api.js";
 import { $, confirmSheet, esc, icon, storageGet, storageSet, toast } from "../ui.js";
-import { LANGS, LANG_KEY } from "./welcome.js";
+import { LANGS, LANG_KEY, cityOptions } from "./welcome.js";
 import { THEMES, setTheme, themePref } from "../lib/theme.js";
 
 export default {
@@ -22,7 +22,8 @@ export default {
             <label class="label" for="st-name">Name or business</label>
             <input id="st-name" class="field" value="${esc(me.name || "")}" maxlength="60" autocomplete="organization">
             <label class="label mt-4" for="st-city">City</label>
-            <input id="st-city" class="field" value="${esc(me.city || "")}" maxlength="40" autocomplete="address-level2">
+            <select id="st-city" class="field">${cityOptions(me.city)}</select>
+            <p class="mt-2 text-xs text-slate-600">Cheeti knows this city's areas.</p>
             <label class="label mt-4" for="st-lang">I speak</label>
             <select id="st-lang" class="field">
               ${LANGS.map(([code, name]) => `<option value="${code}" ${code === me.language ? "selected" : ""}>${esc(name)}</option>`).join("")}

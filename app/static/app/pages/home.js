@@ -74,7 +74,7 @@ async function paintPlanChip(root, alive) {
 }
 
 function sampleChip(s) {
-  const tag = { en: "EN", "hi-en": "HI-EN" }[s.language] || "TE-EN";
+  const tag = { en: "EN", "hi-en": "HI-EN", "kn-en": "KN-EN" }[s.language] || "TE-EN";
   return `<button type="button" class="sample-chip" data-sample="${esc(s.id)}" title="${esc(s.title)}"><span class="tag">${tag}</span><span>${esc(s.title)}</span>${s.audio_url ? icon("speaker", "w-3.5 h-3.5 flex-none opacity-70") : ""}</button>`;
 }
 

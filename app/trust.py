@@ -232,7 +232,7 @@ def flat_title(summary: dict) -> str:
 
 
 def _lines(terms: dict) -> dict:
-    """The 5 plain-language lines, in en / te-en / hi-en."""
+    """The 5 plain-language lines, in en / te-en / hi-en / kn-en (F12)."""
     cb = _plain(terms["parties"]["client_broker"]["name"])
     lb = _plain(terms["parties"]["listing_broker"]["name"])
     client = _plain(terms["client_first_name"])
@@ -262,6 +262,13 @@ def _lines(terms: dict) -> dict:
                "seedha de, aur Cheeti mein record kare.",
                f"Jhagda ho to yeh record saboot ke saath Cheeti dispute. "
                f"Cheeti fee: {cb} ke share ka {fc}%, {lb} ke share ka {fl}%."],
+        "kn": [f"{cb} tamma client {client} annu {lb} avara {flat} ge karkondu bartaare.",
+               f"Commission split: {cb} {sc}%, {lb} {sl}%.",
+               f"{days} dina, {client} ee flat athava {lb} avara bere yaava flat tagondru ee split ne.",
+               f"Commission yaaru tagotaaro avaru {SETTLE_DAYS} dinadalli partner share "
+               "SafeSplit alli athava direct aagi kodbeku, Cheeti alli record maadbeku.",
+               f"Jagala aadre ee record proof aagi Cheeti dispute. "
+               f"Cheeti fee: {cb} share alli {fc}%, {lb} share alli {fl}%."],
     }
 
 
@@ -305,7 +312,8 @@ def create_agreement(conn: sqlite3.Connection, row: sqlite3.Row, listing: dict, 
         notify(conn, broker, "sign", {
             "en": f"Sign the co-broking agreement for the {flat} with your PIN.",
             "te": f"{flat} co-broking agreement ni mee PIN tho sign cheyandi.",
-            "hi": f"{flat} ka co-broking agreement apne PIN se sign kijiye."},
+            "hi": f"{flat} ka co-broking agreement apne PIN se sign kijiye.",
+            "kn": f"{flat} co-broking agreement annu nimma PIN inda sign maadi."},
             f"#/network/deal/{row['id']}", moment)
     return agreement_id
 
@@ -348,6 +356,8 @@ def _side(row, viewer: str) -> str | None:
 
 def _say_key(language: str | None) -> str:
     language = language or "te-en"
+    if language.startswith("kn"):
+        return "kn"
     return "hi" if language.startswith("hi") else ("en" if language == "en" else "te")
 
 
@@ -422,11 +432,13 @@ def sign(viewer: str, agreement_id: str, pin) -> dict:
                    {"agreement_id": row["id"], "lock_until": _stamp(lock)}, moment)
             text = {"en": f"Both signed the {flat} agreement. Deal Lock on till {_day(lock)}.",
                     "te": f"{flat} agreement iddaru sign chesaru. Deal Lock {_day(lock)} varaku.",
-                    "hi": f"{flat} agreement dono ne sign kiya. Deal Lock {_day(lock)} tak."}
+                    "hi": f"{flat} agreement dono ne sign kiya. Deal Lock {_day(lock)} tak.",
+                    "kn": f"{flat} agreement ibbaru sign maadidru. Deal Lock {_day(lock)} varege."}
         else:
             text = {"en": f"{me} signed the {flat} agreement. Your turn: sign with your PIN.",
                     "te": f"{me} {flat} agreement sign chesaru. Ippudu meeru PIN tho sign cheyandi.",
-                    "hi": f"{me} ne {flat} agreement sign kiya. Ab aap PIN se sign kijiye."}
+                    "hi": f"{me} ne {flat} agreement sign kiya. Ab aap PIN se sign kijiye.",
+                    "kn": f"{me} {flat} agreement sign maadidru. Eega neevu PIN inda sign maadi."}
         notify(conn, partner, "signed", text, f"#/network/deal/{row['intro_id']}", moment)
         return agreement_view(_agreement_row(conn, row["id"]), viewer)
 
@@ -443,7 +455,8 @@ def agreement_html(viewer: str, agreement_id: str) -> str:
     money_line = (f"Rent ₹{flat['rent']:,}" if flat.get("rent") else
                   (f"Price ₹{flat['price']:,}" if flat.get("price") else ""))
     blocks = "".join(f"<h2>{label}</h2><ol>{''.join(f'<li>{e(line)}</li>' for line in terms.get('text', {}).get(key, []))}</ol>"
-                     for key, label in (("en", "English"), ("te", "Telugu-English"), ("hi", "Hindi-English")))
+                     for key, label in (("en", "English"), ("te", "Telugu-English"), ("hi", "Hindi-English"),
+                                        ("kn", "Kannada-English")))
     redacted = ("<p class='note'>A party deleted their Cheeti account: their name was removed. "
                 "The hash is of the original signed terms.</p>") if view["redacted"] else ""
     return f"""<!DOCTYPE html>
@@ -499,7 +512,8 @@ def require_signed(conn: sqlite3.Connection, deal: dict) -> None:
             "link": f"#/network/deal/{row['intro_id']}",
             "say": {"en": "Sign the co-broking agreement first: both brokers sign with their PIN.",
                     "te": "Mundu co-broking agreement sign cheyandi: iddaru PIN tho sign cheyali.",
-                    "hi": "Pehle co-broking agreement sign kijiye: dono broker PIN se sign karein."}})
+                    "hi": "Pehle co-broking agreement sign kijiye: dono broker PIN se sign karein.",
+                    "kn": "Modalu co-broking agreement sign maadi: ibbaru brokers PIN inda sign maadbeku."}})
 
 
 # ---------------------------------------------------------------- settlements: views
@@ -670,7 +684,8 @@ def _question(rows: list[sqlite3.Row], listing: dict, listing_id: str, language:
     verb = "bought" if sale else "rented"
     say = {"en": f"Who {verb} it — {who_en}, your own client, or someone else?",
            "te": f"Evariki icchāru — {' / '.join(names)} aa, mee client aa, leka vere evarikaina aa?",
-           "hi": f"Kisko diya — {' / '.join(names)} ko, aapke client ko, ya kisi aur ko?"}
+           "hi": f"Kisko diya — {' / '.join(names)} ko, aapke client ko, ya kisi aur ko?",
+           "kn": f"Yaarige kottri — {' / '.join(names)} ge, nimma client ge, athava bere yaarigadru?"}
     return {"action": "ask_closed_to", "listing_id": listing_id, "options": options, "say": say,
             "language": language, "listing": None, "changes": [],
             "error": "Who took it? Say partner's client, your own client or someone else."}
@@ -785,7 +800,8 @@ def _settle_with(conn: sqlite3.Connection, intro, closer: str, trigger: str, tot
     notify(conn, partner, "settlement_due", {
         "en": f"{me} closed the {flat} with {client}. Your share {money} is due by {due}.",
         "te": f"{me} {flat} ni {client} ki close chesaru. Mee share {money} {due} lopu raavali.",
-        "hi": f"{me} ne {flat} {client} ke saath close kiya. Aapka share {money} {due} tak milega."},
+        "hi": f"{me} ne {flat} {client} ke saath close kiya. Aapka share {money} {due} tak milega.",
+        "kn": f"{me} {flat} annu {client} ge close maadidru. Nimma share {money} {due} olage barbeku."},
         f"#/network/deal/{intro['id']}", moment)
     return {"settlement_id": sid, "created": True, "partner_share_paise": share, "intro_id": intro["id"],
             "partner_name": _plain(_party(conn, partner)["name"]), "client_first_name": client,
@@ -810,7 +826,8 @@ def _closed_elsewhere(conn: sqlite3.Connection, intro, closer: str, listing_id: 
     notify(conn, _partner_of(intro, closer), "closed_elsewhere", {
         "en": f"{me} says the {flat} went to another client. Think that's wrong? Challenge by {_day(until)}.",
         "te": f"{me} {flat} vere client ki icchamani chepparu. Tappu anipiste {_day(until)} lopu challenge cheyandi.",
-        "hi": f"{me} kehte hain {flat} kisi aur client ko gaya. Galat lage to {_day(until)} tak challenge kijiye."},
+        "hi": f"{me} kehte hain {flat} kisi aur client ko gaya. Galat lage to {_day(until)} tak challenge kijiye.",
+        "kn": f"{me} {flat} bere client ge hoytu antaare. Tappu anisidre {_day(until)} olage challenge maadi."},
         f"#/network/deal/{intro['id']}", moment)
 
 
@@ -900,7 +917,8 @@ def on_reopened(broker_id: str, listing_id: str) -> list[dict]:
                 _tell_both(conn, intro, "reopened", {
                     "en": "The flat is available again, but the money is in SafeSplit: both of you confirm with your PIN to refund it.",
                     "te": "Flat malli available, kaani dabbu SafeSplit lo undi: refund ki iddaru PIN tho confirm cheyandi.",
-                    "hi": "Flat phir available hai, par paisa SafeSplit mein hai: refund ke liye dono PIN se confirm karein."}, moment)
+                    "hi": "Flat phir available hai, par paisa SafeSplit mein hai: refund ke liye dono PIN se confirm karein.",
+                    "kn": "Flat matte available ide, aadre duddu SafeSplit alli ide: refund ge ibbaru PIN inda confirm maadi."}, moment)
                 notes.append(note)
                 continue
             if row is not None and row["status"] in ("released", "settled_direct", "disputed"):
@@ -908,7 +926,8 @@ def on_reopened(broker_id: str, listing_id: str) -> list[dict]:
                 _tell_both(conn, intro, "reopened", {
                     "en": "The flat is available again, but this co-deal was already settled. Sort it out between you; open a dispute if needed.",
                     "te": "Flat malli available, kaani ee co-deal already settle ayindi. Meeru matladukondi; avasaramaite dispute.",
-                    "hi": "Flat phir available hai, par yeh co-deal settle ho chuki hai. Aapas mein suljhaiye; zarurat ho to dispute."}, moment)
+                    "hi": "Flat phir available hai, par yeh co-deal settle ho chuki hai. Aapas mein suljhaiye; zarurat ho to dispute.",
+                    "kn": "Flat matte available ide, aadre ee co-deal aagle settle aagide. Neeve maathaadkolli; beku andre dispute."}, moment)
                 notes.append(note)
                 continue
             if row is not None and row["status"] in PAYABLE:
@@ -926,7 +945,8 @@ def on_reopened(broker_id: str, listing_id: str) -> list[dict]:
             _tell_both(conn, intro, "reopened", {
                 "en": f"The {flat} is available again. Nothing is owed now; the co-deal is open again.",
                 "te": f"{flat} malli available. Ippudu emi ivvakkarledu; co-deal malli open.",
-                "hi": f"{flat} phir available hai. Abhi kuch dena nahi; co-deal phir khuli hai."}, moment)
+                "hi": f"{flat} phir available hai. Abhi kuch dena nahi; co-deal phir khuli hai.",
+                "kn": f"{flat} matte available ide. Eega enu kodbekilla; co-deal matte open."}, moment)
             notes.append(note)
     return notes
 
@@ -966,7 +986,8 @@ def challenge(viewer: str, intro_id: str, note: str = "") -> dict:
         notify(conn, closure["by"], "challenged", {
             "en": f"Your partner challenged the {flat} close: they say their client took it. Answer in the dispute.",
             "te": f"Mee partner {flat} close ni challenge chesaru: vaalla client teesukunnaru antunnaru. Dispute lo javabu ivvandi.",
-            "hi": f"Aapke partner ne {flat} close ko challenge kiya: unka client le gaya kehte hain. Dispute mein jawab dijiye."},
+            "hi": f"Aapke partner ne {flat} close ko challenge kiya: unka client le gaya kehte hain. Dispute mein jawab dijiye.",
+            "kn": f"Nimma partner {flat} close annu challenge maadidaare: avara client tagondru antaare. Dispute alli uttara kodi."},
             f"#/network/deal/{intro['id']}", moment)
         return settlement_view(conn, _settlement(conn, sid), viewer)
 
@@ -996,7 +1017,8 @@ def set_amount(viewer: str, settlement_id: str, amount_rupees) -> dict:
         notify(conn, _partner_of(row, viewer), "amount", {
             "en": f"Commission for the {flat} entered as {plans.inr(total)}. Not right? Dispute it.",
             "te": f"{flat} commission {plans.inr(total)} ani enter chesaru. Tappaite dispute cheyandi.",
-            "hi": f"{flat} ka commission {plans.inr(total)} likha gaya. Galat hai to dispute kijiye."},
+            "hi": f"{flat} ka commission {plans.inr(total)} likha gaya. Galat hai to dispute kijiye.",
+            "kn": f"{flat} commission {plans.inr(total)} anta enter aagide. Tappu iddre dispute maadi."},
             f"#/network/deal/{row['intro_id']}", moment)
         return settlement_view(conn, _settlement(conn, row["id"]), viewer)
 
@@ -1071,7 +1093,8 @@ def _mark_paid(conn: sqlite3.Connection, row, actor: str, moment: datetime) -> N
     _tell_both(conn, row, "held", {
         "en": f"{money} for the {flat} is in SafeSplit. It releases on {_day(release)} unless someone disputes.",
         "te": f"{flat} {money} SafeSplit lo undi. Evaru dispute cheyakapothe {_day(release)} na release.",
-        "hi": f"{flat} ke {money} SafeSplit mein hain. Koi dispute na kare to {_day(release)} ko release."}, moment)
+        "hi": f"{flat} ke {money} SafeSplit mein hain. Koi dispute na kare to {_day(release)} ko release.",
+        "kn": f"{flat} {money} SafeSplit alli ide. Yaaru dispute maadilla andre {_day(release)} ge release."}, moment)
 
 
 def paid(viewer: str, settlement_id: str) -> dict:
@@ -1181,7 +1204,8 @@ def _release(conn: sqlite3.Connection, row, moment: datetime, auto: bool) -> Non
         notify(conn, broker, "released", {
             "en": f"Released: you get {money} from SafeSplit.",
             "te": f"Release ayindi: SafeSplit nundi meeku {money}.",
-            "hi": f"Release ho gaya: SafeSplit se aapko {money}."}, f"#/network/deal/{row['intro_id']}", moment)
+            "hi": f"Release ho gaya: SafeSplit se aapko {money}.",
+            "kn": f"Release aaytu: SafeSplit inda nimage {money}."}, f"#/network/deal/{row['intro_id']}", moment)
 
 
 def _release_confirm(viewer: str, settlement_id: str, pin) -> dict:
@@ -1207,7 +1231,8 @@ def _release_confirm(viewer: str, settlement_id: str, pin) -> dict:
             notify(conn, _partner_of(row, viewer), "release", {
                 "en": "Your partner confirmed the SafeSplit release. Confirm too, or it releases by itself after 72 h.",
                 "te": "Mee partner SafeSplit release confirm chesaru. Meeru kuda confirm cheyandi, leda 72 gantala tarvata release.",
-                "hi": "Aapke partner ne SafeSplit release confirm kiya. Aap bhi kijiye, warna 72 ghante baad release."},
+                "hi": "Aapke partner ne SafeSplit release confirm kiya. Aap bhi kijiye, warna 72 ghante baad release.",
+                "kn": "Nimma partner SafeSplit release confirm maadidaare. Neevu confirm maadi, illa andre 72 ghante nantara release."},
                 f"#/network/deal/{row['intro_id']}", moment)
         return settlement_view(conn, _settlement(conn, row["id"]), viewer)
 
@@ -1243,7 +1268,8 @@ def cancel_held(viewer: str, settlement_id: str, pin) -> dict:
             _tell_both(conn, row, "refunded", {
                 "en": "Both confirmed: the SafeSplit money is refunded. The co-deal is open again.",
                 "te": "Iddaru confirm chesaru: SafeSplit dabbu refund. Co-deal malli open.",
-                "hi": "Dono ne confirm kiya: SafeSplit ka paisa refund. Co-deal phir khuli."}, moment)
+                "hi": "Dono ne confirm kiya: SafeSplit ka paisa refund. Co-deal phir khuli.",
+                "kn": "Ibbaru confirm maadidri: SafeSplit duddu refund. Co-deal matte open."}, moment)
         return settlement_view(conn, _settlement(conn, row["id"]), viewer)
 
 
@@ -1272,7 +1298,8 @@ def direct(viewer: str, settlement_id: str, amount_rupees) -> dict:
         notify(conn, _partner_of(row, viewer), "direct", {
             "en": f"{me} says they paid you {money} directly. Confirm with your PIN, or deny it.",
             "te": f"{me} meeku {money} direct ga icchamani chepparu. PIN tho confirm cheyandi, leda deny.",
-            "hi": f"{me} kehte hain unhone aapko {money} seedha diye. PIN se confirm kijiye, ya deny."},
+            "hi": f"{me} kehte hain unhone aapko {money} seedha diye. PIN se confirm kijiye, ya deny.",
+            "kn": f"{me} nimage {money} direct aagi kottiddaare antaare. PIN inda confirm maadi, athava deny."},
             f"#/network/deal/{row['intro_id']}", moment)
         return settlement_view(conn, _settlement(conn, row["id"]), viewer)
 
@@ -1302,7 +1329,8 @@ def direct_confirm(viewer: str, settlement_id: str, pin) -> dict:
         notify(conn, row["collected_by_broker_id"], "settled", {
             "en": f"Your partner confirmed they got {plans.inr(amount)}. Settled. Thank you!",
             "te": f"Mee partner {plans.inr(amount)} vachindani confirm chesaru. Settle ayindi!",
-            "hi": f"Aapke partner ne {plans.inr(amount)} milne ki pushti ki. Settle ho gaya!"},
+            "hi": f"Aapke partner ne {plans.inr(amount)} milne ki pushti ki. Settle ho gaya!",
+            "kn": f"Nimma partner {plans.inr(amount)} bantu anta confirm maadidaare. Settle aaytu!"},
             f"#/network/deal/{row['intro_id']}", moment)
         return settlement_view(conn, _settlement(conn, row["id"]), viewer)
 
@@ -1343,7 +1371,8 @@ def _freeze(conn: sqlite3.Connection, row, by: str, reason: str, note: str, mome
     notify(conn, _partner_of(row, by), "dispute", {
         "en": f"Your partner opened a dispute on the {flat} settlement. The money is frozen until you agree.",
         "te": f"Mee partner {flat} settlement meeda dispute open chesaru. Meeru agree ayye varaku dabbu frozen.",
-        "hi": f"Aapke partner ne {flat} settlement par dispute khola. Sehmati tak paisa frozen."},
+        "hi": f"Aapke partner ne {flat} settlement par dispute khola. Sehmati tak paisa frozen.",
+        "kn": f"Nimma partner {flat} settlement mele dispute open maadidaare. Neevu agree aagovaregu duddu frozen."},
         f"#/network/deal/{row['intro_id']}", moment)
     return did
 
@@ -1398,7 +1427,8 @@ def propose(viewer: str, dispute_id: str, split_client_pct=None, amount_rupees=N
         notify(conn, _partner_of(settlement, viewer), "proposal", {
             "en": "Your partner proposed a fix for the dispute. Agree with your PIN, or propose another.",
             "te": "Mee partner dispute ki oka parishkaram cheppaaru. PIN tho agree cheyandi, leda inkoti cheppandi.",
-            "hi": "Aapke partner ne dispute ka hal rakha. PIN se agree kijiye, ya doosra rakhiye."},
+            "hi": "Aapke partner ne dispute ka hal rakha. PIN se agree kijiye, ya doosra rakhiye.",
+            "kn": "Nimma partner dispute ge ondu parihaara helidaare. PIN inda agree maadi, athava innondu heli."},
             f"#/network/deal/{settlement['intro_id']}", moment)
         return settlement_view(conn, _settlement(conn, settlement["id"]), viewer)
 
@@ -1440,7 +1470,8 @@ def _agree(viewer: str, dispute_id: str, pin) -> dict:
             _tell_both(conn, settlement, "resolved", {
                 "en": f"Dispute resolved: {plans.inr(total)} at {split_pct}/{100 - split_pct}. Settle within {SETTLE_DAYS} days.",
                 "te": f"Dispute parishkaram: {plans.inr(total)}, {split_pct}/{100 - split_pct}. {SETTLE_DAYS} rojullo settle cheyandi.",
-                "hi": f"Dispute suljha: {plans.inr(total)}, {split_pct}/{100 - split_pct}. {SETTLE_DAYS} din mein settle kijiye."},
+                "hi": f"Dispute suljha: {plans.inr(total)}, {split_pct}/{100 - split_pct}. {SETTLE_DAYS} din mein settle kijiye.",
+                "kn": f"Dispute parihaara: {plans.inr(total)}, {split_pct}/{100 - split_pct}. {SETTLE_DAYS} dinadalli settle maadi."},
                 moment)
         return settlement_view(conn, _settlement(conn, settlement["id"]), viewer)
 
@@ -1510,12 +1541,14 @@ def _tick(moment: datetime | None = None) -> dict:
             notify(conn, row["collected_by_broker_id"], "overdue", {
                 "en": f"Overdue: settle {money} with your partner. Your network access is paused until then.",
                 "te": f"Overdue: partner ki {money} settle cheyandi. Appati varaku mee network pause.",
-                "hi": f"Overdue: partner ko {money} dijiye. Tab tak aapka network pause hai."},
+                "hi": f"Overdue: partner ko {money} dijiye. Tab tak aapka network pause hai.",
+                "kn": f"Overdue: partner ge {money} settle maadi. Alliyavaregu nimma network pause."},
                 f"#/network/deal/{row['intro_id']}", moment)
             notify(conn, partner, "overdue", {
                 "en": f"Your share {money} is overdue. Their network access is paused until they pay.",
                 "te": f"Mee share {money} overdue. Vaallu ichhe varaku vaalla network pause.",
-                "hi": f"Aapka share {money} overdue hai. Dene tak unka network pause hai."},
+                "hi": f"Aapka share {money} overdue hai. Dene tak unka network pause hai.",
+                "kn": f"Nimma share {money} overdue. Avaru kodovaregu avara network pause."},
                 f"#/network/deal/{row['intro_id']}", moment)
             done["overdue"] += 1
         for (sid,) in conn.execute("SELECT id FROM settlements WHERE status = 'held' AND "
@@ -1598,7 +1631,8 @@ def pause_state(broker_id: str) -> dict | None:
     return {"settlement_id": view["id"], "intro_id": view["intro_id"], "amount": money,
             "say": {"en": f"Settle {money} with your partner to unpause the network.",
                     "te": f"Network malli on avvadaniki partner ki {money} settle cheyandi.",
-                    "hi": f"Network chalu karne ke liye partner ko {money} settle kijiye."}}
+                    "hi": f"Network chalu karne ke liye partner ko {money} settle kijiye.",
+                    "kn": f"Network matte on aagalu partner ge {money} settle maadi."}}
 
 
 def _my_settlements(conn: sqlite3.Connection, viewer: str) -> list[sqlite3.Row]:
@@ -1849,20 +1883,23 @@ def _voice_direct(text: str, broker_id: str, amount: int) -> dict:
         return {**base, "action": "not_found", "say": {
             "en": "You have no settlement to pay right now.",
             "te": "Ippudu meeru settle cheyyalsindi emi ledu.",
-            "hi": "Abhi aapka koi settlement baaki nahi hai."}}
+            "hi": "Abhi aapka koi settlement baaki nahi hai.",
+            "kn": "Eega neevu settle maadbekaadaddu enu illa."}}
     if len(views) > 1:
         options = [{"id": v["id"], "title": f"{v['title']} · {v['partner_name']}"} for v in views[:3]]
         names = " or ".join(f"{o['id']} ({o['title']})" for o in options)
         return {**base, "action": "ask", "options": options, "say": {
             "en": f"Which settlement? {names}?", "te": f"Ye settlement Anna? {names}?",
-            "hi": f"Kaun sa settlement? {names}?"}}
+            "hi": f"Kaun sa settlement? {names}?",
+            "kn": f"Yaava settlement guru? {names}?"}}
     view = direct(broker_id, views[0]["id"], amount)
     money = plans.inr(amount * 100)
     partner = _plain(view["partner_name"])
     return {**base, "action": "direct_recorded", "settlement": view, "say": {
         "en": f"Noted: you paid {partner} {money}. They'll confirm with their PIN.",
         "te": f"Sare Anna, {partner} ki {money} icchinattu record chesanu. Vaallu PIN tho confirm chestaru.",
-        "hi": f"Theek hai, {partner} ko {money} diye — record kiya. Woh PIN se confirm karenge."}}
+        "hi": f"Theek hai, {partner} ko {money} diye — record kiya. Woh PIN se confirm karenge.",
+        "kn": f"Sari guru, {partner} ge {money} kottiddu record maadide. Avaru PIN inda confirm maadtaare."}}
 
 
 

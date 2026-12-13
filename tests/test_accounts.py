@@ -157,7 +157,8 @@ def test_patch_me(web: TestClient) -> None:
 
 def test_demo_brokers_list(web: TestClient) -> None:
     brokers = web.get("/api/demo/brokers").json()
-    assert [(b["id"], b["demo_pin"]) for b in brokers] == [("B01", "1111"), ("B02", "2222")]
+    assert [(b["id"], b["demo_pin"]) for b in brokers] == [("B01", "1111"), ("B02", "2222"),
+                                                           ("B03", "3333")]  # B03: F12
     assert all("(demo)" in b["name"] for b in brokers)
 
 

@@ -21,7 +21,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import (audio, auth, clients as client_book, config, entitlements, idempotency, metrics,
-                 pipeline, store, stt, tts)
+                 parse, pipeline, store, stt, tts)
 
 APP_DIR = Path(__file__).resolve().parent
 FIXTURES = APP_DIR / "fixtures"
@@ -43,6 +43,25 @@ async def revalidate_static(request: Request, call_next) -> Response:
     if request.url.path.startswith("/static/"):
         response.headers["Cache-Control"] = "no-cache"
     return response
+
+
+def _session_city(token: str) -> str | None:
+    broker = auth.session_broker(token)
+    return broker["city"] if broker else None
+
+
+@app.middleware("http")
+async def broker_city(request: Request, call_next) -> Response:
+    """F12: parse and match with the logged-in broker's city (Hyderabad or Bengaluru) areas.
+    No session = demo broker B01 = Hyderabad, so nothing changes for "/" and CI."""
+    token = request.cookies.get(auth.COOKIE)
+    if not token or request.url.path.startswith("/static/"):
+        return await call_next(request)
+    reset = parse.set_city(await run_in_threadpool(_session_city, token))
+    try:
+        return await call_next(request)
+    finally:
+        parse._city.reset(reset)
 
 
 def _replay(saved: dict) -> Response:
@@ -176,14 +195,24 @@ def load_samples() -> list[dict]:
     return json.loads((FIXTURES / "samples.json").read_text(encoding="utf-8"))
 
 
-FINALE_SAMPLES = ("hi1", "hi2")   # F07 Hindi-English; k1/k2 (Kannada) arrive in F12
+FINALE_SAMPLES = ("hi1", "hi2", "k1", "k2")   # F07 Hindi-English; F12 Kannada-English
+BENGALURU_SAMPLES = ("k1", "k2")   # Bengaluru areas: offered to Bengaluru brokers only
 
 
 @lru_cache
 def load_finale_samples() -> list[dict]:
-    """Finale samples live so far (no audio): hi1, hi2."""
+    """Finale samples (no audio): hi1, hi2 (Hindi-English), k1, k2 (Kannada-English)."""
     rows = json.loads((FIXTURES / "samples_finale.json").read_text(encoding="utf-8"))
     return [s for s in rows if s["id"] in FINALE_SAMPLES]
+
+
+def app_samples(city: str) -> list[dict]:
+    """The /app sample buttons for a broker's city: Bengaluru -> k1, k2; Hyderabad -> the
+    Round 2 samples + hi1, hi2."""
+    finale = load_finale_samples()
+    if city == parse.BENGALURU:
+        return [s for s in finale if s["id"] in BENGALURU_SAMPLES]
+    return [*load_samples(), *(s for s in finale if s["id"] not in BENGALURU_SAMPLES)]
 
 
 def sample_by_id(sample_id: str) -> dict | None:
@@ -201,8 +230,9 @@ def audio_path(sample: dict) -> Path | None:
 @app.get("/api/samples")
 def samples(all: int = 0) -> list[dict]:  # noqa: A002 - query name the UI sends
     """Sample buttons; audio_url is null when the recording is missing.
-    ?all=1 adds the finale samples (Hindi-English hi1, hi2) after the Round 2 ones."""
-    rows = [*load_samples(), *load_finale_samples()] if all else load_samples()
+    ?all=1 (the /app): the broker's city's samples: Hyderabad = Round 2 + hi1, hi2;
+    Bengaluru = k1, k2 (F12)."""
+    rows = app_samples(parse.current_city()) if all else load_samples()
     return [
         {"id": s["id"], "title": s["title"], "language": s["language"], "kind": s["kind"],
          "audio_url": f"/api/samples/{s['id']}/audio" if audio_path(s) else None}
@@ -346,7 +376,7 @@ NOTES_DOCS = {"requestBody": {"content": {"multipart/form-data": {"schema": {
 TTS_DOCS = {"requestBody": {"content": {"application/json": {"schema": {
     "type": "object", "required": ["text"],
     "properties": {"text": {"type": "string"},
-                   "language": {"type": "string", "enum": ["te", "hi", "en"], "default": "te"},
+                   "language": {"type": "string", "enum": ["te", "hi", "kn", "en"], "default": "te"},
                    "speaker": {"type": "string"}, "pace": {"type": "number"},
                    "temperature": {"type": "number"}, "preprocess": {"type": "boolean"}}}}}}}
 
@@ -486,7 +516,7 @@ async def voice_notes(request: Request) -> JSONResponse:
 
 @app.post("/api/tts", response_model=None, openapi_extra=TTS_DOCS)
 async def text_to_speech(request: Request) -> Response | JSONResponse:
-    """Body {"text", "language": "te" (default) | "hi" | "en", optional speaker/pace/
+    """Body {"text", "language": "te" (default) | "hi" | "kn" | "en", optional speaker/pace/
     temperature/preprocess} -> WAV (Sarvam bulbul, in this broker's saved voice)."""
     if not config.sarvam_key():
         return error("key not set")

@@ -55,9 +55,9 @@ export function timelineHTML(steps) {
     </li>`).join("")}</ol>`;
 }
 
-// ------------------------------------------------------------------ language: English / Telugu / Hindi
+// ------------------------------------------------------------------ language: English / Telugu / Hindi / Kannada
 
-const SAY_LANGS = [["en", "English"], ["te", "Telugu"], ["hi", "Hindi"]];
+const SAY_LANGS = [["en", "English"], ["te", "Telugu"], ["hi", "Hindi"], ["kn", "Kannada"]];
 
 /** The switch shown on SafeSplit sheets and pages. */
 export function sayPicker() {

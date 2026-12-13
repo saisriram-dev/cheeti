@@ -251,6 +251,7 @@ export default {
         const label = $("span", el);
         say(r.readback && r.readback.te, r.readback && r.readback.en, {
           hi: r.language === "hi-en" && r.readback ? r.readback.hi : null,
+          kn: r.language === "kn-en" && r.readback ? r.readback.kn : null,
           onState: (on) => { label.textContent = on ? "Stop" : "Hear it"; },
         });
       } else if (action === "say-fix") sayFix(el);

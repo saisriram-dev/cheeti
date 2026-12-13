@@ -8,6 +8,7 @@ F06b: the language is decided again on every turn (a hand-picked language wins, 
 language Sarvam heard, then the words; short answers keep the language). Every line has a
 caption (`say`, romanized for the screen) and a `voice` text (Telugu in Telugu script, with
 broker English words like rent/BHK/parking left in English letters: Sarvam sounds best so).
+F12: Kannada-English ("kn"): captions romanized ("Baadige eshtu?"), the voice in Kannada script.
 """
 
 from __future__ import annotations
@@ -27,34 +28,59 @@ TTL_SECONDS = 15 * 60
 MAX_SESSIONS = 200
 MAX_TURNS = 8
 SMALL_RENT = 500  # "rent iravai enimidi" (28) means 28 thousand
-LANGUAGES = ("te-en", "hi-en", "en")
-FROM_SARVAM = {"te-IN": "te-en", "hi-IN": "hi-en", "en-IN": "en"}
+LANGUAGES = ("te-en", "hi-en", "en", "kn-en")
+FROM_SARVAM = {"te-IN": "te-en", "hi-IN": "hi-en", "kn-IN": "kn-en", "en-IN": "en"}
 SHORT_WORDS = 3   # an answer this short with no language words never flips the language
 
 # What Cheeti SAYS (voice): te in Telugu script.
 LINES: dict[str, dict[str, str]] = {
     "start": {"te": "చెప్పండి అన్నా, ఏ property?", "hi": "Boliye, kaunsi property hai?",
-              "en": "Tell me about the property."},
-    "bhk": {"te": "ఎన్ని BHK?", "hi": "Kitne BHK?", "en": "How many BHK?"},
-    "locality": {"te": "ఎక్కడ?", "hi": "Kahan pe?", "en": "Which area?"},
-    "rent": {"te": "Rent ఎంత?", "hi": "Kiraya kitna?", "en": "What's the rent?"},
-    "price": {"te": "Price ఎంత?", "hi": "Keemat kitni?", "en": "What's the price?"},
+              "en": "Tell me about the property.", "kn": "ಹೇಳಿ ಗುರು, ಯಾವ property?"},
+    "bhk": {"te": "ఎన్ని BHK?", "hi": "Kitne BHK?", "en": "How many BHK?", "kn": "ಎಷ್ಟು BHK?"},
+    "locality": {"te": "ఎక్కడ?", "hi": "Kahan pe?", "en": "Which area?", "kn": "ಎಲ್ಲಿ?"},
+    "rent": {"te": "Rent ఎంత?", "hi": "Kiraya kitna?", "en": "What's the rent?",
+             "kn": "ಬಾಡಿಗೆ ಎಷ್ಟು?"},
+    "price": {"te": "Price ఎంత?", "hi": "Keemat kitni?", "en": "What's the price?",
+              "kn": "ಬೆಲೆ ಎಷ್ಟು?"},
     "extras": {"te": "ఇంకా ఏమైనా? Deposit, parking, family ఆ bachelors ఆ?",
                "hi": "Aur kuch? Deposit, parking, family ya bachelors?",
-               "en": "Anything else? Deposit, parking, family or bachelors?"},
-    "confirm": {"te": "Save చేయనా?", "hi": "Save karun?", "en": "Shall I save it?"},
-    "change": {"te": "ఏం మార్చాలి?", "hi": "Kya badlun?", "en": "What should I change?"},
-    "again": {"te": "అర్థం కాలేదు అన్నా.", "hi": "Samjha nahi.", "en": "Sorry, I didn't catch that."},
+               "en": "Anything else? Deposit, parking, family or bachelors?",
+               "kn": "ಇನ್ನೇನು? Deposit, parking?"},
+    "confirm": {"te": "Save చేయనా?", "hi": "Save karun?", "en": "Shall I save it?",
+                "kn": "Save ಮಾಡ್ಲಾ?"},
+    "change": {"te": "ఏం మార్చాలి?", "hi": "Kya badlun?", "en": "What should I change?",
+               "kn": "ಏನು ಬದಲಿಸಲಿ?"},
+    "again": {"te": "అర్థం కాలేదు అన్నా.", "hi": "Samjha nahi.", "en": "Sorry, I didn't catch that.",
+              "kn": "ಅರ್ಥ ಆಗಲಿಲ್ಲ ಗುರು."},
     "skip": {"te": "సరే అన్నా, తర్వాత చెప్పండి.", "hi": "Theek hai, baad mein bata dena.",
-             "en": "Okay, you can add it later."},
-    "go_on": {"te": "చెప్పండి అన్నా.", "hi": "Boliye.", "en": "Go ahead."},
+             "en": "Okay, you can add it later.", "kn": "ಸರಿ ಗುರು, ಆಮೇಲೆ ಹೇಳಿ."},
+    "go_on": {"te": "చెప్పండి అన్నా.", "hi": "Boliye.", "en": "Go ahead.", "kn": "ಹೇಳಿ ಗುರು."},
     "unknown_area": {"te": "ఆ area నాకు తెలియదు.", "hi": "Yeh area mujhe nahi pata.",
-                     "en": "I don't know that area."},
+                     "en": "I don't know that area.", "kn": "ಆ area ನನಗೆ ಗೊತ್ತಿಲ್ಲ."},
     "skip_hint": {"te": "తెలియకపోతే 'తెలియదు' అనండి.", "hi": "Pata nahi toh 'pata nahi' boliye.",
-                  "en": "If you don't know, just say 'skip'."},
+                  "en": "If you don't know, just say 'skip'.",
+                  "kn": "ಗೊತ್ತಿಲ್ಲ ಅಂದ್ರೆ 'ಗೊತ್ತಿಲ್ಲ' ಅನ್ನಿ."},
     "cancelled": {"te": "సరే అన్నా, cancel చేశాను. ఏమీ save చేయలేదు.",
                   "hi": "Theek hai, cancel kar diya. Kuch save nahi hua.",
-                  "en": "Okay, cancelled. Nothing was saved."},
+                  "en": "Okay, cancelled. Nothing was saved.",
+                  "kn": "ಸರಿ ಗುರು, cancel ಮಾಡಿದೆ. ಏನೂ save ಆಗಿಲ್ಲ."},
+}
+# What the screen SHOWS for kn (romanized, same words).
+KN_CAPTIONS = {
+    "start": "Heli guru, yaava property?", "bhk": "Eshtu BHK?", "locality": "Elli?",
+    "rent": "Baadige eshtu?", "price": "Bele eshtu?", "extras": "Innenu? Deposit, parking?",
+    "confirm": "Save maadla?", "change": "Enu badalisali?", "again": "Artha aagalilla guru.",
+    "skip": "Sari guru, aamele heli.", "go_on": "Heli guru.",
+    "unknown_area": "Aa area nanage gottilla.", "skip_hint": "Gottilla andre 'gottilla' anni.",
+    "cancelled": "Sari guru, cancel maadide. Enu save aagilla.",
+}
+# Kannada examples (caption = voice: romanized), like HINTS.
+KN_HINTS = {
+    "start": "Udaharanege: Koramangala alli 2BHK, baadige 38 saavira.",
+    "bhk": "Udaharanege: 2 BHK.", "locality": "Udaharanege: Koramangala.",
+    "rent": "Udaharanege: 25 saavira.", "price": "Udaharanege: 80 laksha.",
+    "extras": "Udaharanege: aaru tingalu advance, car parking ide. Illa andre 'illa' anni.",
+    "confirm": "'Houdu' athava 'illa' heli.", "change": "Udaharanege: baadige 37 saavira.",
 }
 # What the screen SHOWS for te (romanized, same words).
 TE_CAPTIONS = {
@@ -93,13 +119,14 @@ HINTS = {
 }
 YES = {"haan", "ha", "han", "haa", "s", "ss", "yess", "ya", "avunu", "aunu", "avnu", "sare", "ok", "okay", "yes", "yeah",
        "yep", "correct", "save", "ji", "theek hai", "thik hai", "sure", "perfect", "right",
-       "baagundi", "chesey", "cheyyi", "pettu", "save cheyyi", "save chey", "kar do", "go ahead"}
+       "baagundi", "chesey", "cheyyi", "pettu", "save cheyyi", "save chey", "kar do", "go ahead",
+       "houdu", "howdu", "hodu", "sari", "save maadi"}
 NO = {"kaadu", "kadu", "kaadhu", "no", "nahi", "nahin", "change", "maarchu", "marchu", "badlo",
-      "wrong", "tappu", "galat", "not correct", "mistake"}
-CANCEL = {"cancel", "stop", "aapu", "vaddu", "rehne do", "ruko", "quit", "exit"}
+      "wrong", "tappu", "galat", "not correct", "mistake", "illa", "beda", "alla"}
+CANCEL = {"cancel", "stop", "aapu", "vaddu", "rehne do", "ruko", "quit", "exit", "nillisi"}
 DONE = {"ledu", "anthe", "no", "nothing", "bas", "nahi", "nahin", "that's it", "thats it",
         "that's all", "thats all", "nothing else", "no more", "enough", "chalu", "saalu",
-        "emi ledu", "inka emi ledu", "itna hi", "bas itna"}
+        "emi ledu", "inka emi ledu", "itna hi", "bas itna", "illa", "ashte", "saaku", "enu illa"}
 REPEAT = {"repeat", "again", "malli", "emannaru", "enti", "emi", "what", "sorry", "pardon",
           "kya", "phir se", "dobara", "once more", "come again", "huh"}
 HELP = {"help", "emi cheppali", "ela cheppali", "what should i say", "what to say",
@@ -116,6 +143,8 @@ DONT_KNOW = {
               "tarvata chepta", "taruvata chepta", "tarvata cheptanu", "confirm ledu"},
     "hi-en": {"pata nahi", "pata nahin", "nahi pata", "nahin pata", "maloom nahi",
               "malum nahi", "pata nai", "baad mein", "baad me batata"},
+    "kn-en": {"gottilla", "gotilla", "gottila", "gottilla guru", "aamele heltini",
+              "amele heltini", "nantara heltini"},
     "en": {"don't know", "dont know", "do not know", "not sure", "no idea", "skip", "later",
            "will tell later", "tell you later", "not decided", "unknown"},
 }
@@ -181,7 +210,12 @@ def start(broker_id: str, kind: str = "listing", language: str | None = None) ->
         _prune(time.time())
         _sessions[sid] = session
     return {"session_id": sid, "state": "listening", "asking": "start", "language": language,
-            "say": say, "voice": voice}
+            "say": _shown(say, language), "voice": _shown(voice, language)}
+
+
+def _shown(lines: dict, language: str) -> dict:
+    """The lines sent to the app: Kannada ("kn") only in a Kannada-English talk."""
+    return lines if language == "kn-en" else {k: v for k, v in lines.items() if k != "kn"}
 
 
 def reset() -> None:
@@ -298,7 +332,7 @@ def _readback(session: dict) -> dict:
 def _body(text: str) -> str:
     """Read-back without its closing question ("Is that right?", or "Which area?" when a
     skipped field is still open)."""
-    for end in (*ENDINGS, "Sahi hai?"):
+    for end in (*ENDINGS, "Sahi hai?", "Sari na?"):
         if text.endswith(end):
             return text[: -len(end)].rstrip()
     return re.sub(r"\s*[^.?!]*\?$", "", text) if text.endswith("?") else text
@@ -318,7 +352,7 @@ def dont_know(*texts: str) -> str | None:
 def _line(key: str) -> tuple[dict, dict]:
     """(caption, voice) for a fixed line."""
     voice = dict(LINES[key])
-    return {**voice, "te": TE_CAPTIONS[key]}, voice
+    return {**voice, "te": TE_CAPTIONS[key], "kn": KN_CAPTIONS[key]}, voice
 
 
 def _join(first: tuple[dict, dict], second: tuple[dict, dict]) -> tuple[dict, dict]:
@@ -384,10 +418,11 @@ def te_readback(data: dict, script: bool = True) -> str:
 
 def _confirm_lines(session: dict) -> tuple[dict, dict]:
     readback = _readback(session)
-    en, hi = _body(readback["en"]), _body(readback["hi"])
+    en, hi, kn = _body(readback["en"]), _body(readback["hi"]), _body(readback["kn"])
     data = session["data"]
     say = {"te": f"{te_readback(data, False)} {TE_CAPTIONS['confirm']}",
-           "hi": f"{hi} {LINES['confirm']['hi']}", "en": f"{en} {LINES['confirm']['en']}"}
+           "hi": f"{hi} {LINES['confirm']['hi']}", "en": f"{en} {LINES['confirm']['en']}",
+           "kn": f"{kn} {KN_CAPTIONS['confirm']}"}
     return say, {**say, "te": f"{te_readback(data)} {LINES['confirm']['te']}"}
 
 
@@ -396,14 +431,16 @@ def _saved_lines(result: dict) -> tuple[dict, dict]:
     if not matches:
         say = {"te": "Saved! Inka clients evaru match avvaledu.",
                "hi": "Save ho gaya! Abhi koi client match nahi hua.",
-               "en": "Saved! No clients fit yet."}
+               "en": "Saved! No clients fit yet.",
+               "kn": "Save aaytu! Innu yaava client match aagilla."}
         return say, {**say, "te": "Saved! ఇంకా clients ఎవరూ match అవ్వలేదు."}
     n, top = len(matches), first_name(matches[0]["name"]) or "client"
     script, roman = TE_COUNT.get(n, (str(n), str(n)))
     word = "client" if n == 1 else "clients"
     say = {"te": f"Saved! Ayipoyindi Anna — {roman} {word} ki saripotundi, {top} top.",
            "hi": f"Save ho gaya! {n} clients fit hain — top: {top}.",
-           "en": f"Saved! {n} {'client fits' if n == 1 else 'clients fit'} — top: {top}."}
+           "en": f"Saved! {n} {'client fits' if n == 1 else 'clients fit'} — top: {top}.",
+           "kn": f"Save aaytu! {n} {word} ge sariyaagide — top: {top}."}
     return say, {**say, "te": f"Saved! అయిపోయింది అన్నా! {script} {word} కి సరిపోతుంది — {top} top."}
 
 
@@ -505,7 +542,9 @@ def understand(session: dict, text_en: str, text_original: str) -> tuple[str, di
 
 def _hint(asking: str) -> tuple[dict, dict]:
     te_caption, te_voice, hi, en = HINTS[asking]
-    return {"te": te_caption, "hi": hi, "en": en}, {"te": te_voice, "hi": hi, "en": en}
+    kn = KN_HINTS[asking]
+    return ({"te": te_caption, "hi": hi, "en": en, "kn": kn},
+            {"te": te_voice, "hi": hi, "en": en, "kn": kn})
 
 
 def _prompt_back(session: dict, asking: str, lines: tuple[dict, dict]) -> None:
@@ -671,14 +710,15 @@ def turn(session_id: str, broker_id: str, text_en: str, text_original: str,
     session["texts_original"].append(text_original)
     session["language"] = decide_language(session["language"], text_original, picked,
                                           language_code)
-    if _phrase_in(text_en, CANCEL) or _phrase_in(text_original, CANCEL):
-        say, voice = _line("cancelled")
-        session.update(state="cancelled", asking=None, say=say, voice=voice)
-    elif session["data"] is None:
-        _first_turn(session, text_en, text_original)
-    else:
-        _answer(session, text_en, text_original)
-    return view(session)
+    with areas.city_scope(broker_id):   # F12: this broker's city's areas
+        if _phrase_in(text_en, CANCEL) or _phrase_in(text_original, CANCEL):
+            say, voice = _line("cancelled")
+            session.update(state="cancelled", asking=None, say=say, voice=voice)
+        elif session["data"] is None:
+            _first_turn(session, text_en, text_original)
+        else:
+            _answer(session, text_en, text_original)
+        return view(session)
 
 
 def view(session: dict) -> dict:
@@ -690,8 +730,8 @@ def view(session: dict) -> dict:
         "asking": session["asking"],
         "language": session["language"],
         "turns": session["turns"],
-        "say": session["say"],
-        "voice": session["voice"],
+        "say": _shown(session["say"], session["language"]),
+        "voice": _shown(session["voice"], session["language"]),
         "draft": _fields(session) if has_draft else [],
         "readback": _readback(session) if has_draft else None,
         "result": session["result"],

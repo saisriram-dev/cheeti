@@ -155,6 +155,6 @@ def health() -> dict:
         "llm": "gemini" if llm_enabled() else "off",
         "whatsapp": "on" if whatsapp_enabled() else "off",
         "accounts": True,
-        "languages": ["te-en", "hi-en", "en"],
+        "languages": ["te-en", "hi-en", "en", "kn-en"],
         "version": "finale",
     }

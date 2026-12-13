@@ -391,7 +391,7 @@ function deviceSay(text, s) {
  * Read a text aloud; tapping again stops it. Live: Sarvam Telugu, then English, then the device.
  * Demo: the device voice (English). onState(on) keeps a button's label in step.
  */
-export async function say(te, en, { onState = null, hi = null } = {}) {
+export async function say(te, en, { onState = null, hi = null, kn = null } = {}) {
   if (speaking) { stopSpeaking(); return; }
   stopAll();
   document.querySelectorAll("audio").forEach((a) => { try { a.pause(); } catch (_) { /* gone */ } });
@@ -399,7 +399,7 @@ export async function say(te, en, { onState = null, hi = null } = {}) {
   speaking = s;
   if (onState) onState(true);
   if (live()) {
-    const first = hi ? [hi, "hi"] : [te, "te"];   // a hi-en note is read back in Hindi-English
+    const first = hi ? [hi, "hi"] : kn ? [kn, "kn"] : [te, "te"];   // hi-en / kn-en notes: their own language
     for (const [text, language] of [first, [en, "en"]].filter(([t]) => t && String(t).trim())) {
       const url = await ttsUrl(text, language);
       if (speaking !== s) return;
@@ -431,8 +431,8 @@ const TURN_REC_QUIET_MS = 1500;     // browser voice: its results arrive a littl
 const NOISE_MS = 300;               // live: measure the room for the first 300 ms
 let turn = null;                    // the one Talk-mode capture running
 
-const TTS_LANG = { "te-en": "te", te: "te", "hi-en": "hi", hi: "hi", en: "en" };   // /api/tts languages
-const DEVICE_LANG = { "te-en": "te-IN", te: "te-IN", "hi-en": "hi-IN", hi: "hi-IN" };
+const TTS_LANG = { "te-en": "te", te: "te", "hi-en": "hi", hi: "hi", "kn-en": "kn", kn: "kn", en: "en" };   // /api/tts languages
+const DEVICE_LANG = { "te-en": "te-IN", te: "te-IN", "hi-en": "hi-IN", hi: "hi-IN", "kn-en": "kn-IN", kn: "kn-IN" };
 
 /** Does this device have a voice for `language` ("te-en", "hi-en", "en")? */
 export function hasDeviceVoice(language) {

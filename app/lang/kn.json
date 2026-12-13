@@ -1,0 +1,51 @@
+{
+  "numbers": {
+    "ondu": 1, "ondhu": 1,
+    "eradu": 2, "yeradu": 2,
+    "mooru": 3, "muru": 3,
+    "naalku": 4, "nalku": 4,
+    "aidu": 5, "aydu": 5,
+    "aaru": 6,
+    "elu": 7, "yelu": 7, "eelu": 7,
+    "entu": 8, "yentu": 8,
+    "ombattu": 9, "ombhattu": 9,
+    "hattu": 10, "hatthu": 10,
+    "hannondu": 11,
+    "hanneradu": 12,
+    "hadimooru": 13, "hadimuru": 13,
+    "hadinaalku": 14, "hadinalku": 14,
+    "hadinaidu": 15, "hadinaydu": 15,
+    "hadinaaru": 16, "hadinaru": 16,
+    "hadinelu": 17, "hadineelu": 17,
+    "hadinentu": 18,
+    "hattombattu": 19,
+    "ippattu": 20, "ipattu": 20,
+    "moovattu": 30, "muvattu": 30, "mouvattu": 30,
+    "nalavattu": 40, "nalvattu": 40, "nalavathu": 40,
+    "aivattu": 50, "aivathu": 50, "aiwattu": 50,
+    "aravattu": 60, "aravathu": 60,
+    "eppattu": 70, "eppathu": 70,
+    "embattu": 80, "embathu": 80,
+    "tombattu": 90, "thombattu": 90
+  },
+  "multipliers": {
+    "nooru": 100, "nuru": 100,
+    "saavira": 1000, "savira": 1000, "saavra": 1000, "saavirada": 1000,
+    "laksha": 100000, "lakh": 100000, "lakshada": 100000,
+    "koti": 10000000
+  },
+  "ordinals": {
+    "modala": 1, "modalane": 1, "modalaneya": 1,
+    "eradane": 2, "eradaneya": 2,
+    "mooraneya": 3, "moorane": 3,
+    "naalkane": 4, "naalkaneya": 4,
+    "aidane": 5, "aidaneya": 5
+  },
+  "month_words": ["tingalu", "tingala", "thingalu", "tingalina"],
+  "markers": [
+    "alli", "ide", "illa", "beku", "beda", "baadige", "badige", "maarata", "matra",
+    "varege", "athava", "inda", "houdu", "saavira", "savira", "tingalu", "eshtu", "elli",
+    "maadi", "maadla", "swalpa", "hogi", "beka", "moovattu", "nalavattu", "ippattu",
+    "hadinaidu", "eradu", "ondu"
+  ]
+}

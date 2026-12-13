@@ -1,17 +1,19 @@
 """Areas a broker taught Cheeti (F07): "New area? Add 'Shanti Nagar'".
 
 Each broker has their own list (table `areas`, made by app/migrations.py); the parser matches it like the built-in
-Hyderabad list from then on. Another broker never sees or uses it.
+list of the broker's city from then on (F12: Hyderabad or Bengaluru). Another broker never sees or uses it.
 """
 
 from __future__ import annotations
 
 import json
 import re
+from contextlib import contextmanager
 from datetime import date
+from typing import Iterator
 
 from app import store
-from app.parse import alias_key, localities
+from app.parse import alias_key, city_key, localities, use_city
 
 NAME_RE = re.compile(r"^[A-Za-z][A-Za-z .'-]{1,39}$")
 MAX_NEAR = 6
@@ -27,6 +29,21 @@ def _rows(broker_id: str) -> list[tuple[str, str]]:
                             (broker_id,)).fetchall()
 
 
+def city_of(broker_id: str) -> str:
+    """'Hyderabad' or 'Bengaluru': the city whose built-in areas this broker uses."""
+    from app import auth  # late import: auth -> entitlements -> store; keeps this module light
+
+    broker = auth.get_broker(broker_id)
+    return city_key(broker["city"] if broker else None)
+
+
+@contextmanager
+def city_scope(broker_id: str) -> Iterator[str]:
+    """Parse and match with this broker's city's areas inside the block."""
+    with use_city(city_of(broker_id)) as city:
+        yield city
+
+
 def learned(broker_id: str) -> list[dict]:
     """This broker's areas, shaped like localities.json entries (zone 'learned')."""
     return [{"name": name, "aliases": [name.lower()], "near": json.loads(near), "zone": "learned"}
@@ -35,13 +52,14 @@ def learned(broker_id: str) -> list[dict]:
 
 def names(broker_id: str) -> list[str]:
     """Every area this broker can pick: the built-in list, then their own."""
-    return [loc["name"] for loc in localities()] + [a["name"] for a in learned(broker_id)]
+    return ([loc["name"] for loc in localities(city_of(broker_id))]
+            + [a["name"] for a in learned(broker_id)])
 
 
 def resolve(text: str, broker_id: str) -> str | None:
     """'kphb' / 'shanti nagar' -> the canonical name this broker knows, else None."""
     key = alias_key(text)
-    for loc in [*localities(), *learned(broker_id)]:
+    for loc in [*localities(city_of(broker_id)), *learned(broker_id)]:
         if key in {alias_key(loc["name"]), *(alias_key(a) for a in loc.get("aliases", []))}:
             return loc["name"]
     return None

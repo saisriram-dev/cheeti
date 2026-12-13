@@ -5,11 +5,18 @@ import { $, $$, esc, storageGet, storageSet } from "../ui.js";
 export const LANG_KEY = "cheeti.lang";
 const WELCOME_KEY = "cheeti.welcome.v1";
 const SLIDES = [
-  ["Speak it, it's listed", "Say a flat in Telugu-English, Hindi-English or English. Cheeti writes the listing and finds the client."],
+  ["Speak it, it's listed", "Say a flat in Telugu-English, Hindi-English, Kannada-English or English. Cheeti writes the listing and finds the client."],
   ["Private by default", "Your listings are yours. Phone numbers stay locked and masked; nothing is shared unless you send it."],
   ["Close more deals", "The right client for every flat, a WhatsApp message ready to send, and a brief every morning."],
 ];
-export const LANGS = [["te-en", "Telugu-English", "Tenglish"], ["hi-en", "Hindi-English", "Hinglish"], ["en", "English", "Only English"]];
+export const LANGS = [["te-en", "Telugu-English", "Tenglish"], ["hi-en", "Hindi-English", "Hinglish"], ["kn-en", "Kannada-English", "Bengaluru"], ["en", "English", "Only English"]];
+export const CITIES = ["Hyderabad", "Bengaluru"];   // F12: the city decides which areas Cheeti knows
+
+/** <option>s for the city picker; a city typed before F12 stays selectable. */
+export function cityOptions(current) {
+  const list = current && !CITIES.includes(current) ? [...CITIES, current] : CITIES;
+  return list.map((c) => `<option value="${esc(c)}" ${c === (current || "Hyderabad") ? "selected" : ""}>${esc(c)}</option>`).join("");
+}
 
 export default {
   title: "Welcome",

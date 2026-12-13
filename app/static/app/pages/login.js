@@ -1,9 +1,9 @@
 // #/login: Log in / Sign up with phone + 4-digit PIN pad, and one-tap demo brokers.
 
-import { api, app, loadMe } from "../api.js";
+import { api, app, forgetSamples, loadMe } from "../api.js";
 import { MOBILE } from "../lib/format.js";
 import { $, $$, colourFor, esc, initials, storageGet, toast } from "../ui.js";
-import { LANG_KEY } from "./welcome.js";
+import { LANG_KEY, cityOptions } from "./welcome.js";
 
 
 function digits(text) {
@@ -43,7 +43,7 @@ export default {
             <label class="label" for="su-name">Your name or business</label>
             <input id="su-name" class="field" autocomplete="organization" placeholder="e.g. Lakshmi Properties" maxlength="60">
             <label class="label mt-3" for="su-city">City</label>
-            <input id="su-city" class="field" autocomplete="address-level2" value="Hyderabad" maxlength="40">
+            <select id="su-city" class="field">${cityOptions("Hyderabad")}</select>
           </div>
           <label class="label mt-3 first:mt-0" for="phone">Mobile number</label>
           <input id="phone" class="field font-num" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="98765 43210" maxlength="16">
@@ -98,6 +98,7 @@ export default {
         showError(res.error);
         return;
       }
+      forgetSamples(res.data);
       app.me = res.data;
       await loadMe();
       toast(hello);

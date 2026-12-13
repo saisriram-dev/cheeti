@@ -20,8 +20,9 @@ function secLabel(n, text, side = "") {
   return `<h3 class="sec-label"><span class="n" aria-hidden="true">0${n}</span>${esc(text)}${side ? `<span class="side">${side}</span>` : ""}</h3>`;
 }
 
-/** The read-back in the broker's language: Hindi-English for a hi-en note, else Telugu-English. */
+/** The read-back in the broker's language: Hindi-English / Kannada-English for a hi-en / kn-en note, else Telugu-English. */
 function mainReadback(r) {
+  if (r.language === "kn-en" && r.readback.kn) return r.readback.kn;
   return r.language === "hi-en" && r.readback.hi ? r.readback.hi : r.readback.te;
 }
 

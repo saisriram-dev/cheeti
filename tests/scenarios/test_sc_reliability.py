@@ -53,7 +53,7 @@ def test_28a_the_db_file_deleted_under_a_running_app_comes_back(world) -> None:
     assert len(fresh.get("/api/listings").json()) == 8
     assert fresh.get("/api/network/opportunities").status_code == 200
     assert world.web("B02").get("/api/listings").status_code == 200
-    assert _counts(path)["brokers"] == 2
+    assert _counts(path)["brokers"] == 3   # B01, B02 + B03 (F12)
 
 
 def test_28b_migrations_twice_change_nothing(world) -> None:
@@ -102,5 +102,5 @@ def test_28d_four_processes_starting_together_seed_once(tmp_path) -> None:
         assert proc.returncode == 0 and "ok" in out, err[-800:]
     got = _counts(path)
     assert got["versions"] == (migrations.LATEST, migrations.LATEST)
-    assert got["brokers"] == 2 and got["listings"][0] == got["listings"][1] == 11
-    assert got["clients"] == 14 and got["shares"] == 6 and got["deals"] == 3
+    assert got["brokers"] == 3 and got["listings"][0] == got["listings"][1] == 16  # + B03 (F12)
+    assert got["clients"] == 18 and got["shares"] == 6 and got["deals"] == 3  # + B03 (F12)

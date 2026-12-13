@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 from functools import lru_cache
 
-from app.parse import localities
+from app.parse import CITY_FILES, localities
 from app.share import inr, money, short_date
 
 MIN_SCORE = 50
@@ -16,8 +16,8 @@ FURNISHING_REASON = {"full": "✓ Fully furnished", "semi": "✓ Semi-furnished"
 
 @lru_cache
 def _near() -> dict[str, set[str]]:
-    """Locality name -> names listed as near it."""
-    return {loc["name"]: set(loc["near"]) for loc in localities()}
+    """Locality name -> names listed as near it (every city: the names never clash)."""
+    return {loc["name"]: set(loc["near"]) for city in CITY_FILES for loc in localities(city)}
 
 
 def is_near(a: str, b: str) -> bool:

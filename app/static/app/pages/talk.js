@@ -14,10 +14,10 @@ import { VOICE_ERRORS, canListen, listenTurn, speakLine, stopSpeaking, stopTurn 
 const CHIP_FIELDS = ["bhk", "locality", "rent", "price", "deposit", "parking", "tenant", "furnishing",
   "floor", "area_sqft", "available_from"];
 const CHIP_LABEL = { bhk: "BHK", locality: "Locality", rent: "Rent", price: "Price" };
-const WORD = { te: "te", "te-en": "te", "hi-en": "hi", hi: "hi" };
+const WORD = { te: "te", "te-en": "te", "hi-en": "hi", hi: "hi", "kn-en": "kn", kn: "kn" };
 const QUIET = [VOICE_ERRORS.empty, VOICE_ERRORS["no-speech"]];   // nothing heard: not an error
 
-/** The line for the broker's language: te-en -> te, hi-en -> hi, else en. */
+/** The line for the broker's language: te-en -> te, hi-en -> hi, kn-en -> kn, else en. */
 function lineFor(say, language) {
   const key = WORD[language] || "en";
   return (say && (say[key] || say.en)) || "";

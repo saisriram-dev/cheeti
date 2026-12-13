@@ -30,6 +30,7 @@ DEFAULT_BROKER = "B01"
 SEED_FILES = {
     "B01": ("seed_listings.json", "seed_clients.json"),
     "B02": ("seed_listings_b02.json", "seed_clients_b02.json"),
+    "B03": ("seed_bengaluru.json#listings", "seed_bengaluru.json#clients"),  # F12
 }
 FIRST_CLIENT_NUMBER = 12  # new clients: C013, C014 ... (after the seeds C01-C12)
 BUSY_MS = 5000
@@ -186,7 +187,10 @@ def connect(write: bool = True) -> Iterator[sqlite3.Connection]:
 
 
 def _load_seed(name: str) -> list[dict]:
-    return json.loads((DATA_DIR / name).read_text(encoding="utf-8"))
+    """A seed list: 'file.json' (a list) or 'file.json#key' (one list inside the file)."""
+    file, _, key = name.partition("#")
+    data = json.loads((DATA_DIR / file).read_text(encoding="utf-8"))
+    return data[key] if key else data
 
 
 def _seed_clients(conn: sqlite3.Connection, name: str, broker_id: str) -> None:
