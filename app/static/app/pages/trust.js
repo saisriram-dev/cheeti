@@ -4,6 +4,7 @@
 import { plainName as plain } from "../lib/format.js";
 import { api, loadNetwork } from "../api.js";
 import { day, evidenceSheet, paise, sayText, statusTag } from "../components/safesplit.js";
+import { trustCard } from "../components/trustcard.js";
 import { emptyState, errorState, esc, icon, skeletonCards } from "../ui.js";
 
 const R = 52;
@@ -58,10 +59,14 @@ export default {
           <section class="card card-pad flex items-center gap-5" aria-label="Your trust score">
             ${ring(m.score, m.band)}
             <div class="min-w-0">
-              <p class="font-display text-2xl font-extrabold">${esc(m.band)}</p>
+              <p class="font-display text-2xl font-extrabold">${esc(m.level || m.band)}</p>
               <p class="text-sm text-slate-700">${esc(m.settled_count)} settled on time${m.overdue_count ? ` · ${esc(m.overdue_count)} overdue` : ""}${m.disputes_lost ? ` · ${esc(m.disputes_lost)} dispute${m.disputes_lost === 1 ? "" : "s"} lost` : ""}</p>
-              <p class="text-xs text-slate-600 mt-1">Other brokers see only “${esc(m.band)} · ${esc(m.settled_count)} settled” on your blind cards. Never your name.</p>
             </div>
+          </section>
+          <section aria-label="How other brokers see you">
+            <h2 class="section-title">How other brokers see you</h2>
+            <p class="text-xs text-slate-600 mt-1">This card shows on your blind cards and intro requests before any reveal. Never your name, number or join date.</p>
+            ${trustCard(m.card, { title: "Your trust card" })}
           </section>
           ${m.to_sign.length ? `<section aria-label="To sign"><h2 class="section-title">To sign</h2><div class="grid gap-2 mt-3">${m.to_sign.map((x) => `<a href="#/network/deal/${esc(x.intro_id)}" class="btn-ink">${icon("lock", "w-4 h-4")} Sign co-deal ${esc(x.intro_id)}</a>`).join("")}</div></section>` : ""}
           ${list("Open", open, "Nothing open. When a co-deal closes, its settlement shows here.")}

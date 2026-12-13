@@ -30,6 +30,10 @@ def judge() -> tuple[dict, str]:
     """Reset both demo brokers, then log in as Ravi -> (broker, session token)."""
     for broker_id in DEMO_IDS:
         auth.reset_demo(broker_id)
+    everyone = [b["id"] for b in auth.demo_brokers()]
+    with store.connect() as conn:  # F18: every demo broker (B03 too) shows a Trust history
+        for broker_id in everyone:
+            trust.trust_score.seed_demo_history(conn, broker_id, trust.now())
     return auth.demo_login(RAVI)
 
 

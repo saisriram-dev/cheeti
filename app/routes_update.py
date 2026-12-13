@@ -43,7 +43,8 @@ def command(body: CommandIn, request: Request) -> JSONResponse:
         return error("That is too long. Please say one update at a time.")
     broker_id = auth.current_broker(request)["id"]
     try:
-        out = (deals.voice(text, broker_id) or trust.voice(text, broker_id)
+        out = (trust.trust_question(text, broker_id)  # F18: "trust enta?" while an intro is open
+               or deals.voice(text, broker_id) or trust.voice(text, broker_id)
                or commands.run_command(text, broker_id, body.closed_to, body.intro_id, body.amount_rupees))
     except (trust.TrustError, deals.DealError) as exc:  # "commission 50 crore" -> 400, not 500
         return JSONResponse({"error": exc.message, **exc.extra}, status_code=exc.status)

@@ -5,6 +5,7 @@ import { api } from "../api.js";
 import { bindDeals, dealList } from "../components/deals.js";
 import { bindMiniMic, miniMicHTML } from "../components/mic.js";
 import { progress, progressLine } from "../lib/progress.js";
+import { trustCard } from "../components/trustcard.js";
 import { $, display, errorState, esc, freshnessChips, icon, inr, money, toast } from "../ui.js";
 import { say } from "../voice.js";
 
@@ -19,11 +20,12 @@ const HEAD = {
   ask_closed_to: () => "Who took it?",
   sign_first: () => "Sign the agreement first",
   direct_recorded: () => "✓ Payment recorded",
+  trust_card: (L, out) => (out.trust ? `Trust: ${out.trust.level}` : "No open intro"),
   not_found: () => "Couldn't find it",
 };
 const EXAMPLES = ["Kondapur 2BHK rented out", "L06 available again", "L02 rent 29 thousand",
-  "Priya visit tomorrow 11 am", "Priya ki deal ho gayi", "Rahul vaddu annadu", "I paid my partner 14500"];
-const SAY_KEY = { "te-en": "te", "hi-en": "hi", en: "en" };
+  "Priya visit tomorrow 11 am", "Priya ki deal ho gayi", "Rahul vaddu annadu", "I paid my partner 14500", "trust enta?"];
+const SAY_KEY = { "te-en": "te", "hi-en": "hi", "kn-en": "kn", en: "en" };
 
 function title(L) {
   if (!L) return "";
@@ -85,7 +87,9 @@ function resultHTML(out) {
       ${changes.length ? `<ul class="mt-3 space-y-1">${changes.map(changeRow).join("")}</ul>` : ""}
       ${out.deal ? `<div class="mt-3">${dealList([out.deal])}</div>` : ""}
       ${safeSplitHTML(out)}
+      ${out.action === "trust_card" && out.trust ? trustCard(out.trust, { title: "The other broker on your open intro" }) : ""}
       ${spokenHTML(out)}
+      ${out.action === "trust_card" ? `<a href="#/network" class="btn-ink mt-3">Open the Network</a>` : ""}
       ${out.action === "ask_closed_to" ? `<div class="mt-3 grid gap-2">${options.map((o, i) => `<button type="button" class="${o.closed_to === "partner_client" ? "btn-ink" : "btn-outline"}" data-action="who" data-i="${i}">${esc(o.label)}</button>`).join("")}</div>`
         : (options.length ? `<div class="mt-3 flex flex-wrap gap-2">${options.map((o) => `<button type="button" class="btn-outline" data-action="pick" data-id="${esc(o.id)}"><b>${esc(o.id)}</b> <span class="font-normal">${esc(o.title)}</span></button>`).join("")}</div>` : "")}
       ${out.link || (out.settlement && out.settlement.intro_id) ? `<a href="${esc(out.link || `#/network/deal/${out.settlement.intro_id}`)}" class="btn-ink mt-3">Open the co-deal</a>` : ""}
@@ -146,6 +150,15 @@ export default {
       out.innerHTML = resultHTML(result);
       const changed = ["closed", "reopened"].includes(result.action) || (result.action === "amended" && (result.changes || []).length);
       if (changed) toast(HEAD[result.action](result.listing, result).replace("✓ ", ""));
+      if (result.action === "trust_card") speak(result);   // F18: Cheeti says the Trust card out loud
+    };
+
+    /** Speak a reply in the broker's language (then English), as "Hear it" does. */
+    const speak = (res, label = null) => {
+      const s = res.say || {};
+      const lang = res.language || "te-en";
+      say(lang === "en" ? null : s.te, s.en, { hi: lang === "hi-en" ? s.hi : null, kn: lang === "kn-en" ? s.kn : null,
+        onState: label ? (on) => { label.textContent = on ? "Stop" : "Hear it"; } : null });
     };
 
     /** Answer "who took it?" with a button (or say "Priya ki"). */
@@ -187,10 +200,7 @@ export default {
       else if (action === "pick") run(`${el.dataset.id} ${last}`);
       else if (action === "who" && result) answer(result.options[Number(el.dataset.i)]);
       else if (action === "hear" && result) {
-        const label = $("span", el);
-        const s = result.say || {};
-        const lang = result.language || "te-en";
-        say(lang === "en" ? null : s.te, s.en, { hi: lang === "hi-en" ? s.hi : null, onState: (on) => { label.textContent = on ? "Stop" : "Hear it"; } });
+        speak(result, $("span", el));
       }
     });
   },

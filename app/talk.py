@@ -710,6 +710,17 @@ def turn(session_id: str, broker_id: str, text_en: str, text_original: str,
     session["texts_original"].append(text_original)
     session["language"] = decide_language(session["language"], text_original, picked,
                                           language_code)
+    trust_said = _trust_reply(broker_id, text_original, text_en)
+    if trust_said:  # F18: "trust enta?" mid-talk: speak the card, then the last question again
+        session["turns"] -= 1
+        session["texts_en"].pop()
+        session["texts_original"].pop()
+        before = session["say"], session["voice"]
+        session["say"] = {k: f"{v} {before[0].get(k, '')}".strip() for k, v in trust_said.items()}
+        session["voice"] = {k: f"{v} {before[1].get(k, '')}".strip() for k, v in trust_said.items()}
+        out = view(session)
+        session["say"], session["voice"] = before  # the talk itself goes on unchanged
+        return out
     with areas.city_scope(broker_id):   # F12: this broker's city's areas
         if _phrase_in(text_en, CANCEL) or _phrase_in(text_original, CANCEL):
             say, voice = _line("cancelled")
@@ -719,6 +730,17 @@ def turn(session_id: str, broker_id: str, text_en: str, text_original: str,
         else:
             _answer(session, text_en, text_original)
         return view(session)
+
+
+def _trust_reply(broker_id: str, *texts: str) -> dict | None:
+    """F18: the other broker's Trust card as lines {en, te, hi, kn}, if a trust question."""
+    from app import trust  # late import: trust -> network -> commands -> talk chain
+
+    for text in texts:
+        if text and trust.trust_score.is_question(text):
+            out = trust.trust_question(text, broker_id)
+            return dict(out["say"]) if out else None
+    return None
 
 
 def view(session: dict) -> dict:

@@ -117,7 +117,7 @@ export default {
       const got = await askPin({
         title: "Delete everything?",
         text: demo ? "This is a demo account: every listing and client goes back to the samples."
-          : "All your listings, clients and your account are deleted for good. Export first if you want a copy. One exception: signed co-broking agreements, SafeSplit settlements and their records stay for the other broker as proof, with your name replaced by \"Deleted broker\".",
+          : "All your listings, clients and your account are deleted for good. Export first if you want a copy. One exception: signed co-broking agreements, SafeSplit settlements and their records stay for the other broker as proof, with your name replaced by \"Deleted broker\". Late payments and lost disputes stay linked to a one-way code of your phone number, so a new account on the same number starts with them.",
         before: `<label class="label mt-3" for="del-word">Type DELETE to confirm</label>
           <input id="del-word" class="field font-num" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="DELETE" autofocus>`,
         url: "/api/me/delete",

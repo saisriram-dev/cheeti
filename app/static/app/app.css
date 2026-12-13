@@ -1060,6 +1060,28 @@ a.card:hover, .card.lift:hover { border-color: var(--line-3); box-shadow: var(--
 @keyframes vt-out { to { opacity: 0; transform: translateY(-4px); } }
 @keyframes vt-in { from { opacity: 0; transform: translateY(10px); } }
 
+/* ================================================================ F18 Trust card (blind: no name, no phone) */
+.tc { --tc: var(--dust); margin-top: 10px; padding: 10px 12px; border-radius: var(--r-md); border: 1px solid color-mix(in srgb, var(--tc) 40%, transparent); border-left: 4px solid var(--tc); background: color-mix(in srgb, var(--tc) 8%, var(--paper)); }
+.tc-trusted { --tc: var(--leaf); }
+.tc-good { --tc: color-mix(in srgb, var(--leaf) 55%, var(--turmeric)); }
+.tc-mixed { --tc: var(--turmeric); }
+.tc-careful { --tc: var(--brick); }
+.tc-new { --tc: var(--dust); }
+.tc-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: var(--fs-14); }
+.tc-head svg { color: color-mix(in srgb, var(--tc) 70%, var(--ink)); }
+.tc-title { color: var(--ink-2); }
+.tc-level { font-weight: 800; color: var(--ink); }
+.tc-score { margin-left: auto; font-weight: 800; font-size: var(--fs-20); line-height: 1; color: var(--ink); }
+.tc-score small { font-size: var(--fs-12); font-weight: 600; color: var(--ink-2); }
+.tc-reasons { display: flex; flex-wrap: wrap; gap: 2px 0; margin-top: 6px; font-size: var(--fs-12); color: var(--ink); }
+.tc-reasons li + li::before { content: "·"; margin: 0 6px; color: var(--ink-2); }
+.tc-why { margin-top: 4px; font-size: var(--fs-12); color: var(--ink-2); }
+.tc-why summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
+.tc-why summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: var(--r-sm); }
+.tc-why ul { display: grid; gap: 4px; padding-bottom: 4px; }
+.tc-pts { display: inline-block; min-width: 2.6em; font-weight: 700; color: var(--ink); }
+.tc-demo { margin-top: 4px; font-size: var(--fs-12); font-style: italic; color: var(--ink-2); }
+
 /* ================================================================ 7. reduced motion: everything still */
 @media (prefers-reduced-motion: reduce) {
   .page-in, .sheet, .sheet-back, .pin-dots.shake, .stagger > *, .toast, .tour, .talk, .talk-chip.is-ok, .plan-meter > span, .stat-bar > span,

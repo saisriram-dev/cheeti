@@ -95,7 +95,8 @@ def test_priya_sees_b02_kondapur_blind(ravi: TestClient) -> None:
         assert set(c) == {"opp_id", "bhk", "deal", "property_type", "locality", "rent_band",
                           "price_band", "furnishing", "parking", "tenant", "available_from",
                           "score", "reasons", "status", "offer", "my_client",
-                          "trust_band", "settled_count"}  # F09C: the other broker's trust chip
+                          "trust_band", "settled_count",  # F09C: the other broker's trust chip
+                          "trust"}  # F18: the blind Trust card (level, score, reasons)
 
 
 def test_sale_card_has_price_band(ravi: TestClient) -> None:

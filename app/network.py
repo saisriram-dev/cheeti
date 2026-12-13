@@ -26,7 +26,7 @@ from contextlib import contextmanager
 from typing import Iterator
 from urllib.parse import quote
 
-from app import auth, commands, crypto, deals, entitlements, plans, privacy, store
+from app import auth, commands, crypto, deals, entitlements, plans, privacy, store, trust_score
 from app.match import amount, score as match_score
 from app.share import first_name
 from app.util.errors import CheetiError
@@ -284,8 +284,10 @@ def opportunities(viewer: str) -> list[dict]:
         cands = _candidates(conn, viewer)
         intros = _my_intros(conn, viewer)
         chips = trust.chips_in(conn, {c["listing_broker"] for c in cands})
+        floor = trust_score.min_trust(conn, viewer)
         cards = [{**_card(c, _intro_for(intros, c)), **chips[c["listing_broker"]]} for c in cands]
     cards = [c for c in cards if c["status"] != "accepted"]
+    cards = [c for c in cards if c["status"] or trust_score.passes(c["trust"], floor)]  # F18 filter
     cards.sort(key=lambda c: ORDER.get(c["status"], 5))  # stable: score order kept inside
     return cards[:MAX_CARDS]
 
@@ -366,7 +368,11 @@ def incoming(viewer: str) -> list[dict]:
         rows = conn.execute("SELECT * FROM intros WHERE listing_broker_id = ? AND status IN "
                             "('requested', 'countered') ORDER BY id DESC", (viewer,)).fetchall()
         chips = trust.chips_in(conn, {row["client_broker_id"] for row in rows})
+        floor = trust_score.min_trust(conn, viewer)
         for row in rows:
+            if row["status"] == "requested" and not trust_score.passes(
+                    chips[row["client_broker_id"]]["trust"], floor):
+                continue  # F18: "only show intros from brokers with trust >= X"
             listing = _listing(conn, row["listing_id"], viewer)
             client = _client(conn, row["client_id"], row["client_broker_id"])
             if listing is None or client is None:

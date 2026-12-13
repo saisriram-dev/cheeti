@@ -5,6 +5,7 @@ import { api, app, loadNetwork } from "../api.js";
 import { rupees } from "../components/deals.js";
 import { plainName as plain } from "../lib/format.js";
 import { sayText, trustChip } from "../components/safesplit.js";
+import { trustCard } from "../components/trustcard.js";
 import { fillRings, scoreRing, statusPill } from "../components/kit.js";
 import { $, choiceLabel, confirmSheet, emptyState, errorState, esc, icon, inr, money, sheet, shortDate,
   skeletonCards, storageGet, storageSet, toast } from "../ui.js";
@@ -129,7 +130,8 @@ function oppCard(o) {
     <li class="net-card${o.status === "countered" ? " net-card-you" : ""}">
       ${blindCover({ top: `For <a href="#/clients/${esc(o.my_client.id)}">${esc(o.my_client.first_name)}</a>`, score: o.score })}
       <p class="net-line">${esc(bhkText(o.bhk))} · ${esc(o.locality || "Area?")} · <span class="font-num">${esc(bandOf(o))}</span></p>
-      <div class="mt-2 flex flex-wrap gap-1.5">${trustChip(o)}${chips([o.deal === "sale" ? "For sale" : "For rent", choiceLabel("furnishing", o.furnishing),
+      ${o.trust ? trustCard(o.trust, { title: "Listing broker's trust" }) : ""}
+      <div class="mt-2 flex flex-wrap gap-1.5">${o.trust ? "" : trustChip(o)}${chips([o.deal === "sale" ? "For sale" : "For rent", choiceLabel("furnishing", o.furnishing),
         choiceLabel("parking", o.parking), choiceLabel("tenant", o.tenant), o.available_from ? `From ${shortDate(o.available_from)}` : ""])}</div>
       <ul class="net-reasons mt-2">${(o.reasons || []).map((r) => `<li>${esc(r)}</li>`).join("")}</ul>
       <p class="net-hidden mt-2">${icon("lock", "w-3.5 h-3.5 flex-none")}<span>Exact amount, address, owner and broker stay hidden until you both agree.</span></p>
@@ -196,7 +198,7 @@ function requestCard(r) {
       ${blindCover({ top: "A broker has a client for", score: c.score, lock: "Client + broker hidden" })}
       <p class="net-line"><a href="#/listings/${esc(L.id)}" class="underline-offset-2 hover:underline"><span class="id-tag">${esc(L.id)}</span> ${esc(L.locality || "")} ${esc(L.bhk ? `${L.bhk}BHK` : "")}${L.rent ? ` ₹${esc(inr(L.rent))}` : (L.price ? ` ₹${esc(money(L.price))}` : "")}</a></p>
       <p class="text-sm mt-2"><b>Their client wants:</b> ${esc(want.join(" · "))}</p>
-      <div class="mt-2 flex flex-wrap gap-1.5">${trustChip(r)}</div>
+      ${r.trust ? trustCard(r.trust, { title: "Requesting broker's trust" }) : `<div class="mt-2 flex flex-wrap gap-1.5">${trustChip(r)}</div>`}
       <p class="net-hidden mt-2">${icon("lock", "w-3.5 h-3.5 flex-none")}<span>No name, number or broker until you both agree. They don't see your owner or exact address either.</span></p>
       ${decide}
     </li>`;
@@ -317,6 +319,7 @@ export default {
           <p class="page-sub">Co-broke with other brokers without showing your inventory. Blind until both say yes.</p>
         </div>
         <div data-paused></div>
+        <div data-trust-filter></div>
         <div class="seg seg-3" role="tablist" aria-label="Network" data-tabs></div>
         <div id="net-panel" role="tabpanel" tabindex="0" aria-live="polite"></div>
       </div>`;
@@ -345,6 +348,12 @@ export default {
         if (!alive() || !box || !t.ok) return;
         const p = t.data.paused;
         box.innerHTML = p ? `<p class="ss-paused" role="alert">${icon("lock", "w-5 h-5 flex-none")} ${sayText(p.say)} <a href="#/network/deal/${esc(p.intro_id)}" class="underline">Settle now</a></p>` : "";
+      });
+      api("/api/trust/filter").then((f) => {   // F18: say when the trust filter hides new requests
+        const box = $("[data-trust-filter]", root);
+        if (!alive() || !box || !f.ok) return;
+        const floor = f.data.min_trust;
+        box.innerHTML = floor ? `<p class="text-xs text-slate-600">${icon("shield", "w-3.5 h-3.5 inline-block align-[-2px]")} Showing new matches and requests only from brokers with trust ${esc(floor)}+ (new brokers still show). <a href="#/settings" class="underline">Change</a></p>` : "";
       });
       await loadNetwork();
       seen = JSON.stringify(app.network);

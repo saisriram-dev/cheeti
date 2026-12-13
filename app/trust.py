@@ -28,7 +28,7 @@ import re
 import sqlite3
 from datetime import datetime, timedelta
 
-from app import auth, crypto, deals, entitlements, network, payments, plans
+from app import auth, crypto, deals, entitlements, network, payments, plans, trust_score
 from app.util.errors import CheetiError
 from app.util import ids
 from app.util.names import plain as _plain
@@ -48,8 +48,6 @@ REASONS = ("wrong_amount", "not_paid", "deal_not_closed", "other")
 PAYABLE = ("due", "overdue", "awaiting_payment")
 BEFORE_RELEASE = ("due", "overdue", "awaiting_payment", "held")
 SETTLED = ("released", "settled_direct")
-BANDS = ((80, "Trusted"), (50, "New"), (0, "Low"))
-START_SCORE = 70
 NOTE_MAX = 300
 MAX_AMOUNT_RUPEES = 100_000_000
 SETTLEMENT_RULE = ("Whoever collects the commission pays the partner's share within 7 days, "
@@ -1578,38 +1576,49 @@ def _tick(moment: datetime | None = None) -> dict:
 # ---------------------------------------------------------------- trust score + network pause
 
 
-def _score_from(events: list[tuple[str, dict]], broker_id: str) -> dict:
-    settled = sum(1 for e, d in events if e in SETTLED and d.get("collector") == broker_id)
-    overdue = sum(1 for e, d in events if e == "overdue" and d.get("collector") == broker_id)
-    lost = sum(1 for e, d in events if e == "dispute_resolved" and broker_id in d.get("against", []))
-    disputed = sum(1 for e, d in events if e == "dispute_opened" and d.get("against") == broker_id)
-    score = START_SCORE + min(25, 5 * settled) + (5 if settled >= 2 and disputed == 0 else 0)
-    score = max(0, min(100, score - 15 * overdue - 20 * lost))
-    band = next(name for floor, name in BANDS if score >= floor)
-    return {"score": score, "band": band, "settled_count": settled, "overdue_count": overdue,
-            "disputes_lost": lost, "disputes_against": disputed}
-
-
-def _events(conn: sqlite3.Connection) -> list[tuple[str, dict]]:
-    """Ledger events of live co-deals (a demo reset drops its agreements: those don't count)."""
-    rows = conn.execute("SELECT event, data FROM trust_ledger WHERE intro_id IN "
-                        "(SELECT intro_id FROM agreements) AND event IN "
-                        "('released', 'settled_direct', 'overdue', 'dispute_resolved', 'dispute_opened')")
-    return [(event, _load(data, {})) for event, data in rows]
-
-
 def score_in(conn: sqlite3.Connection, broker_id: str) -> dict:
-    return _score_from(_events(conn), broker_id)
+    """The one trust score (F18 trust_score.trust_card): old fields + level, reasons, factors."""
+    return trust_score.card_in(conn, broker_id, now())
 
 
 def chips_in(conn: sqlite3.Connection, brokers) -> dict[str, dict]:
-    """{broker_id: {trust_band, settled_count}} for blind cards (never a name or id in it)."""
-    events = _events(conn)
-    out = {}
-    for broker in brokers:
-        got = _score_from(events, broker)
-        out[broker] = {"trust_band": got["band"], "settled_count": got["settled_count"]}
-    return out
+    """{broker_id: {trust_band, settled_count, trust}} for blind cards (never a name or id in it).
+
+    `trust` is the F18 Trust card: level, score (none when new), reasons, factors."""
+    cards = trust_score.cards_in(conn, brokers, now())
+    return {broker: {"trust_band": card["band"], "settled_count": card["settled_count"],
+                     "trust": trust_score.public(card)} for broker, card in cards.items()}
+
+
+def trust_question(text: str, broker_id: str) -> dict | None:
+    """'trust enta?' / 'trust kitna hai?' / "what's his trust?" -> the other broker's card, spoken."""
+    if not trust_score.is_question(text):
+        return None
+    with _connect(write=False) as conn:
+        return trust_score.answer(text, broker_id, conn, now())
+
+
+def get_filter(broker_id: str) -> dict:
+    """GET /api/trust/filter: {min_trust (None = off), options}."""
+    with _connect(write=False) as conn:
+        return {"min_trust": trust_score.min_trust(conn, broker_id),
+                "options": list(trust_score.FILTER_OPTIONS)}
+
+
+def set_filter(broker_id: str, value) -> dict:
+    """PUT /api/trust/filter {min_trust}: None/0 = off, else 55 / 70 / 85."""
+    if value in (None, "", 0, "0", "off"):
+        value = None
+    else:
+        try:
+            value = int(value)
+        except (TypeError, ValueError):
+            value = -1
+        if value not in trust_score.FILTER_OPTIONS:
+            raise TrustError("Pick Off, 55, 70 or 85")
+    with _connect() as conn:
+        conn.execute("UPDATE brokers SET min_trust = ? WHERE id = ?", (value, broker_id))
+    return get_filter(broker_id)
 
 
 def paused_ids(conn: sqlite3.Connection) -> set[str]:
@@ -1670,7 +1679,7 @@ def me(viewer: str) -> dict:
                               "WHERE a.status = 'draft' AND ((i.client_broker_id = ? AND a.client_signed_at "
                               "IS NULL) OR (i.listing_broker_id = ? AND a.listing_signed_at IS NULL))",
                               (viewer, viewer)).fetchall()
-    return {**score, "paused": pause_state(viewer),
+    return {**score, "card": trust_score.public(score), "paused": pause_state(viewer),
             "overdue": [v for v in views if v["status"] == "overdue" and v["i_collect"]],
             "settlements": views,
             "open": [v for v in views if v["status"] not in ("released", "settled_direct", "cancelled")],

@@ -408,6 +408,29 @@ def m013_no_doubles(conn: sqlite3.Connection) -> None:
             log.warning("m013: existing doubles, %s not created", name)
 
 
+def m014_trust_card(conn: sqlite3.Connection) -> None:
+    """F18 Trust card: the broker's trust filter, demo histories (dropped by a demo reset,
+    since the table has broker_id), and the old-id -> phone-hash carry list (no broker_id
+    column on purpose: a deleted account's bad record follows the same phone)."""
+    ensure_column(conn, "brokers", "min_trust", "INTEGER")
+    _run(conn, """
+    CREATE TABLE IF NOT EXISTS trust_demo_history (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        broker_id TEXT NOT NULL,
+        partner TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        sid TEXT,
+        at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_trust_demo_broker ON trust_demo_history (broker_id);
+    CREATE TABLE IF NOT EXISTS trust_carry (
+        old_id TEXT PRIMARY KEY,
+        phone_hash TEXT NOT NULL,
+        deleted_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_trust_carry_phone ON trust_carry (phone_hash)""")
+
+
 MIGRATIONS: list[tuple[int, str, Callable[[sqlite3.Connection], None]]] = [
     (1, "core listings + clients", m001_core),
     (2, "accounts + sessions", m002_accounts),
@@ -422,6 +445,7 @@ MIGRATIONS: list[tuple[int, str, Callable[[sqlite3.Connection], None]]] = [
     (11, "razorpay payment events + payout accounts", m011_razorpay),
     (12, "pipeline metrics", m012_metrics),
     (13, "no doubles: idempotency keys + unique rules", m013_no_doubles),
+    (14, "trust card: filter, demo histories, carry", m014_trust_card),
 ]
 LATEST = MIGRATIONS[-1][0]
 

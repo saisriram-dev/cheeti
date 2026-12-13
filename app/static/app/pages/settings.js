@@ -47,6 +47,18 @@ export default {
             ${THEMES.map(([key, label, ico]) => `<button type="button" role="radio" aria-checked="${key === themePref()}" data-theme-opt="${key}">${icon(ico, "w-4 h-4")} ${esc(label)}</button>`).join("")}
           </div>
         </section>
+        <section class="card card-pad mt-4" aria-labelledby="tf-title">
+          <h2 id="tf-title" class="card-title">Network <em>trust filter</em></h2>
+          <p class="page-sub mt-1">Only show intros from brokers with trust at or above this score. Brokers new on Cheeti still show.</p>
+          <label class="label mt-3" for="st-trust">Only show intros from brokers with trust ≥</label>
+          <select id="st-trust" class="field" ${guest ? "disabled" : ""}>
+            <option value="">Off (show everyone)</option>
+            <option value="55">55 · Mixed or better</option>
+            <option value="70">70 · Good or better</option>
+            <option value="85">85 · Trusted only</option>
+          </select>
+          ${guest ? `<p class="mt-2 text-xs text-slate-600">Log in to turn this on.</p>` : ""}
+        </section>
         <section class="card card-pad mt-4" aria-labelledby="payout-title">
           <h2 id="payout-title" class="card-title">Payout account <em>(Razorpay test)</em></h2>
           <p class="page-sub mt-1">Your Razorpay Route linked account id. With Route on, SafeSplit sends your share there automatically.</p>
@@ -104,6 +116,16 @@ export default {
         toast("Language saved on this phone");
       });
     }
+
+    const trustPick = $("#st-trust", root);   // F18: "only show intros from brokers with trust >= X"
+    api("/api/trust/filter").then((res) => {
+      if (res.ok && trustPick) trustPick.value = res.data.min_trust ? String(res.data.min_trust) : "";
+    });
+    trustPick.addEventListener("change", async () => {
+      const res = await api("/api/trust/filter", { method: "PUT", body: { min_trust: trustPick.value ? Number(trustPick.value) : null } });
+      if (!res.ok) { toast(res.error); return; }
+      toast(res.data.min_trust ? `Showing brokers with trust ${res.data.min_trust}+` : "Trust filter off");
+    });
 
     const routeLine = $("[data-route]", root);
     const showRoute = async () => {

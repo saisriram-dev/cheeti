@@ -42,6 +42,22 @@ def me(request: Request) -> JSONResponse:
     return _run(trust.me, _me(request)["id"])
 
 
+@router.get("/api/trust/filter")
+def trust_filter(request: Request) -> JSONResponse:
+    """F18: my 'only show intros from brokers with trust >= X' setting (None = off)."""
+    return _run(trust.get_filter, _me(request)["id"])
+
+
+@router.put("/api/trust/filter", openapi_extra=BODY_DOCS)
+async def set_trust_filter(request: Request) -> JSONResponse:
+    """{min_trust: null | 55 | 70 | 85} (logged-in brokers only)."""
+    broker = _me(request)
+    if broker["via_default"]:
+        return JSONResponse({"error": "Please log in first"}, status_code=401)
+    body = await _body(request)
+    return _run(trust.set_filter, broker["id"], body.get("min_trust"))
+
+
 @router.post("/api/trust/notifications/read")
 def read_all(request: Request) -> JSONResponse:
     """Mark every notification read (the bell was opened)."""

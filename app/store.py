@@ -525,11 +525,12 @@ def delete_broker_rows(
 
 def reset_broker(broker_id: str) -> None:
     """Delete everything a demo broker has and load their seeds (demo deals, blind shares) again."""
-    from app import deals, network  # late import: both import store
+    from app import deals, network, trust_score  # late import: all import store
 
     with connect() as conn:
         delete_broker_rows(conn, broker_id)
         seed_broker(conn, broker_id)
+        trust_score.seed_demo_history(conn, broker_id, deals.now())  # F18: the Trust card's history
         if broker_id == DEFAULT_BROKER:
             deals.seed_demo(conn)
         network.seed_shares(conn, broker_id)

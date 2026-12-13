@@ -216,6 +216,7 @@ def delete_everything(broker_id: str, confirm: str, pin: str) -> bool:
 
     with connect() as conn:
         trust.keep_records(conn, broker_id)  # the partner's proof stays, my name becomes "Deleted broker"
+        trust.trust_score.remember_deleted(conn, broker_id, trust.now())  # F18: bad record follows the phone
         store.delete_broker_rows(conn, broker_id, keep=(), keep_records=True)
         conn.execute("DELETE FROM brokers WHERE id = ?", (broker_id,))
     return True
