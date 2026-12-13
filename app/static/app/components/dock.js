@@ -2,7 +2,7 @@
 // logic: it presses the page's own voice button (the big mic on Home, the mini mic on Ask / Update),
 // or takes the broker Home and presses the big mic there. While that button records, the dock shows
 // the clock and the words as they come in, so a broker who scrolled away never loses the recording.
-// On Home the dock tucks away while the big mic itself is on screen.
+// The dock tucks away while the page's own mic is on screen: one mic in view at a time.
 
 import { $, SVG, reducedMotion } from "../ui.js";
 
@@ -89,12 +89,11 @@ function retarget() {
   if (!target) return;
   watch = new MutationObserver(() => setRec(target.getAttribute("aria-pressed") === "true"));
   watch.observe(target, { attributes: true, attributeFilter: ["aria-pressed"] });
-  if (target.matches(BIG_MIC)) {
-    followLive();
-    const wrap = target.closest("[data-mic-wrap]") || target;
-    seen = new IntersectionObserver(([e]) => box.classList.toggle("is-tucked", e.isIntersecting), { threshold: 0.35 });
-    seen.observe(wrap);
-  }
+  if (target.matches(BIG_MIC)) followLive();
+  // one mic on screen at a time: while the page's own mic is visible, the dock steps aside
+  const wrap = target.closest("[data-mic-wrap]") || target;
+  seen = new IntersectionObserver(([e]) => box.classList.toggle("is-tucked", e.isIntersecting), { threshold: 0.35 });
+  seen.observe(wrap);
 }
 
 /** Wait (up to 5 s) for the page's big mic after a route change. */

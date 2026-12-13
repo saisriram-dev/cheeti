@@ -137,10 +137,10 @@ html[data-theme="dark"] .dock-live { background: var(--pal-bone); color: var(--p
 .is-resizing .split-view { transition: none; }
 
 /* ================================================================ 4. Home: speak first */
-/* Phone: the first thing under the greeting is the mic, then the money. Desktop keeps money beside the brief. */
+/* The first thing under the greeting is the mic, then the money (the brief stays beside them on desktop). */
+.home-grid > .home-col:first-child { display: flex; flex-direction: column; }
+.home-grid > .home-col:first-child > .mic-card { order: -1; }
 @media (max-width: 1023px) {
-  .home-grid > .home-col:first-child { display: flex; flex-direction: column; }
-  .home-grid > .home-col:first-child > .mic-card { order: -1; }
   .app-body .hello { font-size: 30px; }
   .home-head .page-sub { margin-top: 4px; }
 }
@@ -164,6 +164,8 @@ html[data-theme="dark"] .dock-live { background: var(--pal-bone); color: var(--p
 .app-body .talk .talk-type .field { background: color-mix(in srgb, var(--pal-bone) 10%, var(--night)); color: var(--pal-bone); border-color: color-mix(in srgb, var(--pal-bone) 28%, transparent); }
 .app-body .talk .talk-type .field::placeholder { color: color-mix(in srgb, var(--pal-bone) 70%, var(--night)); }
 .app-body .talk .talk-type .field:focus-visible { border-color: var(--saffron); }
+/* Talk mode at rest: a warm ember that asks to be tapped, not a grey stone */
+.talk[data-phase="idle"] .talk-orb, .talk[data-phase="waiting"] .talk-orb { --glow: color-mix(in srgb, var(--saffron) 78%, var(--dust)); }
 /* Indian scripts: long Telugu / Kannada / Hindi words wrap instead of pushing the screen sideways */
 .app-body .page, .app-body .sheet, .dock-live { overflow-wrap: anywhere; }
 .app-body :lang(te), .app-body :lang(kn), .app-body :lang(hi) { line-height: 1.6; }
