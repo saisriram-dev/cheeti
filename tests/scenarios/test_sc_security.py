@@ -47,9 +47,17 @@ def _ravi_world(world) -> dict:
     assert ravi.post("/api/team", json={"name": "Ravi Team"}).status_code == 201
     invite = ravi.post("/api/team/invite", json={"phone": "9123499999"}).json()["invite_id"]
     deal_id = ravi.get("/api/deals").json()[0]["id"]
+    from time import monotonic
+
+    from app import longnote
+    longnote.JOBS["LRravi"] = {"id": "LRravi", "broker_id": "B01", "at": monotonic(),
+                               "stage": "done", "done": 1, "chunks": 1, "seconds": 60, "items": 1,
+                               "result": {"items": [{"id": "L01", "transcript_en": "Priya"}]},
+                               "error": None}
     return {"listing_id": "L01", "client_id": "C01", "deal_id": deal_id, "intro_id": iid,
             "agreement_id": agreement["id"], "settlement_id": sid, "dispute_id": did,
-            "invoice_id": invoice, "checkout_id": ck["id"], "invite_id": invite, "member_id": "B01"}
+            "invoice_id": invoice, "checkout_id": ck["id"], "invite_id": invite, "member_id": "B01",
+            "job_id": "LRravi"}
 
 
 HOSTILE_BODY = {"pin": "2222", "split_client_pct": 50, "amount_rupees": 1000, "reason": "other",
