@@ -10,15 +10,17 @@
 
 Built for **India Runs on Voice — Round 2 (Livelihoods and small business)**, and kept building for the **finale (Round 3, demo on 13 Dec)**: see [Finale build](#finale-build-813-dec).
 
-🌐 **Live app:** [cheeti-0ijz.onrender.com](https://cheeti-0ijz.onrender.com/)
+🌐 **Live app (finale):** [cheeti-finale.onrender.com](https://cheeti-finale.onrender.com/) · phone app at [/app](https://cheeti-finale.onrender.com/app) (the first load after a quiet spell takes ~15 s while Render wakes up)
 
-🎬 **Demo video:** [youtu.be/4Y2sUTBV9JU](https://youtu.be/4Y2sUTBV9JU)
+🎬 **Demo video (Round 2):** [youtu.be/4Y2sUTBV9JU](https://youtu.be/4Y2sUTBV9JU)
+
+**Built and working today (13 Dec):** Talk mode (hands-free) · Telugu-English, Hindi-English, English + Kannada-English (Bengaluru mode) · Long recording (one 5-minute note → several listings + client requirements) · Trust card before an intro · blind co-broking network with a PIN-confirmed split · SafeSplit through a licensed payment company (Razorpay **test mode**) · dispute counter-proposal (agree or propose another) · Export my data. **Not built:** the WhatsApp bot (next), photos, live payments, client follow-up reminders. Tests: **796 passed, 1 skipped** (the WhatsApp bot scenario), offline, no keys.
 
 ---
 
 ## Run in 2 minutes
 
-No setup? Try the hosted version at **https://cheeti-0ijz.onrender.com/**. To run it yourself:
+No setup? Try the hosted version at **https://cheeti-finale.onrender.com/app**. To run it yourself:
 
 ```bash
 docker compose up --build
@@ -52,9 +54,14 @@ Everything in this section was **built after Round 2**, on the `finale` branch. 
 | **Blind co-broking network** | Share a listing blind: other brokers see bhk, area and a ₹ band only. Names are revealed when both agree on the split; the 90-day lock starts when both PIN-confirm the agreement. | `#/network`, `app/network.py` |
 | **Plans + billing** | Free / Pro / Team, limits that answer HTTP 402 with an upgrade sheet, GST invoices, Team plan (up to 5 brokers: a dashboard and the team's listings in one view). Sandbox checkout without keys, Razorpay test mode with keys. | `#/plans`, `app/plans.py`, `app/billing.py` |
 | **Cheeti SafeSplit** | The 6 locks for co-broking money (below): PIN-confirmed agreement, Deal Lock, payment through a licensed payment company (sandbox without keys), cash path, disputes + evidence, trust score + network pause. | `#/trust`, `app/trust.py`, `app/payments.py` |
+| **Bengaluru mode (Kannada-English)** | Kannada-English number words and Bengaluru localities; a Bengaluru broker (Namma Homes (demo)) hears replies in Kannada-English. Voice *commands* in Kannada are not built yet. | `app/lang/kn.json`, `app/areas.py` |
+| **Long recording** | One voice note of up to 5 minutes → several listings and client requirements, each saved and matched like a short note. Audio stays in memory only and is dropped as soon as it is heard (ffmpeg's temp file is deleted at once). | `#/long`, `app/segments.py`, `app/longnote.py` |
+| **Trust card before an intro** | One explainable score (level, score or "New", 3–4 reasons, "Why this score?") shown on both blind cards before Accept / Request intro; never a name or number. Trust filter in Settings; "trust enta?" by voice. | `app/trust_score.py`, `components/trustcard.js` |
+| **Dispute counter-proposal** | In a SafeSplit dispute the other broker can agree, or propose another split. | `app/trust.py` |
+| **Export my data** | Privacy → Export my data downloads `cheeti-my-data-YYYY-MM-DD.json` (laptop + Android Chrome; falls back to the share sheet, then a new tab). | `#/privacy`, `lib/download.js` |
 | **Proof + demo tools** | Stats from real rows (voice-to-card median / p90, runs by language, accuracy, plans, SafeSplit totals, "chain verified"). Judge mode, a 7-stop Judge tour, "Stage the SafeSplit scene". | `#/stats`, More → Demo controls, `app/metrics.py`, `app/demo.py` |
 
-**Not built yet** (honestly): the WhatsApp bot (the keys are read, nothing listens yet), Kannada-English (Bengaluru mode), photos in listings.
+**Not built yet** (honestly): the WhatsApp bot (next; the keys are read, nothing listens yet), photos in listings, live payments (Razorpay is in test mode only), client follow-up reminders.
 
 ### Plans + billing
 
@@ -160,7 +167,7 @@ flowchart LR
 docker compose run --rm app pytest -q
 ```
 
-The tests run fully offline: no network, no keys and no ffmpeg. CI runs the same suite on every push (badge above).
+The tests run fully offline: no network, no keys and no ffmpeg. **796 passed, 1 skipped** (the WhatsApp bot scenario, not built) on 13 Dec. CI runs the same suite on every push (badge above).
 
 ## Results
 
@@ -200,7 +207,7 @@ Accuracy on 75 typed test sentences (text, not recorded audio), field by field, 
 
 ## Where Cheeti goes next
 
-> **Roadmap: none of this is built yet.** Today Cheeti works in Telugu-English, Hindi-English and English. Built since Round 2: see [Finale build](#finale-build-813-dec).
+> **Roadmap: none of this is built yet.** Today Cheeti works in Telugu-English, Hindi-English, English and Kannada-English (Bengaluru mode). Built since Round 2: see [Finale build](#finale-build-813-dec).
 
 **Every language Sarvam supports.** Next comes every language Sarvam Saaras understands: Assamese, Bengali, Bodo, Dogri, Gujarati, Kannada, Kashmiri, Konkani, Maithili, Malayalam, Manipuri, Marathi, Nepali, Odia, Punjabi, Sanskrit, Santali, Sindhi, Tamil, Telugu and Urdu (+ English). Sarvam Bulbul can also speak Hindi, Bengali, Tamil, Telugu, Kannada, Malayalam, Marathi, Gujarati, Punjabi, Odia and English, so Cheeti can talk back in those too. Each new language needs one word file and 20 test clips.
 
@@ -208,7 +215,8 @@ Accuracy on 75 typed test sentences (text, not recorded audio), field by field, 
 - 📸 Photos in listings
 - 💬 Real WhatsApp sending (Business API)
 - 💬 The WhatsApp bot (speak to Cheeti inside WhatsApp)
-- 🗺️ Kannada-English for Bengaluru brokers
+- 🔔 Client follow-up reminders
+- 💳 Live payments (today: Razorpay test mode)
 - 📄 Rent agreements in one tap
 - 📊 Weekly broker insights
 - ✨ Your idea here: when 3 or more pilot brokers ask for the same thing, it goes on the roadmap.

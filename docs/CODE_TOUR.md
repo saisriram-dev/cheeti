@@ -21,7 +21,8 @@ Written on 12 Dec 2026 from branch `finale` at commit `802bb0a`. Every file and 
 7. **The blind network.** Other brokers see only *"2BHK · Kondapur · ₹28k–30k"*. Names, owner and exact rent are revealed when **both** brokers agree on the split; the 90-day lock starts when both PIN-confirm the agreement.
 8. **SafeSplit** protects the shared commission. Both brokers PIN-confirm the agreement. For 90 days, closing the flat in Cheeti asks *who took it?* (a close done outside Cheeti is not seen). The money goes through a licensed payment company; Cheeti's own bank never holds it, but with Razorpay the fee sits in Cheeti's Razorpay merchant account. There are disputes, and a trust score.
 9. **Plans:** Free (₹0), Pro (₹499 a month) and Team (₹1,999 a month). The prices live in one file, `app/plans.py`.
-10. **Not built yet:** the WhatsApp bot (F11), Kannada-English / Bengaluru mode (F12), and photos in listings.
+10. **Also built (13 Dec):** Kannada-English / Bengaluru mode (`app/lang/kn.json`, city-aware localities, demo broker Namma Homes), **Long recording** (one 5-minute note → several listings + client requirements: `app/segments.py`, `app/longnote.py`, `app/routes_long.py`), the **Trust card** before an intro (`app/trust_score.py`, `components/trustcard.js`), the **dispute counter-proposal** (agree or propose another, `app/trust.py`) and **Export my data** (`lib/download.js`).
+11. **Not built yet:** the WhatsApp bot (F11, next), photos in listings, live payments (Razorpay test mode only), client follow-up reminders, Kannada voice *commands* (Kannada-English listings and Talk work).
 
 ### The main screens and the file that runs each
 
@@ -64,7 +65,7 @@ All `pages/` files are in `app/static/app/pages/`.
 | 1 | **98%** of fields read correctly (428 of 437, 75 test sentences) | `RESULTS.md` |
 | 2 | **92%** on the held-out sentences (60 of 65 fields), written by a teammate and kept from the coding agent | `RESULTS.md`, held-out row |
 | 3 | **2 of 437** fields shown green while wrong (rounds to 0%) | `RESULTS.md` |
-| 4 | **789 tests passing**, 1 skipped on purpose (WhatsApp bot) | `docker compose run --rm app pytest -q` on 13 Dec |
+| 4 | **796 tests passing**, 1 skipped on purpose (WhatsApp bot) | `docker compose run --rm app pytest -q` on 13 Dec |
 | 5 | Voice-to-card time: **—** | The Stats page measures it from real runs. Read it off Stats on the day; there is no saved number |
 
 ---
@@ -247,7 +248,7 @@ There are at most 6 offers (`network.MAX_OFFERS`). The other states are final.
 
 | What | Count | Command |
 |---|---|---|
-| Unit + scenario tests (offline: temp DB, no keys, no network, no ffmpeg) | **789 passed, 1 skipped** (13 Dec). The skip: the WhatsApp bot scenario (F11) | `docker compose run --rm app pytest -q` |
+| Unit + scenario tests (offline: temp DB, no keys, no network, no ffmpeg) | **796 passed, 1 skipped** (13 Dec). The skip: the WhatsApp bot scenario (F11) | `docker compose run --rm app pytest -q` |
 | Scenario tests only | 60 test functions in 8 files (some parametrised, so more cases) | `docker compose run --rm app pytest -q tests/scenarios` |
 | Live smoke test against a running app | 150/150 keyless on 12 Dec (`BUGS_FOUND.md`) | `python scripts/smoke_test.py [base_url] [--live]` |
 | Parser eval | 75 rows: 50 dev, 10 held-out, 15 held-out v2 | `python eval/run_eval.py [path/to/test_set.csv] [--out results.json]` |
@@ -288,13 +289,13 @@ There are at most 6 offers (`network.MAX_OFFERS`). The other states are final.
    Pro is ₹499/month and Team ₹1,999/month (the `FOUNDING299` coupon gives Pro at ₹299). There is also a fee on closed network deals of 10% / 7% / 5% of the broker's share, by plan. No real revenue yet: payments are sandbox or test mode.
 
 9. **"Which languages work today?"**
-   Telugu-English, Hindi-English and English, in parsing, read-back and Talk mode. Kannada-English is not built: there is no `kn.json` word file. Bengaluru locality and seed files exist in `app/data/` but no code loads them.
+   Telugu-English, Hindi-English, English and Kannada-English (Bengaluru mode), in parsing, read-back and Talk mode. Kannada-English uses `app/lang/kn.json` and the Bengaluru localities in `app/data/cities/`; the broker's city picks the localities. Not built: Kannada voice *commands* (like "LK01 hoytu").
 
 10. **"Is the WhatsApp bot real?"**
     No. The keys are read (`config.whatsapp_enabled`) but no route listens. Today WhatsApp means `wa.me` share links and importing group exports. Note: the Pro plan's feature list in `plans.py` already says "WhatsApp bot".
 
 11. **"How do you know it works?"**
-    789 offline tests pass (1 skipped on purpose), including 60 scenario tests built from a state-machine matrix (`docs/TEST_MATRIX.md`). CI also starts the app keyless like a judge would. The F15 bug hunt found and fixed 15 bugs (`BUGS_FOUND.md`).
+    796 offline tests pass (1 skipped on purpose), including 60 scenario tests built from a state-machine matrix (`docs/TEST_MATRIX.md`). CI also starts the app keyless like a judge would. The F15 bug hunt found and fixed 15 bugs (`BUGS_FOUND.md`).
 
 12. **"Can someone guess a 4-digit PIN?"**
     After 5 wrong tries anywhere, the account locks for 5 minutes. More than 10 tries a minute per IP or account gets a 429. PINs are stored only as PBKDF2 hashes (200,000 rounds).

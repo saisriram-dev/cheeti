@@ -1,6 +1,6 @@
 # Beyond the APIs: what Cheeti built itself
 
-We call only a few outside services: Sarvam turns voice into text and speaks the reply back, Gemini is optional, and Razorpay handles payments. Everything below is our own code in this repo (branch `finale`, commit `802bb0a`), and a test proves each row. The suite has 789 passing tests (13 Dec), runs offline, and needs no keys.
+We call only a few outside services: Sarvam turns voice into text and speaks the reply back, Gemini is optional, and Razorpay handles payments. Everything below is our own code in this repo (branch `finale`, commit `802bb0a`), and a test proves each row. The suite has 796 passing tests (1 skipped: the WhatsApp bot) (13 Dec), runs offline, and needs no keys.
 
 ## What we built ourselves, not an API call
 
@@ -31,5 +31,10 @@ We call only a few outside services: Sarvam turns voice into text and speaks the
 | Voice | Sarvam `saaras:v4` speech-to-text + `bulbul:v3` voice, when the key is set | No key: browser voice + saved sample transcripts |
 | Payments | Razorpay **test mode** orders, checkout and signed webhooks, when the keys are set | No keys: "SANDBOX · no real money moves". Live mode is not switched on |
 | Split payouts | Recorded per broker, exactly as agreed, after plan fees (the fee is computed but not collected on the cash path or in the sandbox) | Automatic bank payout needs Razorpay Route, which is not activated |
-| WhatsApp | `wa.me` share links and group-export import | The WhatsApp bot (F11) is not built |
+| WhatsApp | `wa.me` share links and group-export import | The WhatsApp bot (F11) is not built (next) |
+| Languages | Telugu-English, Hindi-English, English and Kannada-English (Bengaluru mode), in parsing, read-back and Talk mode | Kannada voice *commands* |
+| Long recording | One 5-minute note → several listings + client requirements (`app/segments.py`, `app/longnote.py`); audio in memory only, dropped once heard | — |
+| Trust card | One explainable score before any intro, both directions (`app/trust_score.py`) | — |
+| Export my data | A JSON file of all your data (`/api/me/export`, `lib/download.js`) | — |
+| Not built | — | Photos, live payments, client follow-up reminders |
 | People and data | Accounts, PINs, encryption, the network and SafeSplit all run for real | Sample clients, listings and the 2 demo brokers are fake, and labelled so |

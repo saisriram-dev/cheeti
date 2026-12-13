@@ -2,7 +2,7 @@
 
 Written on 13 Dec 2026 from branch `finale` at commit `f3c4761`, by reading the code. Every file, function and number below is in the code at that commit. Where the code does not do something, this page says **not handled**.
 
-Test count: **789 passed, 1 skipped** (the WhatsApp bot scenario) on 13 Dec, from `docker compose run --rm app pytest -q`.
+Test count: **796 passed, 1 skipped** (the WhatsApp bot scenario) on 13 Dec, from `docker compose run --rm app pytest -q`.
 
 ---
 
@@ -39,7 +39,12 @@ All tests are in `tests/`; `sc/` means `tests/scenarios/`.
 | Duplicate listings / merge | `app/dupes.py` | `test_duplicates.py::test_possible_duplicate_listing_and_merge_moves_deals` |
 | Double-tap safety | `app/idempotency.py` | `test_duplicates.py::test_same_key_twice_same_answer_one_row` |
 | Data isolation between brokers | every `routes_*.py` | `sc/test_sc_security.py::test_21_another_broker_with_b01s_ids_gets_nothing_on_every_route` |
-| **Not built:** WhatsApp bot (F11), Kannada-English (F12), photos | — | `sc/test_sc_reliability.py::test_27…` and `sc/test_sc_voice.py::test_25g…` are **skipped** |
+| Kannada-English (Bengaluru mode) | `app/lang/kn.json`, `app/areas.py` (city-aware localities) | `tests/test_bengaluru.py`, `sc/test_sc_voice.py::test_25g…` |
+| Long recording (5-min note → several listings + clients) | `app/segments.py`, `app/longnote.py`, `app/routes_long.py` | `tests/test_long_recording.py` |
+| Trust card before an intro | `app/trust_score.py`, `components/trustcard.js` | `tests/test_trust_card.py`, `tests/test_final_round.py` |
+| Dispute counter-proposal | `app/trust.py` (`propose`, `agree`) | `tests/test_trust.py` |
+| Export my data | `app/privacy.py` (`export`), `lib/download.js` | `tests/test_privacy.py`, `tests/test_final_round.py` |
+| **Not built:** WhatsApp bot (F11, next), photos, live payments, client follow-up reminders | — | `sc/test_sc_reliability.py::test_27…` is **skipped** |
 
 ---
 
@@ -240,7 +245,7 @@ The score comes only from ledger rows of agreements that still exist. Other brok
 
 14. **"Will it scale?"** It runs on one SQLite file in WAL mode with JSON rows. Timers run on reads, and the pay link checks every settlement in turn. That is fine for a pilot. We have no measured capacity, and Postgres plus a job runner come next.
 
-15. **"Bengaluru and the WhatsApp bot?"** Neither is built. `kn-en` is only a name in `auth.LANGUAGES`, and there is no `kn.json`. The WhatsApp keys are read, but no route listens. Today WhatsApp means `wa.me` links and importing group exports.
+15. **"Bengaluru and the WhatsApp bot?"** Bengaluru mode is built (13 Dec): Kannada-English numbers and words in `app/lang/kn.json`, Bengaluru localities picked by the broker's city, and the demo broker Namma Homes (demo). Kannada voice *commands* ("LK01 hoytu") are not built yet. The WhatsApp bot is not built (it is next): the keys are read, but no route listens. Today WhatsApp means `wa.me` links and importing group exports.
 
 ---
 
@@ -263,7 +268,7 @@ The score comes only from ledger rows of agreements that still exist. Other brok
 - #11 Audio is "deleted within the request" (temp folder for ffmpeg, removed in `finally`).
 - #12 After delete, ledger rows keep the broker id (like `B07`).
 - #14 Names are revealed when both agree on the split; the 90-day lock starts when both PIN-confirm.
-- #15 Test count is now 789 passed, 1 skipped (13 Dec).
+- #15 Test count is now 796 passed, 1 skipped (13 Dec).
 
 **Still open (say it honestly if asked)**
 1. **Escrow (#2):** sandbox by default, only Razorpay **test mode** used, Route on-hold transfers **not activated**; it is not a legal escrow account. The README now says so; a few code comments in `app/trust.py` still say "escrow".
@@ -277,4 +282,4 @@ The score comes only from ledger rows of agreements that still exist. Other brok
 9. **Phone not verified (#13):** no OTP, so anyone can sign up with someone else's number.
 10. **PITCH.txt** has not been checked (not in the repo).
 
-The README *is* already honest about: the WhatsApp bot, Kannada, photos, sandbox labels, sample and demo labels, and live Razorpay being off.
+The README *is* already honest about: the WhatsApp bot, photos, client follow-up reminders, sandbox labels, sample and demo labels, and live Razorpay being off. Kannada-English (Bengaluru mode) is now built and listed as built.
