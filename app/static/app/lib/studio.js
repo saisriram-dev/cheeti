@@ -159,11 +159,13 @@ function voiceLevel(card) {
 function tick(now) {
   const dt = Math.min(0.05, (now - (lastTime || now)) / 1000);
   lastTime = now;
+  let busy = false;   // any bar moved by JS this frame
   for (const f of fields) {
     if (!f.field.isConnected) { f.io.disconnect(); fields.delete(f); continue; }
     if (!f.visible || document.hidden) continue;
     const s = f.state;
     const recording = Boolean(f.card.querySelector(".mic-wrap.recording"));
+    if (recording || f.live) busy = true;
     if (!recording && now - scrolledAt < 160) continue;
     // Idle (cursor away, not recording): hand the bars back to the CSS breathing, which runs on the GPU.
     if (!recording && s.want === 0 && s.near < 0.02 && s.level < 0.02) {
@@ -185,7 +187,11 @@ function tick(now) {
     }
     f.field.style.transform = `translate3d(${((s.at - 0.5) * -40 * s.near).toFixed(1)}px, 0, 0)`;
   }
-  loopId = fields.size ? requestAnimationFrame(tick) : 0;
+  if (!fields.size) { loopId = 0; return; }
+  // Touch screens: nothing follows a cursor, so while no bar moves, look for a recording 4x a second
+  // instead of waking the page every frame. (A recording starts the per-frame loop again.)
+  if (!busy && !finePointer()) { loopId = setTimeout(() => { lastTime = 0; requestAnimationFrame(tick); }, 250); return; }
+  loopId = requestAnimationFrame(tick);
 }
 
 /** Stop writing styles: the CSS animation (studio.css .mic-field:not(.is-live)) takes over. */
@@ -207,6 +213,9 @@ function bindField(field) {
   f.n = f.bars.length;
   f.bars.forEach((bar, i) => bar.style.setProperty("--i", String(i)));  // phase of the CSS idle wave
   card.addEventListener("pointermove", (e) => {
+    // Mouse only: a finger scrolling over the card fires pointermove too, and woke the bars into
+    // per-frame style writes for the whole scroll (the main cause of phone lag on Home).
+    if (e.pointerType !== "mouse") return;
     const r = field.getBoundingClientRect();
     f.state.target = clamp((e.clientX - r.left) / r.width);
     f.state.want = 1;

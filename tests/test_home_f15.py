@@ -114,7 +114,8 @@ def test_numbers_come_from_results_md(page: str) -> None:
 
 def test_every_local_asset_on_the_page_is_served(page: str) -> None:
     client = TestClient(app)
-    local = sorted(set(re.findall(r'(?:src|href)="(/static/[^"]+)"', page)))
+    # any quoted /static path: src/href attributes, and the motion loader's list (fx.js loads from there)
+    local = sorted(set(re.findall(r'"(/static/[^"]+)"', page)))
     assert "/static/home/home.css" in local and "/static/home/home.js" in local and "/static/fx.js" in local
     for path in local:
         assert client.get(path).status_code == 200, path

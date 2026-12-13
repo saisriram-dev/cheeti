@@ -92,3 +92,48 @@ def test_more_sheet_lists_every_sidebar_item_below_the_desktop_breakpoint() -> N
     assert "@media (min-width: 1024px) {\n  .tabbar { display: none; }" in css
     assert "#tabbar a[href=\"#/more\"]" in shell and "openMoreSheet();" in shell
     assert ".more-grid { display: grid;" in css and "min-height: 72px" in css   # 44px+ touch targets
+
+
+# ------------------------------------------------------------------ 4. phones: no heavy effects
+
+PHONE = "(max-width: 640px), (hover: none) and (pointer: coarse)"
+STATIC = APP_JS.parent
+
+
+def test_finger_scroll_does_not_wake_the_mic_bars() -> None:
+    studio = js("lib/studio.js")
+    bind = studio[studio.index("function bindField"):]
+    assert 'if (e.pointerType !== "mouse") return;' in bind.split('card.addEventListener("pointerleave"')[0]
+    # touch screens: the idle loop checks 4x a second instead of every frame
+    assert "if (!busy && !finePointer()) { loopId = setTimeout(" in studio
+
+
+def test_app_phones_drop_looping_effects_blur_and_scroll_reveals() -> None:
+    css = js("studio.css")
+    block = css[css.index("10. phones"):]
+    assert f"@media {PHONE} {{" in block
+    for needle in (".ap-aur", ".mic-field i", "animation: none !important",          # nothing loops
+                   "backdrop-filter: none !important",                               # no live blur
+                   "--e-3:",                                                         # short shadows
+                   ".app-body .l-grid > *"):                                         # no scroll genie
+        assert needle in block, needle
+
+
+def test_landing_phones_get_the_still_page_without_the_motion_library(web=None) -> None:
+    page = TestClient(app).get("/").text
+    head = page[:page.index("</head>")]
+    assert f'window.matchMedia("{PHONE}").matches) d.classList.add("lp-lite")' in head
+    assert 'd.classList.contains("lp-lite") || window.matchMedia("(prefers-reduced-motion: reduce)").matches) { d.classList.add("no-fx")' in head
+    # GSAP + fx.js load only when the page animates (not phones, not reduced motion), in the old order
+    assert '<script src="https://cdn.jsdelivr.net/npm/gsap' not in page
+    loader = page[page.index("var MOTION = ["):page.index("})();", page.index("var MOTION = ["))]
+    order = ["gsap.min.js", "ScrollTrigger.min.js", "SplitText.min.js", "Flip.min.js", "/static/fx.js"]
+    assert [loader.index(x) for x in order] == sorted(loader.index(x) for x in order)
+    assert 'if (document.documentElement.classList.contains("no-fx")) return;' in loader
+    assert "s.async = false" in loader
+    home_js = (STATIC / "home" / "home.js").read_text(encoding="utf-8")
+    assert '|| html.classList.contains("lp-lite")' in home_js
+    home_css = (STATIC / "home" / "home.css").read_text(encoding="utf-8")
+    lite = home_css[home_css.index("16. phones"):]
+    assert ".lp-lite body :not(.lp-window, .lp-window *)" in lite and "animation: none !important" in lite
+    assert "backdrop-filter: none !important" in lite

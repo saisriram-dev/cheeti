@@ -9,7 +9,8 @@
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
   const media = (q) => window.matchMedia(q);
-  const reduced = media("(prefers-reduced-motion: reduce)").matches;
+  // Phones ("lp-lite", set by the head script in index.html) take the still path too: no loops, no typing.
+  const reduced = media("(prefers-reduced-motion: reduce)").matches || html.classList.contains("lp-lite");
   const fine = media("(hover: hover) and (pointer: fine)").matches;
   const hasIO = "IntersectionObserver" in window;
 

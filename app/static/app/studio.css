@@ -426,3 +426,32 @@ html[data-theme="dark"] .mic-field i { opacity: .3; }
   .app-body .money-card::before, .app-body .money-card::after, .app-body .btn-solid, .app-body .btn-outline, .app-body .btn-ink, .top-theme svg, .app-body .tab::before { transition: none !important; }
   .app-body .side-link:hover, .side-cta:hover, .c-row:hover, .deal-card:hover, .net-card:hover, .app-body a.card:hover { translate: none; }
 }
+
+/* ================================================================ 10. phones: the light build
+   Measured on a 4x-slowed 375px phone: the looping bars and glow, live blur behind the frame and the
+   scroll-linked card reveals kept the main thread busy and made scrolling stutter. On phones (and any
+   touch-first screen) the page is the same, but still: no looping decoration, solid surfaces instead of
+   frosted glass, short shadows, cards simply there. Under reduced motion, section 9 already stills it. */
+@media (max-width: 640px), (hover: none) and (pointer: coarse) {
+  .ap-aur, .side-bars i, .mic-field i, .app-body .big-mic::before, .app-body .empty-art, .app-body .sk, .app-body .home-date::before,
+  .app-body .pill-held::before, .app-body .net-home .net-blur i, .app-body .hero-card.money-card, .app-body .plan-card.is-pick { animation: none !important; }
+  .mic-field:not(.is-live) i { transform: scaleY(.42); }
+  .ap-aur, .ap-spot { will-change: auto; }
+  .ap-spot, .ap-grain { display: none; }
+  /* frosted glass re-blurs everything under it on every scroll frame: solid surfaces instead */
+  .app-body .topbar, .app-body .tabbar, .app-body .toast, .sheet-back, .app-body .sheet-back, .app-body .btn-outline, .app-body .pinpad button,
+  .app-body .home-date, .ld-cover .tag, .blind-lock, .blind .ring-score, .topbar, .tabbar {
+    -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  .app-body .topbar { background: color-mix(in srgb, var(--nav-bg) 20%, var(--bg)); }
+  .app-body .tabbar { background: var(--paper); }
+  .app-body .toast { background: var(--night); }
+  .app-body .btn-outline, .app-body .pinpad button { background: var(--paper); }
+  /* short shadows: a 90px blur under every card is a lot of pixels to paint while scrolling */
+  html[data-theme] .app-body, .app-body {
+    --e-2: 0 1px 2px color-mix(in srgb, var(--pal-ink) 10%, transparent), 0 8px 18px -12px color-mix(in srgb, var(--pal-ink) 40%, transparent);
+    --e-3: 0 2px 4px color-mix(in srgb, var(--pal-ink) 12%, transparent), 0 12px 24px -14px color-mix(in srgb, var(--pal-ink) 45%, transparent); }
+  .app-body .tabbar { box-shadow: 0 8px 20px -12px color-mix(in srgb, var(--pal-ink) 50%, transparent); }
+  /* cards are simply there: no scroll-linked genie */
+  .app-body .l-grid > *, .app-body .c-list > *, .app-body .deal-list > *, .app-body .net-list > *, .app-body .plan-grid > *,
+  .app-body .stat-grid > *, .app-body .pv-promise, .app-body .today-list > *, .app-body .matches > * { animation: none !important; }
+}

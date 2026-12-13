@@ -27,9 +27,12 @@
     })();
     // Motion guard: reduced motion -> "no-fx" (instant final states). Otherwise hide what fx.js reveals until it is
     // ready; if the CDN or fx.js fails, a 4 s timer shows everything without animation.
+    // Phones (and touch-first screens) get the same still page ("lp-lite"): the reveals, loops and blur kept a
+    // phone's main thread busy all the time (measured), so there the page is simply there.
     (function () {
       var d = document.documentElement;
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { d.classList.add("no-fx"); return; }
+      if (window.matchMedia("(max-width: 640px), (hover: none) and (pointer: coarse)").matches) d.classList.add("lp-lite");
+      if (d.classList.contains("lp-lite") || window.matchMedia("(prefers-reduced-motion: reduce)").matches) { d.classList.add("no-fx"); return; }
       d.classList.add("fx-pending");
       setTimeout(function () {
         if (!d.classList.contains("fx-ready")) { d.classList.remove("fx-pending"); d.classList.add("no-fx"); }
@@ -875,11 +878,25 @@ Car parking · Family only
 
   <script src="/static/app.js" defer></script>
   <script src="/static/home/home.js" defer></script>
-  <!-- Motion only (optional): exact pinned versions. If any fail to load, fx.js switches the page to "no-fx". -->
-  <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js" defer></script>
-  <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/ScrollTrigger.min.js" defer></script>
-  <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/SplitText.min.js" defer></script>
-  <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/Flip.min.js" defer></script>
-  <script src="/static/fx.js" defer></script>
+  <!-- Motion only (optional): exact pinned versions. If any fail to load, fx.js switches the page to "no-fx".
+       Phones ("lp-lite") and reduced motion get the still page, so they skip the motion library entirely: once
+       loaded, ScrollTrigger kept a phone's main thread busy every frame even with nothing to animate. Elsewhere the
+       files load in the same order as before, after the deferred scripts above. -->
+  <script>
+    (function () {
+      var MOTION = [
+        "https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js",
+        "https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/ScrollTrigger.min.js",
+        "https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/SplitText.min.js",
+        "https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/Flip.min.js",
+        "/static/fx.js"
+      ];
+      if (document.documentElement.classList.contains("no-fx")) return;
+      var load = function () {
+        MOTION.forEach(function (src) { var s = document.createElement("script"); s.src = src; s.async = false; document.body.appendChild(s); });
+      };
+      if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", load); else load();
+    })();
+  </script>
 </body>
 </html>
