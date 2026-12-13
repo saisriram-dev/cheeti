@@ -1,7 +1,8 @@
-// The app frame: top bar, slim "Demo account" banner, bottom tabs (phone), side nav (desktop).
+// The app frame: top bar, slim "Demo account" banner, bottom tabs (phone), side nav (desktop),
+// and the Voice Dock: one mic at the bottom centre of every screen (components/dock.js wires it).
 
 import { app, live, shortName } from "../api.js";
-import { $, esc, icon, sheet } from "../ui.js";
+import { $, SVG, esc, icon, sheet } from "../ui.js";
 import { THEMES, setTheme, themePref } from "../lib/theme.js";
 
 const TABS = [
@@ -107,16 +108,43 @@ export function paintBadges() {
   }
 }
 
-function sideNav(active, routeName) {
-  const link = (item, isOn) => `<a href="#/${item[0]}" class="side-link" ${isOn ? 'aria-current="page"' : ""}>${icon(item[2])}<span>${esc(item[1])}</span>${item[0] === "network" ? badgeSlot("network") : ""}</a>`;
+/** Desktop: fold the side console to an icon rail and back (lib/layout.js remembers it; "[" also works). */
+function railButton() {
+  const rail = document.documentElement.classList.contains("rail");
+  return `<button type="button" class="rail-btn" data-rail-toggle aria-pressed="${rail}" aria-label="${rail ? "Expand the menu" : "Collapse the menu"}" title="${rail ? "Expand" : "Collapse"} menu  [">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15"/><path d="${rail ? "M13.5 10l2 2-2 2" : "M16 10l-2 2 2 2"}"/></svg></button>`;
+}
+
+/** The Voice Dock: the one mic, bottom centre, on every screen. Phone: a round mic over the tab island.
+ *  Desktop: a pill with Type · Speak · Talk. dock.js points the mic at the page's own voice action
+ *  (listing on Home, requirement on Ask, update on Update) and mirrors the recording state. */
+function dockHTML() {
   return `
-    <a href="#/home" class="wordmark" aria-label="Cheeti home">${WORDMARK}<span class="wordmark-name">Cheeti</span><span class="wordmark-te" lang="te">చీటీ</span></a>
+    <p class="dock-live" data-dock-live aria-live="polite" hidden></p>
+    <div class="dock-bar">
+      <a href="#/home" class="dock-side" data-dock-type>${icon("note", "w-5 h-5")}<span>Type</span></a>
+      <a href="#/home" class="side-cta" data-side-cta data-dock-mic aria-label="Speak a listing">
+        <span class="dock-orb" aria-hidden="true"><span class="dock-ring"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" data-dock-ico>${SVG.mic}</svg></span>
+        <span class="side-bars" aria-hidden="true">${"<i></i>".repeat(12)}</span>
+        <span class="dock-words"><b data-dock-label>Speak a listing</b><span data-dock-sub>Tap, talk, done</span></span>
+        <span class="dock-time" data-dock-time aria-hidden="true">00:00</span>
+      </a>
+      <a href="#/talk" class="dock-side" data-dock-talk>${icon("talk", "w-5 h-5")}<span>Talk</span></a>
+    </div>`;
+}
+
+function sideNav(active, routeName) {
+  const link = (item, isOn) => `<a href="#/${item[0]}" class="side-link" data-tip="${esc(item[1])}" ${isOn ? 'aria-current="page"' : ""}>${icon(item[2])}<span>${esc(item[1])}</span>${item[0] === "network" ? badgeSlot("network") : ""}</a>`;
+  return `
+    <div class="side-head">
+      <a href="#/home" class="wordmark" aria-label="Cheeti home">${WORDMARK}<span class="wordmark-name">Cheeti</span><span class="wordmark-te" lang="te">చీటీ</span></a>
+      ${railButton()}
+    </div>
     ${TABS.map((t) => link(t, t[0] === routeName || (t[0] === active && !SIDE_EXTRA.concat(SIDE_MORE).some((x) => x[0] === routeName)))).join("")}
     <p class="side-sep">Tools</p>
     ${SIDE_EXTRA.map((t) => link(t, t[0] === routeName)).join("")}
     <p class="side-sep">Account</p>
     ${SIDE_MORE.map((t) => link(t, t[0] === routeName)).join("")}
-    <a href="#/home" class="side-cta" data-side-cta><span class="side-bars" aria-hidden="true">${"<i></i>".repeat(18)}</span><b>Speak a listing</b><span>Tap the mic, talk, done.</span></a>
     <p class="side-foot">${icon("lock", "w-3.5 h-3.5 inline -mt-0.5")} Private by default. Your listings are yours.</p>`;
 }
 
@@ -166,6 +194,12 @@ export function drawShell(route = current.route, page = current.page) {
   document.body.classList.toggle("is-bare", bare);
   $("#tabbar").innerHTML = TABS.map((t) => tabLink(t, active, "tab")).join("");
   $("#sidenav").innerHTML = sideNav(active, name);
+  const dock = $("#dock");
+  if (dock) {
+    dock.hidden = bare || name === "talk";
+    document.body.classList.toggle("has-dock", !dock.hidden);
+    if (!dock.childElementCount) dock.innerHTML = dockHTML();   // drawn once: a recording keeps its state across pages
+  }
   banner();
   paintBadges();
 }

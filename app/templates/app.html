@@ -14,6 +14,7 @@
       var d = document.documentElement, pref = "system";
       try { pref = localStorage.getItem("cheeti.theme") || "system"; } catch (e) { /* private mode */ }
       var mq = window.matchMedia("(prefers-color-scheme: dark)");
+      try { if (localStorage.getItem("cheeti.rail") === "1") d.classList.add("rail"); } catch (e) { /* private mode */ }
       var paint = function () { d.dataset.theme = pref === "dark" || (pref === "system" && mq.matches) ? "dark" : "light"; };
       d.dataset.themePref = pref;
       paint();
@@ -56,6 +57,7 @@
   <link rel="stylesheet" href="/static/styles.css">
   <link rel="stylesheet" href="/static/app/app.css">
   <link rel="stylesheet" href="/static/app/studio.css">
+  <link rel="stylesheet" href="/static/app/voice.css">
   <script>window.CHEETI_HEALTH = {{ health | tojson }};</script>
 </head>
 <body class="font-sans antialiased app-body">
@@ -87,6 +89,7 @@
       </main>
     </div>
     <nav id="tabbar" class="tabbar" aria-label="Main menu"></nav>
+    <div id="dock" class="dock" role="region" aria-label="Speak to Cheeti" hidden></div>
   </div>
 
   <div id="sheet-root"></div>
