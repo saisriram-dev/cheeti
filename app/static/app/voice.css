@@ -185,6 +185,11 @@ html[data-theme="dark"] .dock-live { background: var(--pal-bone); color: var(--p
 .app-body .talk .talk-type .field:focus-visible { border-color: var(--saffron); }
 /* Talk mode at rest: a warm ember that asks to be tapped, not a grey stone */
 .talk[data-phase="idle"] .talk-orb, .talk[data-phase="waiting"] .talk-orb { --glow: color-mix(in srgb, var(--saffron) 78%, var(--dust)); }
+/* Welcome language pick: "Telugu-English" broke at the hyphen in a 3-up row; a 4th language (Kannada-English) makes it 2 x 2 */
+.lang-opt { hyphens: none; overflow-wrap: normal; }
+@media (max-width: 479px) { .lang-pick { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lang-pick > :nth-child(3):last-child { grid-column: 1 / -1; } }
+.lang-pick:has(> :nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 640px) { .lang-pick:has(> :nth-child(4)) { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 /* Indian scripts: long Telugu / Kannada / Hindi words wrap instead of pushing the screen sideways */
 .app-body .page, .app-body .sheet, .dock-live { overflow-wrap: anywhere; }
 .app-body :lang(te), .app-body :lang(kn), .app-body :lang(hi) { line-height: 1.6; }
