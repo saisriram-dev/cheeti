@@ -67,7 +67,7 @@ def test_export_saves_a_blob_with_a_filename_and_survives_a_slow_server() -> Non
     assert "navigator.userActivation" in lib
     page = js("pages/privacy.js")
     assert 'new Blob([await res.text()], { type: "application/json" })' in page
-    assert "saveBlob(blob, name)" in page
+    assert "deliverFile(blob, name)" in page              # final round: saveBlob inside a fallback chain
     assert 'download: name, label: "Save file"' in page  # the tap expired: one more tap saves it
     assert "if (download) go.download = download" in js("ui.js")
 

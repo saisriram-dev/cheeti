@@ -3,7 +3,7 @@
 
 import { api, app, loadMe } from "../api.js";
 import { askPin } from "../components/pin.js";
-import { blobUrl, fileNameOf, saveBlob, tapStillFresh } from "../lib/download.js";
+import { blobUrl, deliverFile, exportName, tapStillFresh } from "../lib/download.js";
 import { $, emptyState, errorState, esc, icon, plural, toast } from "../ui.js";
 
 const PROMISES = [
@@ -93,11 +93,14 @@ export default {
       try {
         const res = await fetch("/api/me/export", { credentials: "same-origin", cache: "no-store", signal: stop.signal });
         if (!res.ok) throw new Error("export");
-        const name = fileNameOf(res, `cheeti-${(app.me && app.me.id) || "data"}.json`);
+        const name = exportName();
         const blob = new Blob([await res.text()], { type: "application/json" });
         if (tapStillFresh()) {
-          saveBlob(blob, name);
-          toast(`Saved ${name} · see your Downloads`, { ok: true });
+          const how = await deliverFile(blob, name);
+          if (how === "saved") toast(`Saved ${name} · see your Downloads`, { ok: true });
+          else if (how === "shared") toast("Your file is shared", { ok: true });
+          else if (how === "opened") toast("Your data opened in a new tab · use Save there", { ok: true });
+          else if (how === "failed") toast("Your browser blocked the file", { href: blobUrl(blob), download: name, label: "Save file", ms: 15000 });
         } else {
           // The server took long enough that Chrome no longer counts the tap: one more tap saves it.
           toast("Your file is ready", { href: blobUrl(blob), download: name, label: "Save file", ms: 15000, ok: true });
