@@ -1,8 +1,28 @@
 // F14: "Looks like L03 — Merge / Keep both". Shown when a save says possible_duplicate.
 // Nothing is merged unless the broker taps Merge.
 
-import { api } from "../api.js";
+import { api, app } from "../api.js";
 import { $, closeSheet, esc, sheet, toast } from "../ui.js";
+
+/** After a merge: drop the merged card from what the app keeps in memory (the group inbox
+ *  result, a fresh result) and tell open pages (lists, inbox) so no reload is needed. */
+export function forgetMerged(kind, deleted, into) {
+  app.results.delete(deleted);
+  const inbox = app.inbox;
+  if (kind === "listing" && inbox && Array.isArray(inbox.listings)) {
+    const gone = inbox.listings.find((x) => x.id === deleted);
+    if (gone) {
+      const kept = inbox.listings.find((x) => x.id === into);
+      if (kept) kept.seen_count = (Number(kept.seen_count) || 1) + (Number(gone.seen_count) || 1);
+      inbox.listings = inbox.listings.filter((x) => x.id !== deleted);
+      if (inbox.summary) {
+        inbox.summary.listings_found = Math.max(0, (Number(inbox.summary.listings_found) || 1) - 1);
+        inbox.summary.duplicates_merged = (Number(inbox.summary.duplicates_merged) || 0) + 1;
+      }
+    }
+  }
+  document.dispatchEvent(new CustomEvent("cheeti:merged", { detail: { kind, deleted, into } }));
+}
 
 /** Open the sheet. kind: "listing" | "client"; double: {listing_id|client_id, title}.
  *  Resolves "merged" (into the old id) or "kept". */
@@ -37,6 +57,7 @@ export function doublePrompt({ kind, newId, double }) {
         err.hidden = false;
         return;
       }
+      forgetMerged(kind, newId, into);
       toast(`Merged into ${into}`);
       finish("merged");
       closeSheet();

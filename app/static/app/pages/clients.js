@@ -32,6 +32,15 @@ export default {
     };
     const add = () => openAddClient({ onSaved: (c) => go(`#/clients/${encodeURIComponent(c.id)}`) });
 
+    // A merge (in the detail pane beside this list) drops the merged card at once.
+    const onMerged = (event) => {
+      if (!alive()) { document.removeEventListener("cheeti:merged", onMerged); return; }
+      if (event.detail.kind !== "client") return;
+      list.querySelectorAll(`[href="#/clients/${CSS.escape(encodeURIComponent(event.detail.deleted))}"]`).forEach((a) => (a.closest("li") || a).remove());
+      load();
+    };
+    document.addEventListener("cheeti:merged", onMerged);
+
     root.addEventListener("click", (event) => {
       const el = event.target.closest("[data-action]");
       if (!el) return;

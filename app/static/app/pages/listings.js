@@ -70,8 +70,8 @@ export default {
       }
     };
     const syncChips = () => $$("[data-f]", root).forEach((b) => b.setAttribute("aria-pressed", String(filters[b.dataset.f] === b.dataset.v)));
-    const load = async () => {
-      list.innerHTML = `<div class="l-grid">${skeletonCards(4, "h-28")}</div>`;
+    const load = async (quiet = false) => {
+      if (!quiet) list.innerHTML = `<div class="l-grid">${skeletonCards(4, "h-28")}</div>`;
       const res = await api("/api/listings");
       if (!alive()) return;
       if (!res.ok) { list.innerHTML = errorState(res.error); $("[data-count]", root).textContent = ""; return; }
@@ -96,6 +96,15 @@ export default {
         draw();
       }
     });
+    // A merge (here or in the detail pane beside this list) drops the merged card at once.
+    const onMerged = (event) => {
+      if (!alive()) { document.removeEventListener("cheeti:merged", onMerged); return; }
+      if (event.detail.kind !== "listing") return;
+      all = all.filter((L) => L.id !== event.detail.deleted);
+      draw();
+      load(true);
+    };
+    document.addEventListener("cheeti:merged", onMerged);
     $("#l-search", root).addEventListener("input", (event) => { filters.q = event.target.value; draw(); });
     $("[data-area]", root).addEventListener("change", (event) => { filters.area = event.target.value; draw(); });
     await load();
